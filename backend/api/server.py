@@ -2,9 +2,10 @@
 FastAPI REST API Server - RELOAD BUMP
 Provides endpoints for the frontend to access AI predictions
 """
-from fastapi import FastAPI, HTTPException, BackgroundTasks, Depends
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Depends, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi.errors import RateLimitExceeded
 from pydantic import BaseModel
 from typing import List, Dict, Optional
 from datetime import datetime, timedelta
@@ -40,6 +41,7 @@ from services.real_shelters import real_shelter_finder
 from services.route_optimizer import route_optimizer
 from services.exposure_vulnerability import exposure_engine
 import config
+from api.rate_limit import limiter
 from api.auth_deps import require_operator
 from api.auth_routes import router as auth_router # New Auth Router
 from api.disaster_management_routes import router as dm_router, get_effective_road_statuses
@@ -53,12 +55,26 @@ app = FastAPI(
     description="Japan-Inspired Intelligent Multi-Hazard Command & Decision Support System",
     version="2.0.0"
 )
+app.state.limiter = limiter
 
-# Enable CORS for frontend
+@app.exception_handler(RateLimitExceeded)
+async def _ratelimit_handler(request: Request, exc: RateLimitExceeded):
+    return JSONResponse(
+        status_code=429,
+        content={"detail": "Rate limit exceeded. Please slow down."},
+    )
+
+# Enable CORS for frontend (env-driven allowlist)
+_cors_raw = os.getenv(
+    "CORS_ORIGINS",
+    "http://localhost:5500,http://127.0.0.1:5500",
+)
+_cors_origins = [o.strip() for o in _cors_raw.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False, # Changed to False for wildcard compatibility
+    allow_origins=_cors_origins,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -433,7 +449,8 @@ async def search_location(query: str):
 AUTOCOMPLETE_CACHE = {}
 
 @app.get("/api/autocomplete/{query}")
-async def autocomplete_location(query: str, limit: int = 5):
+@limiter.limit("60/minute")
+async def autocomplete_location(request: Request, query: str, limit: int = 5):
     """
     Search for locations with autocomplete suggestions
     Combines local SDARS Gazetteer + OpenStreetMap Nominatim for worldwide coverage
@@ -578,18 +595,19 @@ class EvacuationRequest(BaseModel):
 
 
 @app.post("/api/routes/find")
-async def find_routes(request: RouteRequest):
+@limiter.limit("20/minute")
+async def find_routes(request: Request, payload: RouteRequest):
     """
     Find multiple route alternatives between two points
     Returns routes with basic information (no safety analysis)
     """
     try:
         routes = await route_optimizer.find_multiple_routes(
-            request.start_lat,
-            request.start_lon,
-            request.end_lat,
-            request.end_lon,
-            alternatives=request.alternatives
+            payload.start_lat,
+            payload.start_lon,
+            payload.end_lat,
+            payload.end_lon,
+            alternatives=payload.alternatives
         )
         
         return {
@@ -603,17 +621,18 @@ async def find_routes(request: RouteRequest):
 
 
 @app.post("/api/routes/analyze")
-async def analyze_route_safety(request: RouteAnalyzeRequest, db: Session = Depends(get_db)):
+@limiter.limit("20/minute")
+async def analyze_route_safety(request: Request, payload: RouteAnalyzeRequest, db: Session = Depends(get_db)):
     """
     Analyze a specific route for safety
     Probes strategic waypoints along the route concurrently for disaster risks and road blockages
     """
     try:
-        start_lat = request.start_lat
-        start_lon = request.start_lon
-        end_lat = request.end_lat
-        end_lon = request.end_lon
-        route_points = request.route_points
+        start_lat = payload.start_lat
+        start_lon = payload.start_lon
+        end_lat = payload.end_lat
+        end_lon = payload.end_lon
+        route_points = payload.route_points
         
         if not route_points:
             route_points = [{"lat": start_lat, "lon": start_lon}, {"lat": end_lat, "lon": end_lon}]
@@ -685,7 +704,8 @@ async def analyze_route_safety(request: RouteAnalyzeRequest, db: Session = Depen
 
 
 @app.get("/api/shelters/nearby")
-async def get_nearby_shelters(lat: float, lon: float, radius_km: int = 10, limit: int = 10):
+@limiter.limit("20/minute")
+async def get_nearby_shelters(request: Request, lat: float, lon: float, radius_km: int = 10, limit: int = 10):
     """
     Get nearby emergency shelters and facilities
     Uses OpenStreetMap data for real locations

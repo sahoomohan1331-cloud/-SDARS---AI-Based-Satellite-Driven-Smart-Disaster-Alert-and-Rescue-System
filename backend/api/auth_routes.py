@@ -12,6 +12,7 @@ import jwt
 from db.database import get_db, User
 from services.email_service import EmailService
 from api.auth_deps import JWT_SECRET, JWT_ALGORITHM
+from api.rate_limit import limiter
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -150,7 +151,8 @@ def _issue_token(user) -> str:
 
 
 @router.post("/verify")
-async def verify_otp(payload: dict = Body(...), db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+async def verify_otp(request: Request, payload: dict = Body(...), db: Session = Depends(get_db)):
     """
     Step 2: User enters OTP. System verifies hashed code, checks expiry, and enforces max 5 attempts.
     """

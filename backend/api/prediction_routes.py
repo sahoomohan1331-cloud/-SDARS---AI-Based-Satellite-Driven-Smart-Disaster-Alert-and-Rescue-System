@@ -1,4 +1,5 @@
-from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends
+from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
+from api.rate_limit import limiter
 from pydantic import BaseModel
 from typing import List, Dict, Optional
 from datetime import datetime
@@ -33,14 +34,15 @@ PREDICTION_CACHE = {}
 CACHE_DURATION_MINUTES = 15
 
 @router.post("/api/predict")
-async def predict_disaster(request: PredictionRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+@limiter.limit("30/minute")
+async def predict_disaster(request: Request, payload: PredictionRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     """
     Main prediction endpoint
     Collects satellite + weather data and runs AI prediction
     """
     try:
-        lat, lon = request.lat, request.lon
-        name = request.name
+        lat, lon = payload.lat, payload.lon
+        name = payload.name
 
         # If coordinates not provided, resolve by name
         if lat is None or lon is None:
