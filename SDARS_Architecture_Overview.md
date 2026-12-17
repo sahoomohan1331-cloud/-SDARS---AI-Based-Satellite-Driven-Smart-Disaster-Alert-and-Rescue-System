@@ -22,9 +22,9 @@
 | Services Layer     |  | AI & Physics Engine          |  | Persistence        |
 | (backend/services/)|  | (backend/ai_models/)         |  | (backend/db/)      |
 | - exposure_vuln.   |  | - multi_modal_predictor.py   |  | - SQLAlchemy ORM   |
-| - terrain_service  |  |   4 XGBoost models (real_*)  |  | - SQLite (10 tbls) |
-| - route_optimizer  |  |   4 rule hazards             |  |   sdars_database.db|
-| - real_shelters    |  | - causal_features.py (19 col)|  +--------------------+
+| - terrain_service  |  |   8 rule hazards             |  | - SQLite (10 tbls) |
+| - route_optimizer  |  |   (4 ML models retired)      |  |   sdars_database.db|
+| - real_shelters    |  |   (0 validated; experimental)|  +--------------------+
 | - river_gauge_svc  |  | - physics_predictor.py       |
 | - geocoder / email |  |   (ERA5 fallback engine)     |
 | - alert_manager    |  +------------------------------+
@@ -58,9 +58,9 @@
 - `river_gauge_service.py` — Open-Meteo GloFAS river discharge monitoring with explicit offline baseline labeling.
 - `geocoder.py`, `email_service.py`, `alert_manager.py`, `advanced_alert_system.py` — geocoding and Gmail SMTP alert delivery.
 
-### AI Models & Physics Fallback (`backend/ai_models/`)
-- `multi_modal_predictor.py` loads the 4 XGBoost models (`backend/models/real_{cyclone,drought,flood,heatwave}_model.joblib`) using 19 causal features (`causal_features.py`) and evaluates `fire`, `landslide`, `storm_surge`, and `lightning` with deterministic rules.
-- All 8 hazards are flagged `experimental: true` via `EXPERIMENTAL_HAZARDS` until validated against independent historical disaster catalogs.
+### Rule Engine & Physics Fallback (`backend/ai_models/`)
+- `multi_modal_predictor.py` evaluates all 8 hazards (`fire`, `flood`, `cyclone`, `heatwave`, `drought`, `landslide`, `storm_surge`, `lightning`) with deterministic rules. All 4 historical XGBoost models in `backend/models/` (`real_{cyclone,drought,flood,heatwave}_model.joblib`) are retired from live inference and kept only for provenance (`backend/models/RETIRED.md`).
+- Zero hazards are validated against historical disasters: relabeled ML checks failed (`AUDIT.md` Sections `1.a–1.d`) and EM-DAT validation of the rule-based hazards also failed (`AUDIT.md` Section `1.e`). All 8 hazards remain flagged `experimental: true` via `EXPERIMENTAL_HAZARDS`.
 - `physics_predictor.py` serves as the fallback evaluator (`model_source: "physics_fallback"`) if `MultiModalPredictor` raises an error.
 
 ### Persistence (`backend/db/database.py`)

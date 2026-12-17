@@ -333,6 +333,9 @@ class MultiModalPredictor:
         Combines NASA Thermal Hotspots + Dry Fuel NDVI + Bone-dry Topsoil + Wind Squalls + Trained ML Model
         """
         reasons = []
+        raw_indices = satellite_data.get('indices', {}) if isinstance(satellite_data, dict) else {}
+        raw_ndvi = raw_indices.get('ndvi') if isinstance(raw_indices, dict) else None
+        ndvi_provided = (features is not None) or (raw_ndvi is not None and np.size(raw_ndvi) > 0)
         if features is None:
             features = self.extract_unified_features(satellite_data, current_weather, historical_weather, weather_changes)
 
@@ -340,7 +343,8 @@ class MultiModalPredictor:
         hum = float(features['hum'].iloc[0])
         gusts = float(features['wind_gusts'].iloc[0])
         sm = float(features['soil_moisture'].iloc[0])
-        ndvi_mean = float(features['ndvi'].iloc[0])
+        raw_feat_ndvi = features['ndvi'].iloc[0]
+        ndvi_mean = float(raw_feat_ndvi) if (ndvi_provided and pd.notna(raw_feat_ndvi)) else None
         hotspots = int(features['hotspots'].iloc[0])
 
         if hotspots > 0:
@@ -351,14 +355,29 @@ class MultiModalPredictor:
             reasons.append(f"Weather: High ember-spreading squall gusts ({gusts:.1f} km/h)")
         if sm < 0.12:
             reasons.append(f"Ground Telemetry: Parched topsoil moisture deficit ({sm:.3f} m³/m³)")
-        if ndvi_mean < 0.22:
+        if ndvi_mean is not None and ndvi_mean < 0.22:
             reasons.append(f"Satellite: Low fuel moisture index (dry desiccated canopy NDVI: {ndvi_mean:.2f})")
 
         # ML Model Inference (XGBoost)
         if 'fire' in self.models:
             final_score = float(self.models['fire'].predict_proba(features)[0][1])
         else:
-            final_score = 0.85 if hotspots > 0 else (0.65 if temp > 38 and hum < 20 else 0.10)
+            # Hot + dry is necessary but not sufficient — need fuel (vegetation) to burn.
+            # 3.5a validation: without NDVI gating, 73.4% of rule fires were in the
+            # Algerian Sahara (no fuel) while EM-DAT wildfires are in temperate/boreal
+            # forests. NDVI > 0.25 eliminates the desert false-positive bias; missing
+            # NDVI defaults to allow so fires are not suppressed when satellite data is absent.
+            _has_fuel = (ndvi_mean is None) or (ndvi_mean > 0.25)
+            final_score = (
+                0.85 if hotspots > 0
+                else (0.65 if (temp > 38 and hum < 20 and _has_fuel) else 0.10)
+            )
+            if temp > 38 and hum < 20 and hotspots == 0 and not _has_fuel:
+                reasons.append(
+                    f"Hot+dry conditions (temp={temp:.1f}C, RH={hum:.0f}%) "
+                    f"but NDVI {ndvi_mean:.2f} <= 0.25 — insufficient fuel, "
+                    f"no wildfire risk"
+                )
 
         if not reasons:
             reasons.append("Thermal anomalies, fuel dryness, and wind factors within safe thresholds")

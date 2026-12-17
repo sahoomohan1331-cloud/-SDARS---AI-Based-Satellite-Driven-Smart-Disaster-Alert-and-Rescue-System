@@ -504,3 +504,88 @@ def test_drought_metrics_null_after_retirement():
     assert dr.get("method") == "rule"
     assert dr.get("experimental") is True
     assert dr.get("ml_retirement", {}).get("structural_assumption") is True
+
+
+
+def test_fire_rule_ndvi_fuel_gating():
+    """3.5b: fire rule requires NDVI > 0.25 (fuel) for the hot+dry branch.
+    Sahara-type point (no fuel) must NOT fire; forest-type point must fire."""
+    import pandas as pd
+    from ai_models.multi_modal_predictor import MultiModalPredictor
+
+    predictor = MultiModalPredictor()
+    empty_hist = pd.DataFrame()
+
+    # Sahara: hot + dry but no fuel (NDVI 0.05 via satellite_data.indices.ndvi)
+    sahara = predictor.predict_fire_risk(
+        {"indices": {"ndvi": [0.05]}, "analysis": {"thermal": {"hotspot_count": 0}}},
+        {
+            "temperature": 42.0,
+            "humidity": 15.0,
+            "wind_speed": 20.0,
+            "wind_gusts": 30.0,
+            "pressure": 1005.0,
+            "soil_moisture": 0.10,
+            "rain_1h": 0.0,
+            "forecast_rain_24h": 0.0,
+            "elevation": 400.0,
+        },
+        empty_hist,
+        {},
+    )
+
+    # Boreal forest: hot + dry + fuel (NDVI 0.55) -> rule fires
+    forest = predictor.predict_fire_risk(
+        {"indices": {"ndvi": [0.55]}, "analysis": {"thermal": {"hotspot_count": 0}}},
+        {
+            "temperature": 39.0,
+            "humidity": 18.0,
+            "wind_speed": 20.0,
+            "wind_gusts": 30.0,
+            "pressure": 1005.0,
+            "soil_moisture": 0.15,
+            "rain_1h": 0.0,
+            "forecast_rain_24h": 0.0,
+            "elevation": 300.0,
+        },
+        empty_hist,
+        {},
+    )
+
+    assert sahara["confidence"] == 0.10, (
+        f"Sahara point should NOT fire (NDVI=0.05) — got {sahara['confidence']}"
+    )
+    assert any("insufficient fuel" in r for r in sahara["reasons"]), (
+        f"Expected insufficient-fuel reason in Sahara output — got {sahara['reasons']}"
+    )
+    assert forest["confidence"] == 0.65, (
+        f"Forest point should fire (NDVI=0.55, temp=39, RH=18) — got {forest['confidence']}"
+    )
+
+
+def test_fire_rule_ndvi_missing_defaults_to_allow():
+    """3.5b: NDVI missing -> default-to-allow (don't suppress without data)."""
+    import pandas as pd
+    from ai_models.multi_modal_predictor import MultiModalPredictor
+
+    predictor = MultiModalPredictor()
+    # No indices.ndvi in satellite_data — should default-to-allow at temp>38 & hum<20
+    result = predictor.predict_fire_risk(
+        {"analysis": {"thermal": {"hotspot_count": 0}}},
+        {
+            "temperature": 40.0,
+            "humidity": 15.0,
+            "wind_speed": 20.0,
+            "wind_gusts": 30.0,
+            "pressure": 1005.0,
+            "soil_moisture": 0.15,
+            "rain_1h": 0.0,
+            "forecast_rain_24h": 0.0,
+            "elevation": 100.0,
+        },
+        pd.DataFrame(),
+        {},
+    )
+    assert result["confidence"] == 0.65, (
+        f"Missing NDVI should default-to-allow — got {result['confidence']}"
+    )

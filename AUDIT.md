@@ -233,6 +233,86 @@ GloFAS, FIRMS, EONET) + validated rule engine + exposure/routing/
 alerting layer**. ML is not used for prediction at 66-point / 25km
 coverage — the failures are structural, not tuning problems.
 
+### 1.e — Rule-hazard validation against EM-DAT (2026-12-17)
+
+After retiring all 4 ML hazards (Sections 1.a-1.d), the remaining
+rule-based hazards (`fire`, `landslide`, `storm_surge`, `lightning`)
+were checked against EM-DAT events (the same catalog through 2024 used
+for heatwave relabeling in 1.c; `lightning` has no EM-DAT disaster
+type and remains untested). This is validation, not training — the rules'
+precision/recall were measured against historical events without
+modifying thresholds.
+
+**Method:** For each hazard, EM-DAT events in our 17 mapped countries
+were loaded, country-level `[StartDate - 3d, EndDate + 3d]` windows
+marked as `label=1`, and the existing rule's score computed on all
+1,645,276 rows. Precision/recall were measured at HIGH (`>=0.55`) and
+MODERATE (`>=0.25`) thresholds. Elevation/slope were fetched for 66/66
+`loc_key` coordinates via live Open-Meteo DEM (`terrain.parquet` covers
+0/66 of the global grid points).
+
+**Results:**
+
+| Hazard | EM-DAT events (17 ctry) | Rule fires @ HIGH | Precision @ HIGH | Recall @ HIGH | Verdict |
+|---|---|---|---|---|---|
+| Fire (temp/RH branch) | 208 wildfires | 912 | 2.63% | 0.20% | **Not validated** |
+| Landslide (full rule) | 180 mass movements | **0** | 0.00% | 0.00% | **Not validated** |
+| Storm surge | 2 (both inland errors) | — | — | — | **Insufficient data** |
+
+**Fire — the Sahara bias:** 73.4% (669/912) of the rule's fires fired
+at the Algerian Sahara grid point (`35.25_5.0` — hot + dry, but no fuel
+to burn). EM-DAT wildfire labels peak in temperate/boreal forest countries
+(USA `28.25_-96.25` with 4,692 positive timestamps, Canada, Russia, Italy,
+Chile) that burn around 10–30°C rather than `>38°C`. Full-series precision
+is 2.63% vs 0.74% base rate (3.6x lift; 2019–2024 test precision 8.33% /
+recall 0.64%, 7.3x lift). Worse than the retired heatwave ML benchmark
+(0.0578 PR-AUC, 11.97% precision at 0.5). The FIRMS live branch
+(`hotspots > 0 -> 0.85`) cannot be validated against this dataset because
+no historical FIRMS archive exists in the training data.
+
+**Landslide — the dead HIGH rule:** HIGH (`slope >= 15° AND sm > 0.36
+AND rain_1h > 25`) never fires (`0` times; 95% Wilson CI `R=[0.0000, 0.0004]`)
+across 1,645,276 rows. Only 1/66 grid points has `slope >= 15°` (Italy Alps,
+`36.69°`). ERA5 max 6h precipitation is `39.7mm` — `rain_1h > 25` occurs
+only 9 times globally across 1.645M rows. MODERATE (`slope >= 8° AND
+sm > 0.32`) fires 35,914 times full-series (precision 1.47%, recall 5.88%,
+2.7x lift) and 7,439 times in the 2019–2024 EM-DAT-covered test window
+(precision 0.67%, recall 2.89%, 1.3x lift — barely above random).
+
+**Storm surge — no data:** Only 2 EM-DAT "Storm surge" subtype events
+exist in our 17 mapped countries (`2019-0199-MNG` Mongolia and
+`2022-0613-THA` Sisaket, Thailand — both inland locations, likely coding
+errors). The rule fires HIGH 8,794 times across 47 low-elevation/ocean
+points (`elev < 10m`) and MODERATE 254,999 times — untestable against
+these 2 events.
+
+**Decision:** None of the three tested rule hazards can be validated with
+EM-DAT at current coverage. All 8 hazards remain `experimental: true` in
+`EXPERIMENTAL_HAZARDS`. One targeted fix was applied to `predict_fire_risk`:
+NDVI `> 0.25` (fuel gating) eliminates the Sahara false positives — this
+reflects fire physics (wildfires require vegetation fuel) and defaults to
+allow when satellite NDVI is missing (`None`), rather than tuning
+thresholds on EM-DAT results. No other threshold changes were made:
+landslide HIGH being dead is documented rather than lowered without
+validation (which would be overfitting), and storm surge has insufficient
+data to justify changes.
+
+**What would be needed for real validation:**
+- Fire: historical FIRMS archive (to validate the active hotspot branch),
+  fuel-aware Fire Weather Index (FWI) rather than raw `temp > 38 & hum < 20`,
+  and denser spatial grid coverage across temperate/boreal forests (>66 points).
+- Landslide: grid-aligned DEM slope/elevation data (only 1/66 points has
+  `slope >= 15°`), ERA5-consistent precipitation thresholds, and rainfall
+  intensity-duration catalogs.
+- Storm surge: better EM-DAT subtype coding (or Tropical Cyclone track
+  proxies — GDACS live storm tracks remain the authoritative source).
+
+**All 8 hazards remain experimental.** Combined with Sections 1.a-1.d
+(4 ML hazards retired), the platform has **zero validated hazards**.
+Its honest identity (updating Section 1.d): **trusted-feed integrator
+(GDACS, GloFAS, FIRMS, EONET) + rule engine (experimental, unvalidated) +
+exposure/routing/alerting layer**.
+
 ---
 
 ## 2. Contradictions Between Documentation and Code
