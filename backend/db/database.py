@@ -1,5 +1,5 @@
 import os
-from sqlalchemy import create_engine, Column, Integer, Float, String, DateTime, JSON, ForeignKey
+from sqlalchemy import create_engine, Column, Integer, Float, String, Boolean, DateTime, JSON, ForeignKey, text
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 from datetime import datetime, timezone
@@ -28,6 +28,10 @@ class PredictionRecord(Base):
     longitude = Column(Float)
     overall_risk = Column(String)
     primary_threat = Column(String)
+    pre_override_risk_level = Column(String(20), nullable=True)
+    override_applied = Column(Boolean, default=False)
+    model_source = Column(String(40), nullable=True)
+    raw_hazard_confidence = Column(Float, nullable=True)
     
     # Store full JSON for flexibility
     weather_data = Column(JSON)
@@ -162,20 +166,36 @@ class RoadStatus(Base):
     timestamp = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 # Create all tables
+def _migrate_predictions_table():
+    """Add honesty/provenance columns to predictions table if absent. Idempotent."""
+    with engine.connect() as conn:
+        existing = {
+            row[1] for row in conn.execute(text("PRAGMA table_info(predictions)"))
+        }
+        migrations = {
+            'pre_override_risk_level':
+                'ALTER TABLE predictions ADD COLUMN pre_override_risk_level TEXT',
+            'override_applied':
+                'ALTER TABLE predictions ADD COLUMN override_applied BOOLEAN DEFAULT 0',
+            'model_source':
+                'ALTER TABLE predictions ADD COLUMN model_source TEXT',
+            'raw_hazard_confidence':
+                'ALTER TABLE predictions ADD COLUMN raw_hazard_confidence REAL',
+        }
+        for col, sql in migrations.items():
+            if col not in existing:
+                conn.execute(text(sql))
+        conn.commit()
+
 def init_db():
     Base.metadata.create_all(bind=engine)
+    _migrate_predictions_table()
     # Ensure otp_attempts exists on users table if already created
     try:
-        from sqlalchemy import text
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE users ADD COLUMN otp_attempts INTEGER DEFAULT 0"))
     except Exception:
         pass
-
-try:
-    init_db()
-except Exception:
-    pass
 
 def get_db():
     db = SessionLocal()
@@ -183,3 +203,8 @@ def get_db():
         yield db
     finally:
         db.close()
+
+try:
+    init_db()
+except Exception:
+    pass

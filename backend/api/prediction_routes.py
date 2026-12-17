@@ -156,6 +156,7 @@ async def predict_disaster(request: PredictionRequest, background_tasks: Backgro
             print("✅ Successfully fused REAL NASA MODIS & EONET satellite data!")
         
         # 5. Calibrated Real-Data XGBoost ML Model (1990-2025)
+        _fallback_used = False
         try:
             predictions = predictor.predict_all_disasters(
                 satellite_data=satellite_data,
@@ -167,6 +168,7 @@ async def predict_disaster(request: PredictionRequest, background_tasks: Backgro
             predictions['model_type'] = 'Calibrated Real-Data XGBoost Model (1990-2025)'
             predictions['system_banner'] = 'ORION Multi-Hazard AI — Calibrated ERA5 Reanalysis Decision Engine'
         except Exception as e:
+            _fallback_used = True
             print(f"⚠️ Predictor ML error, falling back to physics engine: {e}")
             predictions = physics_predictor.predict_location(lat, lon, name)
             current_weather = predictions['current_weather']
@@ -184,6 +186,22 @@ async def predict_disaster(request: PredictionRequest, background_tasks: Backgro
         # Add location and rich meteorological telemetry
         predictions['location_name'] = name
         predictions['current_weather'] = current_weather
+        predictions['model_source'] = (
+            'physics_fallback' if _fallback_used else 'standard_ml_and_rules'
+        )
+
+        # Per-hazard method: "ml" for trained models, "rule" for rule-based,
+        # "physics_fallback" for all hazards when the fallback ran.
+        for _h in ('flood', 'heatwave', 'cyclone', 'drought', 'fire',
+                   'landslide', 'storm_surge', 'lightning'):
+            if _h in predictions and isinstance(predictions[_h], dict):
+                if _fallback_used:
+                    predictions[_h]['method'] = 'physics_fallback'
+                    predictions[_h]['experimental'] = True
+                elif _h in ('flood', 'heatwave', 'cyclone', 'drought'):
+                    predictions[_h]['method'] = 'ml'
+                else:
+                    predictions[_h]['method'] = 'rule'
 
         # ═══════════════════════════════════════════════════════════════
         # IMPACT-BASED RISK: Hazard x Exposure x Vulnerability
@@ -210,8 +228,16 @@ async def predict_disaster(request: PredictionRequest, background_tasks: Backgro
             predictions['exposure'] = impact_result.get('exposure')
             predictions['vulnerability'] = impact_result.get('vulnerability')
             predictions['impact_risk_score'] = impact_result.get('impact_score')
+            predictions['pre_override_risk_level'] = predictions.get(
+                'overall_risk_level', 'LOW'
+            )
+            predictions['raw_hazard_confidence'] = hazard_score
             # Override overall risk with impact-based 4-tier classification
             predictions['overall_risk_level'] = impact_result['impact_risk_level']
+            predictions['override_applied'] = (
+                predictions.get('pre_override_risk_level') !=
+                predictions.get('overall_risk_level')
+            )
             predictions['impact_score'] = impact_result['impact_score']
             print(f"Impact Risk for {name}: {impact_result['impact_risk_level']} "
                   f"(hazard={hazard_score:.2f}, exposure={impact_result['exposure']['exposure_index']:.2f}, "
@@ -219,6 +245,8 @@ async def predict_disaster(request: PredictionRequest, background_tasks: Backgro
         except Exception as impact_err:
             print(f"Impact assessment fallback: {impact_err}")
             predictions['impact_assessment'] = None
+            predictions.setdefault('pre_override_risk_level', predictions.get('overall_risk_level', 'LOW'))
+            predictions['override_applied'] = False
         # Safely extract current weather telemetry
         temp = current_weather.get('temperature', 25)
         humid = current_weather.get('humidity', 50)
@@ -320,6 +348,10 @@ async def predict_disaster(request: PredictionRequest, background_tasks: Backgro
                 longitude=lon, # Use resolved coordinates
                 overall_risk=predictions["overall_risk_level"],
                 primary_threat=predictions["primary_threat"],
+                pre_override_risk_level=predictions.get('pre_override_risk_level'),
+                override_applied=predictions.get('override_applied', False),
+                model_source=predictions.get('model_source'),
+                raw_hazard_confidence=predictions.get('raw_hazard_confidence'),
                 weather_data=predictions['current_weather'],
                 risk_scores=predictions.get('all_hazard_scores', {
                     "fire": predictions["fire"]["confidence"],

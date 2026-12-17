@@ -38,6 +38,16 @@ if backend_dir not in sys.path:
 
 import config
 
+# Hazards whose metrics are not validated against independent labels.
+# Remove a hazard from this set only after (a) relabeling from an
+# external source (IBTrACS, DFO, EM-DAT) and (b) re-evaluation on
+# the holdout set. See AUDIT.md Sections 1, 7, 14.
+EXPERIMENTAL_HAZARDS = {
+    'lightning',        # deferred in v1 per BLOCKERS.md
+    'fire', 'landslide', 'storm_surge',   # rule-based, no historical validation
+    'cyclone', 'flood', 'drought', 'heatwave',  # ML with threshold-proxy labels
+}
+
 
 class MultiModalPredictor:
     """
@@ -356,7 +366,7 @@ class MultiModalPredictor:
         if not has_real_ml:
             return {
                 'model_mode': 'physics_rule',
-                'experimental': hazard == 'lightning',
+                'experimental': hazard in EXPERIMENTAL_HAZARDS,
                 'pr_auc': None,
                 'roc_auc': None,
                 'precision': None,
@@ -366,10 +376,9 @@ class MultiModalPredictor:
             }
         pr_auc = metrics.get('pr_auc')
         roc_auc = metrics.get('roc_auc')
-        is_exp = bool(metrics.get('experimental', (pr_auc is not None and pr_auc < 0.45) or (roc_auc is not None and roc_auc < 0.70)))
         return {
             'model_mode': 'calibrated_xgboost',
-            'experimental': is_exp,
+            'experimental': hazard in EXPERIMENTAL_HAZARDS,
             'pr_auc': pr_auc,
             'roc_auc': roc_auc,
             'precision': metrics.get('precision'),
