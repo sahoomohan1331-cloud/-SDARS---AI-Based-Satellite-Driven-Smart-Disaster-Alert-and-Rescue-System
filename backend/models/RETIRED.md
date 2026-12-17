@@ -40,3 +40,26 @@ rolling sums) + soil moisture saturation gate (`> 0.38`).
 
 **Provenance:** Kept in git for inspection. Not loaded by the pipeline.
 See `AUDIT.md` Section 1.b for the diagnostic trail.
+
+## real_heatwave_model.joblib
+
+**Retired:** 2026-12-17
+**Size:** 455,382 bytes
+
+**Reason:** After relabeling from EM-DAT Archive v1.0 (independent of
+ERA5), heatwave ML achieved PR-AUC 0.0578 with no usable operating
+point. Country-level EM-DAT aliasing assigned 'Italy heatwave' labels
+to high-Alpine grid point `46.25_8.25` — model learned elevation/pressure
+fingerprinting (top feature `surface_pressure` 0.278 importance; fired
+0.998 confidence at 5.4°C with -5.72°C temp anomaly, and 0.995 at
+4.8°C with -6.43°C anomaly).
+
+**Replacement:** Rule-based scoring in `predict_heatwave_risk` using
+NWS Heat Index (computed from `2m_temperature` + `relative_humidity_2m`,
+with `T_f < 80°F` Steadman guard and absolute temperature fallback on
+missing humidity) with thresholds `HI>=125°F` -> 0.85, `HI>=103°F` -> 0.55,
+`HI>=90°F` -> 0.25 (else 0.05), plus a sustained-anomaly gate
+(`2m_temperature - temp_mean_7d > 5°C` adds +0.15, capped at 1.0).
+
+**Provenance:** Kept in git for inspection. Not loaded by the pipeline.
+See `AUDIT.md` Section 1.c for the diagnostic trail.

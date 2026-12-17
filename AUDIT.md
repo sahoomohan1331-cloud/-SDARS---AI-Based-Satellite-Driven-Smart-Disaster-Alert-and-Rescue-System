@@ -109,6 +109,77 @@ hazards experimental). Heatwave is the next honest relabel test (Phase
 3.3a) — point-local physics (temperature at a point) is the one hazard
 where the structural mismatch argument does not apply.
 
+### 1.c — Heatwave ML retirement (2026-12-17)
+
+After Section 1 identified circular labels and Sections 1.a / 1.b
+retired cyclone and flood, heatwave was relabeled from EM-DAT Archive
+v1.0 (UCLouvain Dataverse DOI 10.14428/DVN/I0LTPH — 44 heatwave events
+across mapped countries in 1990-2024). Country-level aliasing: all grid
+points in the event's country labeled positive within
+`[StartDate - 3d, EndDate + 5d]`; missing Start/End Day imputed to month
+start/end (152 of 344 EM-DAT heatwave events omit Start Day, 157 omit
+End Day).
+
+Retraining with honest labels produced:
+
+  PR-AUC:  0.7207 -> 0.0578
+  ROC-AUC: — -> 0.8118
+  Precision @ 0.5: 0.4171 -> 0.1197
+  Recall @ 0.5:    0.8680 -> 0.1357
+  Brier:           0.0805 -> 0.0139 (1.6x base-rate constant 0.00858)
+  Train positives: 58,159 (4.62%) -> 1,684 (0.13%)
+  Test positives:  34,079 (8.80%) -> 3,352 (0.87%)
+  Active loc_keys: 66 -> 9
+  6.5x train-to-test prevalence shift (0.134% -> 0.865%) — EM-DAT
+  reporting improved in 2019-2024
+
+Diagnostics (3.3a):
+  - Strict variant (drop missing-day events): 33 events, 7 active
+    `loc_key`s, 3,256 positives, `PR-AUC 0.0286` — halved vs primary.
+    Confirms sample starvation + aliasing dominate over date-imputation
+    noise.
+  - Per-`loc_key`: USA 1,432, Italy 1,400, Sweden 800 (test-only; 0 train
+    positives), Russia 400 (train-only), Thailand 276 (test-only),
+    China 668, Canada 60. Only 2 `loc_key`s (USA, Italy) appear in
+    both train and test.
+  - Top XGBoost feature: `surface_pressure` (0.278 importance) — ahead
+    of `temp_mean_7d` (0.176) and `2m_temperature` (0.113). The model
+    learned elevation/pressure fingerprinting, not heatwave physics.
+  - Smoking gun: Italy Alpine (`46.25_8.25`) predictions fired 0.994-0.998
+    confidence at 4.8°C-9.9°C with `temp_anomaly_30d = -1.15 to -6.43°C`
+    (e.g., 0.998 at 5.4°C with -5.72°C anomaly, 0.995 at 4.8°C with -6.43°C).
+    Russia (`53.0_101.75`) predictions fired at 9.3°C-24.6°C, Aug-Sep.
+    The model learned "surface_pressure x month = Italy Alpine /
+    Russia / Sweden" — assigning CRITICAL heatwave confidence to
+    places that have never experienced heatwaves.
+  - Deployed operating points: CRITICAL (>=0.85) has 14.00% precision,
+    86% false alarms. MODERATE (>=0.25) has 9.43% precision, 5,894 FP
+    vs 614 TP. No usable threshold exists.
+
+**Finding:** Heatwave ML at 66-point / 25km coverage with country-level
+aliasing fails the same structural test as cyclone (spatial mismatch)
+and flood (watershed integration) — country-level labels over-assign
+positives to grid points that have distinctive non-heat signatures
+(elevation, pressure), and the model fingerprints those signatures
+instead of learning heat physics.
+
+**Decision:** Retire heatwave ML. Heatwave scoring in
+`predict_heatwave_risk` is rule-based using NWS Heat Index (computed from
+`2m_temperature` + `relative_humidity_2m`, with `T_f < 80°F` Steadman
+guard and absolute temperature fallback on missing humidity) with
+thresholds `HI>=125°F` -> 0.85, `HI>=103°F` -> 0.55, `HI>=90°F` -> 0.25
+(else 0.05), plus a sustained-anomaly gate
+(`2m_temperature - temp_mean_7d > 5°C` adds +0.15). NWS Heat Index is
+the authoritative physical index for heat stress.
+`backend/models/real_heatwave_model.joblib` retained in git for
+provenance (`backend/models/RETIRED.md`).
+
+**Drought** remains the last circular-labeled ML hazard (`soil_p05` on
+feature #9). Given the pattern (3/3 tested hazards failed with
+independent labels — cyclone/flood/heatwave all structurally
+mismatched), drought will be retired in 3.3d with the same
+reasoning documented — no additional relabel test is warranted.
+
 ---
 
 ## 2. Contradictions Between Documentation and Code

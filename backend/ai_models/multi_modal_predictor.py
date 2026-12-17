@@ -77,9 +77,11 @@ class MultiModalPredictor:
         # Flood retired from ML per 3.2a diagnostics (PR-AUC 0.0364, no usable
         # operating point at 66-point coverage; watershed-integrated flood
         # physics not capturable from point precipitation + soil columns).
-        # Rule-based scoring + GloFAS discharge only.
-        # See AUDIT.md Section 1.a / 1.b addenda + backend/models/RETIRED.md.
-        for hazard in ["heatwave", "drought"]:
+        # Heatwave retired from ML per 3.3a diagnostics (PR-AUC 0.0578; model
+        # learned pressure fingerprinting — Italy Alpine fired 0.998 at 5.4C).
+        # Rule-based scoring only (NWS Heat Index + sustained-anomaly gate).
+        # See AUDIT.md Section 1.a-1.c + backend/models/RETIRED.md.
+        for hazard in ["drought"]:
             model_path = os.path.join(models_dir, f"real_{hazard}_model.joblib")
             if os.path.exists(model_path):
                 try:
@@ -648,50 +650,111 @@ class MultiModalPredictor:
                               weather_changes: Dict,
                               features: Optional[pd.DataFrame] = None) -> Dict:
         """
-        HIGH-ACCURACY: Heatwave Risk Prediction using IMD/NWS Heat Index + Trained ML Model
+        Deterministic Rule-Based Heatwave Risk Assessment using NWS Heat Index
+        (Rothfusz with T_f < 80F Steadman guard) + sustained-anomaly gate.
+        Falls back to absolute temperature thresholds when relative humidity is missing.
         """
         reasons = []
+        weather_changes = weather_changes or {}
+        features_passed = features is not None
         if features is None:
             features = self.extract_unified_features({}, current_weather, historical_weather, weather_changes)
 
-        temp = float(features['temp'].iloc[0])
-        hum = float(features['hum'].iloc[0])
+        # Support both live keys (temperature/humidity) and ERA5 feature names
+        raw_temp = current_weather.get('2m_temperature', current_weather.get('temperature'))
+        temp = float(raw_temp) if raw_temp is not None else float(features['temp'].iloc[0])
 
-        # NWS Rothfusz Heat Index
-        temp_f = temp * 9.0 / 5.0 + 32.0
-        hi_f = (-42.379 + 2.04901523 * temp_f + 10.14333127 * hum
-                - 0.22475541 * temp_f * hum - 0.00683783 * temp_f**2
-                - 0.05481717 * hum**2 + 0.00122874 * temp_f**2 * hum
-                + 0.00085282 * temp_f * hum**2
-                - 0.00000199 * temp_f**2 * hum**2)
-        heat_index_c = (hi_f - 32.0) * 5.0 / 9.0
-
-        if heat_index_c > 54:
-            reasons.append(f"EXTREME Heat Index: {heat_index_c:.1f}°C — imminent heat stroke danger")
-        elif heat_index_c > 41:
-            reasons.append(f"DANGEROUS Heat Index: {heat_index_c:.1f}°C — severe heat exhaustion")
-        elif heat_index_c > 33:
-            reasons.append(f"ELEVATED Heat Index: {heat_index_c:.1f}°C ({temp:.1f}°C, {hum:.0f}% RH)")
-        elif temp >= 40:
-            reasons.append(f"IMD Heatwave Criteria met: Surface temperature reached {temp:.1f}°C")
-
-        # Real ML Model Inference (XGBoost 1990-2025)
-        ml_prob = self._predict_real_ml_prob('heatwave', current_weather, historical_weather, weather_changes)
-        if ml_prob is not None:
-            final_score = ml_prob
-            pr_val = self.model_metrics.get('heatwave', {}).get('pr_auc', 0.7207)
-            reasons.insert(0, f"XGBoost Model (Real ERA5 Data): Calibrated Heatwave Severity Risk {final_score*100:.1f}% (PR-AUC: {pr_val})")
+        raw_hum = current_weather.get('relative_humidity_2m', current_weather.get('humidity'))
+        if raw_hum is not None and pd.notna(raw_hum):
+            hum: Optional[float] = float(raw_hum)
+        elif features_passed and 'hum' in features.columns and pd.notna(features['hum'].iloc[0]):
+            hum = float(features['hum'].iloc[0])
         else:
-            final_score = 0.90 if heat_index_c > 45 else (0.60 if temp > 40 else 0.10)
+            hum = None
+
+        # Sustained-anomaly check: 2m_temperature - temp_mean_7d > 5.0 C
+        causal_row = extract_live_causal_row(current_weather, historical_weather, weather_changes)
+        temp_mean_7d = float(causal_row['temp_mean_7d'].iloc[0])
+        if historical_weather is not None and not historical_weather.empty:
+            anomaly_7d = temp - temp_mean_7d
+        else:
+            wc_anom = weather_changes.get('temp_anomaly_7d', weather_changes.get('temp_change_7d', 0.0))
+            anomaly_7d = float(wc_anom or 0.0)
+            temp_mean_7d = temp - anomaly_7d
+
+        temp_f = temp * 9.0 / 5.0 + 32.0
+        if hum is not None:
+            # Rothfusz regression applies only when T >= 80F; use Steadman below 80F
+            simple_hi_f = 0.5 * (temp_f + 61.0 + (temp_f - 68.0) * 1.2 + hum * 0.094)
+            if temp_f < 80.0 or 0.5 * (simple_hi_f + temp_f) < 80.0:
+                hi_f = simple_hi_f
+            else:
+                hi_f = (
+                    -42.379
+                    + 2.04901523 * temp_f
+                    + 10.14333127 * hum
+                    - 0.22475541 * temp_f * hum
+                    - 0.00683783 * temp_f**2
+                    - 0.05481717 * hum**2
+                    + 0.00122874 * temp_f**2 * hum
+                    + 0.00085282 * temp_f * hum**2
+                    - 0.00000199 * temp_f**2 * hum**2
+                )
+            heat_index_c = (hi_f - 32.0) * 5.0 / 9.0
+
+            if hi_f >= 125.0:
+                final_score = 0.85
+                nws_tier = "EXTREME DANGER"
+            elif hi_f >= 103.0:
+                final_score = 0.55
+                nws_tier = "DANGER"
+            elif hi_f >= 90.0:
+                final_score = 0.25
+                nws_tier = "EXTREME CAUTION"
+            else:
+                final_score = 0.05
+                nws_tier = "NOMINAL"
+
+            if hi_f >= 90.0:
+                if anomaly_7d > 5.0:
+                    reasons.append(
+                        f"NWS Heat Index {hi_f:.0f}°F ({nws_tier}) with +{anomaly_7d:.1f}°C sustained anomaly"
+                    )
+                else:
+                    reasons.append(
+                        f"NWS Heat Index {hi_f:.0f}°F ({heat_index_c:.1f}°C, {nws_tier}) ({temp:.1f}°C, {hum:.0f}% RH)"
+                    )
+        else:
+            # Default-to-allow fallback when relative_humidity_2m / humidity is missing
+            hi_f = temp_f
+            heat_index_c = temp
+            if temp >= 40.0:
+                final_score = 0.85
+            elif temp >= 35.0:
+                final_score = 0.55
+            elif temp >= 30.0:
+                final_score = 0.25
+            else:
+                final_score = 0.05
+            if final_score > 0.05:
+                reasons.append(f"Absolute Temperature Rule (RH missing): Surface temp {temp:.1f}°C")
+
+        if anomaly_7d > 5.0:
+            final_score = min(1.0, final_score + 0.15)
+            reasons.append(
+                f"Sustained Anomaly Gate: +{anomaly_7d:.1f}°C above 7-day baseline ({temp_mean_7d:.1f}°C)"
+            )
 
         if not reasons:
-            reasons.append(f"Temperature: {temp:.1f}°C, Heat Index: {heat_index_c:.1f}°C — within safe biological tolerance")
+            reasons.append(f"Temperature: {temp:.1f}°C, NWS Heat Index: {hi_f:.0f}°F ({heat_index_c:.1f}°C) — within safe tolerance")
 
         return {
             'risk_level': 'CRITICAL' if final_score > 0.85 else 'HIGH' if final_score > 0.55 else 'MODERATE' if final_score > 0.25 else 'LOW',
             'confidence': round(final_score, 2),
             'reasons': reasons,
             'heat_index': round(heat_index_c, 1),
+            'heat_index_f': round(hi_f, 1),
+            'temp_anomaly_7d': round(anomaly_7d, 2),
             'features_used': 10,
             **self._get_verified_metrics_meta('heatwave'),
         }

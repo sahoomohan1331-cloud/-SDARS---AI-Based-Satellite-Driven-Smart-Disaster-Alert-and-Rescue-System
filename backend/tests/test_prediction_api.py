@@ -315,3 +315,104 @@ def test_flood_rule_behavior():
     assert glofas_res["confidence"] == 0.85
     assert glofas_res["risk_level"] == "HIGH"
     assert "GloFAS Hydrology DANGER" in glofas_res["reasons"][0]
+
+
+def test_heatwave_not_ml_loaded():
+    """3.3c: heatwave is rule-based, not ML-loaded."""
+    from ai_models.multi_modal_predictor import MultiModalPredictor
+
+    predictor = MultiModalPredictor()
+    assert "heatwave" not in predictor.models, (
+        "heatwave should not be in ML models (retired 2026-12-17)"
+    )
+
+
+def test_predict_heatwave_method_is_rule():
+    """3.3c: /api/predict returns heatwave with method='rule' and model_mode='physics_rule'."""
+    resp = client.post(
+        "/api/predict",
+        json={"lat": 28.25, "lon": -96.25, "name": "Test"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    if "heatwave" in data and isinstance(data["heatwave"], dict):
+        assert data["heatwave"].get("method") == "rule"
+        assert data["heatwave"].get("model_mode") == "physics_rule"
+
+
+def test_heatwave_metrics_null_after_retirement():
+    """3.3c: /api/models/metrics returns heatwave with null ML metrics and method='rule'."""
+    resp = client.get("/api/models/metrics")
+    assert resp.status_code == 200
+    data = resp.json()
+    hw = data.get("hazards", {}).get("heatwave") or data.get("heatwave")
+    assert hw is not None
+    assert hw.get("pr_auc") is None
+    assert hw.get("method") == "rule"
+    assert hw.get("experimental") is True
+    assert hw.get("ml_retirement", {}).get("pr_auc") == 0.0578
+
+
+def test_heatwave_rule_nws_heat_index():
+    """3.3c: heatwave rule uses NWS Heat Index (with T<80F guard), RH fallback, and anomaly gate."""
+    import pandas as pd
+    from ai_models.multi_modal_predictor import MultiModalPredictor
+
+    predictor = MultiModalPredictor()
+    empty_hist = pd.DataFrame()
+
+    hot_humid = predictor.predict_heatwave_risk(
+        {
+            "temperature": 35.0,
+            "humidity": 70.0,
+            "wind_speed": 10.0,
+            "wind_gusts": 15.0,
+            "pressure": 1005.0,
+            "soil_moisture": 0.20,
+            "rain_1h": 0.0,
+            "forecast_rain_24h": 0.0,
+            "elevation": 100.0,
+        },
+        empty_hist,
+        {"temp_change_7d": 3.0},
+    )
+
+    # Sustained 7d anomaly (+7C above 28C 7d mean) adds +0.15 -> 0.70 (HIGH)
+    recent_ts = pd.Timestamp.now(tz="UTC") - pd.Timedelta(hours=12)
+    hist_28c = pd.DataFrame({"timestamp": [recent_ts], "temperature": [28.0]})
+    hot_sustained = predictor.predict_heatwave_risk(
+        {
+            "2m_temperature": 35.0,
+            "relative_humidity_2m": 70.0,
+        },
+        hist_28c,
+        {},
+    )
+
+    # Cold high-humidity point (5C, 95% RH) must stay LOW (Steadman guard below 80F)
+    cold_humid = predictor.predict_heatwave_risk(
+        {
+            "2m_temperature": 5.0,
+            "relative_humidity_2m": 95.0,
+        },
+        empty_hist,
+        {},
+    )
+
+    # Missing humidity falls back to absolute temperature rule
+    missing_rh_hot = predictor.predict_heatwave_risk(
+        {"2m_temperature": 40.5},
+        empty_hist,
+        {},
+    )
+
+    assert hot_humid["confidence"] == 0.55
+    assert hot_humid["risk_level"] == "MODERATE"
+    assert hot_humid["model_mode"] == "physics_rule"
+    assert hot_humid["pr_auc"] is None
+    assert hot_sustained["confidence"] == 0.70
+    assert hot_sustained["risk_level"] == "HIGH"
+    assert cold_humid["confidence"] == 0.05
+    assert cold_humid["risk_level"] == "LOW"
+    assert missing_rh_hot["confidence"] == 0.85
+    assert missing_rh_hot["risk_level"] == "HIGH"
