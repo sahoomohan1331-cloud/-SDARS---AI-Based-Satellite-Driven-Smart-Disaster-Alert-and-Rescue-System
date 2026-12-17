@@ -26,7 +26,13 @@ from ai_models.causal_features import compute_causal_rolling_features, make_loc_
 
 DEFAULT_IBTRACS_PATH = REPO_ROOT / "data" / "raw" / "ibtracs.ALL.list.v04r00.csv"
 DEFAULT_DFO_PATH = REPO_ROOT / "data" / "raw" / "dfo_flood_events.gpkg"
+DEFAULT_HEATWAVE_CATALOG_PATH = REPO_ROOT / "data" / "raw" / "emdat_archive.xlsx"
 LOC_COUNTRY_MAP_PATH = REPO_ROOT / "data" / "processed" / "loc_key_country_map.json"
+EMDAT_COUNTRY_ALIASES = {
+    "United States": "United States of America",
+    "USA": "United States of America",
+    "Russia": "Russian Federation",
+}
 
 
 def _to_utc_ns(series: pd.Series) -> np.ndarray:
@@ -319,6 +325,112 @@ def label_flood_from_dfo(
     return labels
 
 
+def label_heatwave_from_external(
+    df: pd.DataFrame,
+    catalog_path: str | Path = DEFAULT_HEATWAVE_CATALOG_PATH,
+    loc_mapping: dict | None = None,
+    onset_margin_days: int = 3,
+    recession_margin_days: int = 5,
+    strict_dates: bool = False,
+) -> np.ndarray:
+    """
+    Label heatwaves from the independent EM-DAT Archive event catalog.
+
+    A (loc_key, timestamp_utc) row is labeled positive iff:
+      - the loc_key's country (normalized via EMDAT_COUNTRY_ALIASES) matches
+        an EM-DAT `Extreme temperature` / `Heat wave` event
+      - timestamp_utc lies in `[StartDate - onset_margin_days,
+        EndDate + recession_margin_days 23:59:59 UTC]`
+
+    When `strict_dates=False` (Option A), events missing `Start Day` default to
+    day 1 of `Start Month` and events missing `End Day` default to the last day
+    of `End Month`. When `strict_dates=True` (Option B sensitivity), events with
+    missing `Start Day` or `End Day` are dropped.
+
+    Known approximation: EM-DAT heatwave events are country-level. A country
+    event labels all grid points in that country positive within the window
+    (cf. Lange et al. 2020, Tellman et al. 2021).
+    """
+    cat_path = _resolve_repo_path(catalog_path)
+    if not cat_path.exists():
+        raise FileNotFoundError(
+            f"Heatwave catalog not found at {cat_path}. Run `python backend/data_pipeline/fetch_heatwave_catalog.py` first."
+        )
+
+    if loc_mapping is None:
+        loc_mapping = load_loc_country_map()
+
+    if df.empty:
+        return np.zeros(0, dtype=np.int8)
+
+    time_col = "timestamp_utc" if "timestamp_utc" in df.columns else "time"
+
+    emdat = pd.read_excel(cat_path)
+    hw = emdat[
+        (emdat["Disaster Type"] == "Extreme temperature")
+        & (emdat["Disaster Subtype"] == "Heat wave")
+    ].copy()
+
+    required_cols = ["Start Year", "Start Month", "End Year", "End Month", "Country"]
+    if strict_dates:
+        required_cols.extend(["Start Day", "End Day"])
+    hw = hw.dropna(subset=required_cols).reset_index(drop=True)
+
+    # Resolve loc_key -> EM-DAT country name
+    lk_to_country: dict[str, str] = {}
+    for lk in df["loc_key"].dropna().astype(str).unique():
+        meta = loc_mapping.get(lk)
+        raw_country = meta.get("country") if isinstance(meta, dict) else meta
+        if raw_country:
+            lk_to_country[lk] = EMDAT_COUNTRY_ALIASES.get(str(raw_country), str(raw_country))
+
+    target_countries = set(lk_to_country.values())
+    hw = hw[hw["Country"].isin(target_countries)].reset_index(drop=True)
+    if hw.empty:
+        return np.zeros(len(df), dtype=np.int8)
+
+    events_by_country: dict[str, list[tuple[int, int]]] = {}
+    for _, row in hw.iterrows():
+        sy, sm = int(row["Start Year"]), int(row["Start Month"])
+        sd = int(row["Start Day"]) if pd.notna(row["Start Day"]) else 1
+        ey, emon = int(row["End Year"]), int(row["End Month"])
+        start_ts = pd.Timestamp(sy, sm, sd, tz="UTC") - pd.Timedelta(days=onset_margin_days)
+        if pd.notna(row["End Day"]):
+            end_base = pd.Timestamp(ey, emon, int(row["End Day"]), tz="UTC")
+        else:
+            end_base = pd.Timestamp(ey, emon, 1, tz="UTC") + pd.offsets.MonthEnd(1)
+        end_ts = end_base + pd.Timedelta(days=recession_margin_days, hours=23, minutes=59, seconds=59)
+        events_by_country.setdefault(str(row["Country"]), []).append(
+            (int(start_ts.value), int(end_ts.value))
+        )
+
+    row_times_all_ns = _to_utc_ns(df[time_col])
+    valid_row_time = df[time_col].notna().to_numpy()
+    labels = np.zeros(len(df), dtype=np.int8)
+    active_locs = 0
+
+    for lk, country in lk_to_country.items():
+        intervals = events_by_country.get(country)
+        if not intervals:
+            continue
+        row_mask = (df["loc_key"].astype(str) == lk).to_numpy() & valid_row_time
+        if not row_mask.any():
+            continue
+        rt = row_times_all_ns[row_mask]
+        any_active = np.zeros(len(rt), dtype=bool)
+        for b_ns, e_ns in intervals:
+            any_active |= (rt >= b_ns) & (rt <= e_ns)
+        if any_active.any():
+            active_locs += 1
+            labels[row_mask] = any_active.astype(np.int8)
+
+    print(
+        f"[*] EM-DAT Heatwave: labeled {int(labels.sum()):,} positives across "
+        f"{active_locs} active loc_keys ({len(hw)} events, strict_dates={strict_dates})"
+    )
+    return labels
+
+
 def generate_labels() -> pd.DataFrame:
     t0 = time.time()
     print("=" * 60)
@@ -382,16 +494,18 @@ def generate_labels() -> pd.DataFrame:
     # 4. Generate Ground-Truth Target Columns
     print("[*] Generating binary classification targets...")
     
+    loc_country_map = load_loc_country_map()
     df["flood_target"] = label_flood_from_dfo(
         df,
         dfo_path=DEFAULT_DFO_PATH,
-        loc_country_map=load_loc_country_map(),
+        loc_country_map=loc_country_map,
     )
 
-    # Heatwave: temperature exceeds 95th percentile of location historical baseline
-    df["heatwave_target"] = (
-        df["2m_temperature"] > df["temp_p95"]
-    ).astype(np.int8)
+    df["heatwave_target"] = label_heatwave_from_external(
+        df,
+        catalog_path=DEFAULT_HEATWAVE_CATALOG_PATH,
+        loc_mapping=loc_country_map,
+    )
 
     df["cyclone_target"] = label_cyclone_from_ibtracs(df)
 

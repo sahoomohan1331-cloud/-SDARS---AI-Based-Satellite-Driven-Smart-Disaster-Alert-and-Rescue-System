@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-17T17:01:04.231675+00:00",
+  "timestamp_utc": "2026-12-17T18:01:47.704746+00:00",
   "train_period": "1990-2018",
   "test_period": "2019-2025",
   "train_samples": 1257912,
@@ -48,29 +48,31 @@
         "roc_auc": 0.9697,
         "precision_at_0_5": 0.0123,
         "recall_at_0_5": 0.6549,
-        "brier": 0.0290,
+        "brier": 0.029,
         "brier_base_rate": 0.000733,
-        "decision": "Option C — retire ML, keep rule-based + GloFAS",
-        "diagnostics": "3.2a: covered-window (<= 2024-01-09) AP=0.0572; land-only AP=0.0577 — structural failure (watershed-integrated flood physics not capturable from point precipitation + soil columns). 13 of 66 active loc_keys after honest labeling."
+        "decision": "Option C \u2014 retire ML, keep rule-based + GloFAS",
+        "diagnostics": "3.2a: covered-window (<= 2024-01-09) AP=0.0572; land-only AP=0.0577 \u2014 structural failure (watershed-integrated flood physics not capturable from point precipitation + soil columns). 13 of 66 active loc_keys after honest labeling."
       },
-      "ml_retirement_note": "DFO GPKG ends 2024-01-09; on the covered slice (<= 2024-01-09, 233,256 rows, 284 positives), AP=0.0572 — even full-date DFO coverage would not change viability at current grid coverage."
+      "ml_retirement_note": "DFO GPKG ends 2024-01-09; on the covered slice (<= 2024-01-09, 233,256 rows, 284 positives), AP=0.0572 \u2014 even full-date DFO coverage would not change viability at current grid coverage."
     },
     "heatwave": {
       "model_path": "backend\\models\\real_heatwave_model.joblib",
       "eval_scope": "all_global_points",
-      "experimental": false,
-      "train_pos": 58159,
-      "train_neg": 1199753,
-      "test_pos": 34079,
-      "test_neg": 353285,
-      "test_prevalence_pct": 8.8,
-      "pr_auc": 0.7207,
-      "roc_auc": 0.9483,
-      "precision": 0.4171,
-      "recall": 0.868,
-      "false_alarm_rate": 0.117,
-      "brier_score": 0.0805,
-      "training_time_s": 8.52
+      "label_source": "EM-DAT Archive v1.0 (UCLouvain Dataverse DOI 10.14428/DVN/I0LTPH, 44 heatwave events in 17 mapped countries, 1990-2024)",
+      "label_method": "Country-level aliasing: all grid points in the event's country labeled positive within [StartDate - 3d, EndDate + 5d]; missing Start/End Day imputed to month start/end",
+      "experimental": true,
+      "train_pos": 1684,
+      "train_neg": 1256228,
+      "test_pos": 3352,
+      "test_neg": 384012,
+      "test_prevalence_pct": 0.87,
+      "pr_auc": 0.0578,
+      "roc_auc": 0.8118,
+      "precision": 0.1197,
+      "recall": 0.1357,
+      "false_alarm_rate": 0.0087,
+      "brier_score": 0.0139,
+      "training_time_s": 7.5
     },
     "cyclone": {
       "method": "rule",
@@ -116,7 +118,7 @@
       "recall": 0.8273,
       "false_alarm_rate": 0.038,
       "brier_score": 0.031,
-      "training_time_s": 2.76
+      "training_time_s": 2.51
     }
   }
 }

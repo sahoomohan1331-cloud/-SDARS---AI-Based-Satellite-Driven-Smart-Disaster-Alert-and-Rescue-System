@@ -45,6 +45,10 @@ HAZARD_LABEL_PROVENANCE = {
         "label_source": "Dartmouth Flood Observatory event catalog",
         "label_method": "0.25deg ERA5 cell overlap with DFO Global Flood Records v0.9.0 MultiPolygons (BeginDate - 3d to EndDate + 7d) on country-mapped points; coverage 1985-01 to 2024-01",
     },
+    "heatwave": {
+        "label_source": "EM-DAT Archive v1.0 (UCLouvain Dataverse DOI 10.14428/DVN/I0LTPH, 44 heatwave events in 17 mapped countries, 1990-2024)",
+        "label_method": "Country-level aliasing: all grid points in the event's country labeled positive within [StartDate - 3d, EndDate + 5d]; missing Start/End Day imputed to month start/end",
+    },
     "cyclone": {
         "label_source": "IBTrACS v04r00 best-track archive",
         "label_method": "within 150km haversine and +/-3h, USA_WIND >= 34 kt",
