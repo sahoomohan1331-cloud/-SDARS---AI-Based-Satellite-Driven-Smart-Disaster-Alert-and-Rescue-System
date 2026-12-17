@@ -28,6 +28,31 @@
 | **3D CesiumJS Globe** | `SDARS_Architecture_Overview.md:19`<br>`frontend/3d-view.html` | **Yes** | `frontend/3d-view.html:739-1250` (`initCesium`)<br>Imports CesiumJS 1.114 via CDN, loads an Ellipsoid / WorldTerrain provider with OpenStreetMap and Sentinel imagery overlays, plots 3D extruded risk beacons, and supports camera flight paths. |
 | **ISS Tracking** | Prompt audit requirement | **No** | Search for `iss` / `orbit` across repository.<br>No ISS tracking, TLE satellite propagation, or Space-Track/Open-Notify APIs exist. Satellite pass times in `frontend/mobile_app.html:2130-2156` are hardcoded static HTML elements. |
 
+### 1.a — Cyclone ML retirement (2026-12-17)
+
+After circular threshold labels (`surface_pressure < 990` and `instantaneous_10m_wind_gust > 80`) were identified in `generate_labels.py` for cyclone, cyclone was relabeled from IBTrACS v04r00 (NOAA best-track archive — independent of ERA5). Retraining with honest labels produced:
+
+- PR-AUC: `0.9997 -> 0.0623`
+- ROC-AUC: `1.0000 -> 0.9891`
+- Precision @ 0.5: `0.9804 -> 0.0313`
+- Recall @ 0.5: `1.0000 -> 0.6885`
+- Brier: `0.0001 -> 0.0027` (`17.3x` worse than base-rate constant `0.000157`)
+- Train positives: `4554 -> 403` (`0.362% -> 0.032%`)
+- Test positives: `1303 -> 61`
+
+Follow-up diagnostics (3.1b):
+- No usable operating point (precision >= 0.30 only at threshold `0.999123`, where recall = `4.92%`)
+- Post-hoc isotonic calibration brings Brier to base-rate constant (`0.000157` out-of-fold) without improving ranking (AP unchanged at `0.0623`)
+- Radius expansion `150 -> 300 -> 500 -> 750 km` yields `403 -> 1309 -> 3095 -> 6123` train positives, but at `500–750 km` non-tropical grid points (`65.5N`, `70N`, `56.5N`, `46N`) become positive based on ambient weather rather than cyclone cores
+- `36.6x` overconfidence: mean predicted `0.58%` (`0.005764`) vs actual base rate `0.016%` (`0.000157`); in `[0.9, 1.0]` bin, `96.49%` predicted vs `4.88%` actual
+- IBTrACS v04r00 ends `2024-05-28`; on the covered slice (`2019-01` to `2024-05`, `270,018` rows, `61` positives), `AP = 0.1264` with no usable operating point
+
+**Finding:** Single-point 25km ERA5 features at 66 grid points cannot support cyclone prediction via ML. The problem is data-starved (`403` positives across `24` of `66` active locations) and structurally mismatched (single-point ambient features vs cyclone-core spatial structure).
+
+**Decision:** Retire cyclone ML. Cyclone scoring in `MultiModalPredictor.predict_cyclone_risk` is rule-based (`pressure < 985 hPa & wind_gusts > 65 km/h` -> `0.90`; `wind_gusts > 50 km/h` -> `0.50`; else `0.08`), filtered to tropical band (`|lat| < 40`) and elevation `< 500m` (default-to-allow when `lat` or `elevation` is `None`). GDACS live storm tracks remain the authoritative operational source for cyclone warnings. `backend/models/real_cyclone_model.joblib` is retained in git for provenance (`backend/models/RETIRED.md`).
+
+**Flood, heatwave, drought** remain ML (`EXPERIMENTAL_HAZARDS` keeps all 8 hazards `experimental=true`) — their labels remain threshold proxies on ERA5 feature fields pending external disaster-catalog relabeling (e.g., Dartmouth Flood Observatory for flood).
+
 ---
 
 ## 2. Contradictions Between Documentation and Code

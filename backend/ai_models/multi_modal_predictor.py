@@ -72,7 +72,10 @@ class MultiModalPredictor:
                 logger.warning("Could not load real_metrics.json: %s", e)
 
         models_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models")
-        for hazard in ["flood", "heatwave", "cyclone", "drought"]:
+        # Cyclone retired from ML per 3.1b diagnostics (AP=0.0623, no usable
+        # operating point at 66-point coverage). Rule-based scoring only.
+        # See AUDIT.md Section 1 addendum + backend/models/RETIRED.md.
+        for hazard in ["flood", "heatwave", "drought"]:
             model_path = os.path.join(models_dir, f"real_{hazard}_model.joblib")
             if os.path.exists(model_path):
                 try:
@@ -487,10 +490,13 @@ class MultiModalPredictor:
                             weather_changes: Dict,
                             features: Optional[pd.DataFrame] = None) -> Dict:
         """
-        HIGH-ACCURACY: Tropical Cyclone Vortex Prediction
-        Fuses Barometric Plunge + Squall Wind Gusts + Cloud Reflectance + Trained ML Model
+        Tropical Cyclone Vortex Assessment (Rule-Based with Geographic Filters).
+        Uses surface barometric pressure, 12h pressure drop, and 10m wind gusts
+        within tropical latitudes (|lat| < 40) and non-alpine elevation (< 500m).
+        ML model retired 2026-12-17 per 3.1b diagnostics.
         """
         reasons = []
+        features_passed = features is not None
         if features is None:
             features = self.extract_unified_features(satellite_data, current_weather, historical_weather, weather_changes)
 
@@ -499,27 +505,43 @@ class MultiModalPredictor:
         gusts = float(features['wind_gusts'].iloc[0])
         press_drop = weather_changes.get('pressure_change_12h', 0)
 
-        if press < 985 or press_drop < -10:
-            reasons.append(f"Barometry: Deep atmospheric depression ({press:.1f} hPa, drop {press_drop:.1f} hPa/12h)")
-        elif press_drop < -5:
-            reasons.append(f"Barometry: Sharply falling pressure gradient ({press_drop:.1f} hPa/12h)")
+        # Extract optional latitude and elevation; default-to-allow when unknown (None)
+        loc = current_weather.get('location') if isinstance(current_weather, dict) else None
+        raw_lat = loc.get('lat') if isinstance(loc, dict) else None
+        if raw_lat is None and isinstance(current_weather, dict):
+            raw_lat = current_weather.get('lat')
+        lat_val = float(raw_lat) if raw_lat is not None else None
 
-        if gusts > 65:
-            reasons.append(f"Weather: Cyclone-strength squall gusts ({gusts:.1f} km/h)")
-        elif wind > 45 or gusts > 45:
-            reasons.append(f"Weather: Gale-force winds ({wind:.1f} km/h, gusts {gusts:.1f} km/h)")
+        raw_elev = current_weather.get('elevation') if isinstance(current_weather, dict) else None
+        if raw_elev is None and features_passed and 'elevation' in features.columns and pd.notna(features['elevation'].iloc[0]):
+            raw_elev = features['elevation'].iloc[0]
+        elev_val = float(raw_elev) if raw_elev is not None else None
 
-        # Real ML Model Inference (XGBoost 1990-2025)
-        ml_prob = self._predict_real_ml_prob('cyclone', current_weather, historical_weather, weather_changes)
-        if ml_prob is not None:
-            final_score = ml_prob
-            pr_val = self.model_metrics.get('cyclone', {}).get('pr_auc', 0.9997)
-            reasons.insert(0, f"XGBoost Model (Real ERA5 Data): Calibrated Cyclone Vortex Risk {final_score*100:.1f}% (PR-AUC: {pr_val})")
+        lat_ok = (lat_val is None) or (abs(lat_val) < 40.0)
+        elev_ok = (elev_val is None) or (elev_val < 500.0)
+
+        if not lat_ok:
+            final_score = 0.05
+            reasons = [f"Geographic Filter: Outside tropical band (|lat|={abs(lat_val):.1f} >= 40) — cyclone risk suppressed"]
+        elif not elev_ok:
+            final_score = 0.05
+            reasons = [f"Topography Filter: High elevation ({elev_val:.0f}m >= 500m MSL) — cyclone risk suppressed"]
         else:
+            if press < 985 or press_drop < -10:
+                reasons.append(f"Barometry: Deep atmospheric depression ({press:.1f} hPa, drop {press_drop:.1f} hPa/12h)")
+            elif press_drop < -5:
+                reasons.append(f"Barometry: Sharply falling pressure gradient ({press_drop:.1f} hPa/12h)")
+
+            if gusts > 65:
+                reasons.append(f"Weather: Cyclone-strength squall gusts ({gusts:.1f} km/h)")
+            elif wind > 45 or gusts > 45:
+                reasons.append(f"Weather: Gale-force winds ({wind:.1f} km/h, gusts {gusts:.1f} km/h)")
+
+            # Rule-based cyclone scoring (ML retired 2026-12-17 per 3.1b)
             final_score = 0.90 if (press < 985 and gusts > 65) else (0.50 if gusts > 50 else 0.08)
 
-        if not reasons:
-            reasons.append("Atmospheric pressure gradient and wind velocity within normal non-cyclonic range")
+            if not reasons:
+                reasons.append("Atmospheric pressure gradient and wind velocity within normal non-cyclonic range")
 
         return {
             'risk_level': 'CRITICAL' if final_score > 0.85 else 'HIGH' if final_score > 0.55 else 'MODERATE' if final_score > 0.25 else 'LOW',

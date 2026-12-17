@@ -101,3 +101,83 @@ def test_create_alert_invalid_severity_422():
     )
     assert resp.status_code == 422
     assert "Invalid severity" in resp.json().get("detail", "")
+
+
+def test_cyclone_not_ml_loaded():
+    """3.1c: cyclone is rule-based, not ML-loaded."""
+    from ai_models.multi_modal_predictor import MultiModalPredictor
+
+    predictor = MultiModalPredictor()
+    assert "cyclone" not in predictor.models, (
+        "cyclone should not be in ML models (retired 2026-12-17)"
+    )
+
+
+def test_predict_cyclone_method_is_rule():
+    """Cyclone response should report method='rule' after ML retirement."""
+    resp = client.post(
+        "/api/predict",
+        json={"lat": 18.5, "lon": 107.75, "name": "Test"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    if "cyclone" in data and isinstance(data["cyclone"], dict):
+        assert data["cyclone"].get("method") == "rule"
+
+
+def test_cyclone_metrics_null_after_retirement():
+    """3.1c: /api/models/metrics returns cyclone with null ML metrics and method='rule'."""
+    resp = client.get("/api/models/metrics")
+    assert resp.status_code == 200
+    data = resp.json()
+    cyclone = data.get("hazards", {}).get("cyclone") or data.get("cyclone")
+    assert cyclone is not None
+    assert cyclone.get("pr_auc") is None
+    assert cyclone.get("method") == "rule"
+    assert cyclone.get("experimental") is True
+
+
+def test_cyclone_rule_filters_extratropical_and_high_elevation():
+    """3.1c: Cyclone rule suppresses extratropical (|lat|>=40) and high-elevation (>=500m) points."""
+    import pandas as pd
+    from ai_models.multi_modal_predictor import MultiModalPredictor
+
+    predictor = MultiModalPredictor()
+    hist = pd.DataFrame()
+    changes = {"pressure_change_12h": -12.0}
+
+    extratropical = predictor.predict_cyclone_risk(
+        {},
+        {"pressure": 975.0, "wind_speed": 65.0, "wind_gusts": 95.0, "elevation": 10.0, "location": {"lat": 65.5, "lon": -30.0}},
+        hist,
+        changes,
+    )
+    assert extratropical["risk_level"] == "LOW"
+    assert extratropical["confidence"] <= 0.05
+
+    high_andes = predictor.predict_cyclone_risk(
+        {},
+        {"pressure": 975.0, "wind_speed": 65.0, "wind_gusts": 95.0, "elevation": 2500.0, "location": {"lat": -25.25, "lon": -66.75}},
+        hist,
+        changes,
+    )
+    assert high_andes["risk_level"] == "LOW"
+    assert high_andes["confidence"] <= 0.05
+
+    tropical = predictor.predict_cyclone_risk(
+        {},
+        {"pressure": 978.0, "wind_speed": 80.0, "wind_gusts": 105.0, "elevation": 10.0, "location": {"lat": 18.5, "lon": 107.75}},
+        hist,
+        changes,
+    )
+    assert tropical["risk_level"] == "CRITICAL"
+    assert tropical["confidence"] == 0.9
+
+    unknown_geo = predictor.predict_cyclone_risk(
+        {},
+        {"pressure": 978.0, "wind_speed": 80.0, "wind_gusts": 105.0},
+        hist,
+        changes,
+    )
+    assert unknown_geo["risk_level"] == "CRITICAL"
+    assert unknown_geo["confidence"] == 0.9
