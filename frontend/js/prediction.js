@@ -290,11 +290,16 @@ function renderThreatBanner(data) {
     const colors = { 'HIGH': '#ff5252', 'MEDIUM': '#ffa726', 'LOW': '#66bb6a' };
     const bannerColor = colors[risk] || colors['LOW'];
 
+    const overrideNote = data.override_applied === true
+        ? `<span class="override-note" style="font-size: 12px; color: #94A3B8;">Risk level adjusted from ${data.pre_override_risk_level} to ${data.overall_risk_level} by exposure/vulnerability weighting.</span>`
+        : '';
+
     banner.style.borderLeft = `8px solid ${bannerColor}`;
     banner.innerHTML = `
         <div class="banner-content" style="display: flex; flex-direction: column; gap: 5px;">
             <span class="banner-main" style="font-size: 18px; font-weight: 800;">PRIMARY THREAT DETECTED: <strong style="color: ${bannerColor}; text-shadow: 0 0 10px ${bannerColor}44;">${threat}</strong></span>
             <span class="banner-sub" style="font-size: 13px; color: #a8b3cf;">Strategic Confidence Level: <strong>${risk} ALERT</strong></span>
+            ${overrideNote}
         </div>
     `;
 }
@@ -314,6 +319,23 @@ function updateRiskCard(type, riskData) {
     if (badge) {
         badge.innerText = riskData.risk_level || 'LOW';
         badge.className = `risk-badge ${(riskData.risk_level || 'LOW').toLowerCase()}`;
+    }
+
+    const card = badge ? badge.closest('.risk-card-detailed') : null;
+    const titleEl = card ? card.querySelector('.header-left h3') : null;
+    if (titleEl) {
+        const existingBadge = titleEl.querySelector('.experimental-badge');
+        if (riskData.experimental === true) {
+            if (!existingBadge) {
+                const expSpan = document.createElement('span');
+                expSpan.className = 'experimental-badge';
+                expSpan.textContent = 'EXPERIMENTAL';
+                expSpan.setAttribute('style', "font-size:10px;font-family:'JetBrains Mono',monospace;color:#94A3B8;border:1px solid #334155;padding:1px 5px;border-radius:3px;margin-left:6px;");
+                titleEl.appendChild(expSpan);
+            }
+        } else if (existingBadge) {
+            existingBadge.remove();
+        }
     }
 
     if (confNum) {

@@ -60,3 +60,25 @@ def test_prediction_response_has_provenance_fields():
             assert data[hazard].get("method") in (
                 "ml", "rule", "physics_fallback"
             ), f"{hazard} method missing or invalid"
+
+def test_models_metrics_and_predict_experimental_consistent():
+    """0.4a: /api/models/metrics and /api/predict agree on experimental flags."""
+    m = client.get("/api/models/metrics")
+    assert m.status_code == 200
+    metrics = m.json()
+    for h in ("flood", "heatwave", "cyclone", "drought"):
+        entry = metrics.get(h) if h in metrics else metrics.get("hazards", {}).get(h)
+        if entry is not None:
+            assert entry.get("experimental") is True, \
+                f"{h} experimental must be true in /api/models/metrics"
+
+    p = client.post(
+        "/api/predict",
+        json={"lat": 20.2961, "lon": 85.8245, "name": "Bhubaneswar"},
+    )
+    assert p.status_code == 200
+    data = p.json()
+    for h in ("flood", "heatwave", "cyclone", "drought"):
+        if h in data and isinstance(data[h], dict):
+            assert data[h].get("experimental") is True, \
+                f"{h} experimental must be true in /api/predict"

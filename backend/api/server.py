@@ -31,7 +31,7 @@ except Exception:
 
 from data_collectors.weather_collector import WeatherDataCollector
 from data_collectors.satellite_collector import SatelliteDataCollector
-from ai_models.multi_modal_predictor import MultiModalPredictor
+from ai_models.multi_modal_predictor import MultiModalPredictor, EXPERIMENTAL_HAZARDS
 from ai_models.physics_predictor import physics_predictor
 from db.database import init_db, get_db, PredictionRecord, AlertRecord
 from services.alert_manager import alert_manager
@@ -328,7 +328,11 @@ async def get_model_metrics():
     if not os.path.exists(metrics_path):
         raise HTTPException(status_code=404, detail="Verified metrics report not generated yet")
     with open(metrics_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+        metrics = json.load(f)
+    for hazard, meta in metrics.get("hazards", {}).items():
+        if isinstance(meta, dict):
+            meta["experimental"] = hazard in EXPERIMENTAL_HAZARDS
+    return metrics
 
 
 @app.get("/api/analytics/summary")
