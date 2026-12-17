@@ -43,6 +43,7 @@ from services.exposure_vulnerability import exposure_engine
 import config
 from api.rate_limit import limiter
 from api.auth_deps import require_operator
+from api.error_logging import logger, _log_and_raise
 from api.auth_routes import router as auth_router # New Auth Router
 from api.disaster_management_routes import router as dm_router, get_effective_road_statuses
 from api.command_routes import router as command_router
@@ -617,7 +618,7 @@ async def find_routes(request: Request, payload: RouteRequest):
             "timestamp": datetime.now().isoformat()
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Route finding error: {str(e)}")
+        _log_and_raise(e, "Route finding error", detail="Route finding error")
 
 
 @app.post("/api/routes/analyze")
@@ -700,7 +701,7 @@ async def analyze_route_safety(request: Request, payload: RouteAnalyzeRequest, d
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Route analysis error: {str(e)}")
+        _log_and_raise(e, "Route analysis error", detail="Route analysis error")
 
 
 @app.get("/api/shelters/nearby")
@@ -727,7 +728,7 @@ async def get_nearby_shelters(request: Request, lat: float, lon: float, radius_k
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Shelter lookup error: {str(e)}")
+        _log_and_raise(e, "Shelter lookup error", detail="Shelter lookup error")
 
 
 @app.post("/api/evacuation/plan")
@@ -764,7 +765,7 @@ async def plan_evacuation_route(request: EvacuationRequest):
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Evacuation planning error: {str(e)}")
+        _log_and_raise(e, "Evacuation planning error", detail="Evacuation planning error")
 
 
 @app.get("/api/route/hazards")
@@ -822,7 +823,7 @@ async def get_route_hazards(
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Hazard lookup error: {str(e)}")
+        _log_and_raise(e, "Hazard lookup error", detail="Hazard lookup error")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -867,7 +868,7 @@ async def create_alert(request: AlertRequest):
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Alert creation error: {str(e)}")
+        _log_and_raise(e, "Alert creation error", detail="Alert creation error")
 
 
 @app.get("/api/alerts/active")
@@ -891,7 +892,7 @@ async def get_active_alerts(severity: Optional[str] = None):
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error fetching alerts: {str(e)}")
+        _log_and_raise(e, "Error fetching alerts", detail="Error fetching alerts")
 
 
 @app.get("/api/alerts/history")
@@ -911,7 +912,7 @@ async def get_alert_history(limit: int = 50):
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error fetching history: {str(e)}")
+        _log_and_raise(e, "Error fetching history", detail="Error fetching history")
 
 
 @app.post("/api/alerts/acknowledge")
@@ -942,7 +943,7 @@ async def acknowledge_alert(request: AcknowledgeAlertRequest, background_tasks: 
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error acknowledging alert: {str(e)}")
+        _log_and_raise(e, "Error acknowledging alert", detail="Error acknowledging alert")
 
 
 @app.post("/api/alerts/test")
@@ -986,9 +987,7 @@ async def test_alert_system(background_tasks: BackgroundTasks, _user = Depends(r
             "note": "Notifications are being dispatched in the background"
         }
     except Exception as e:
-        import traceback
-        print(traceback.format_exc())
-        raise HTTPException(status_code=500, detail=f"Test alert error: {str(e)}")
+        _log_and_raise(e, "Test alert error", detail="Test alert error")
 
 
 
@@ -1070,8 +1069,7 @@ async def create_zone(request: ZoneRequest, background_tasks: BackgroundTasks, d
             "verification": v_results
         }
     except Exception as e:
-        print(f"Zone Error: {e}")
-        raise HTTPException(status_code=500, detail=f"Zone creation error: {str(e)}")
+        _log_and_raise(e, "Zone creation error", detail="Zone creation error")
 
 @app.get("/api/zones")
 async def get_zones(db: Session = Depends(get_db)):
@@ -1160,7 +1158,7 @@ async def get_satellite_imagery(request: SatelliteRequest):
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Imagery error: {str(e)}")
+        _log_and_raise(e, "Imagery error", detail="Imagery error")
 
 
 @app.post("/api/satellite/ndvi")
@@ -1183,7 +1181,7 @@ async def calculate_ndvi(request: NDVIRequest):
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"NDVI error: {str(e)}")
+        _log_and_raise(e, "NDVI error", detail="NDVI error")
 
 
 @app.post("/api/satellite/thermal")
@@ -1206,7 +1204,7 @@ async def get_thermal_data(request: ThermalRequest):
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Thermal data error: {str(e)}")
+        _log_and_raise(e, "Thermal data error", detail="Thermal data error")
 
 
 @app.post("/api/satellite/timeseries")
@@ -1231,7 +1229,7 @@ async def get_time_series(request: TimeSeriesRequest):
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Time-series error: {str(e)}")
+        _log_and_raise(e, "Time-series error", detail="Time-series error")
 
 
 @app.post("/api/satellite/compare")
@@ -1256,7 +1254,7 @@ async def compare_imagery(request: CompareRequest):
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Comparison error: {str(e)}")
+        _log_and_raise(e, "Comparison error", detail="Comparison error")
 
 
 @app.get("/api/satellite/layers")
@@ -1276,7 +1274,7 @@ async def get_layer_options():
         }
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Layers error: {str(e)}")
+        _log_and_raise(e, "Layers error", detail="Layers error")
 
 
 # Mount frontend static directory for full-stack cloud deployment

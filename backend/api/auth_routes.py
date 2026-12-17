@@ -13,6 +13,7 @@ from db.database import get_db, User
 from services.email_service import EmailService
 from api.auth_deps import JWT_SECRET, JWT_ALGORITHM
 from api.rate_limit import limiter
+from api.error_logging import _log_and_raise
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -255,5 +256,4 @@ async def subscribe_zone(payload: dict = Body(...), db: Session = Depends(get_db
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Subscription error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        _log_and_raise(e, "Subscription error", detail="Subscription failed")

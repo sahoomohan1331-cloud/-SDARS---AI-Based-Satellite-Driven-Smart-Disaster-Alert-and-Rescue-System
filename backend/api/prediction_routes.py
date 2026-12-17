@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
 from api.rate_limit import limiter
+from api.error_logging import _log_and_raise
 from pydantic import BaseModel
 from typing import List, Dict, Optional
 from datetime import datetime
@@ -384,9 +385,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
     except HTTPException as http_e:
         raise http_e
     except Exception as e:
-        import traceback
-        print(f"❌ CRITICAL PREDICTION ERROR: {e}\n{traceback.format_exc()}")
-        raise HTTPException(status_code=500, detail=f"Prediction error: {str(e)}")
+        _log_and_raise(e, "CRITICAL PREDICTION ERROR", detail="Prediction error")
 
 
 @router.get("/api/predictions/history")
