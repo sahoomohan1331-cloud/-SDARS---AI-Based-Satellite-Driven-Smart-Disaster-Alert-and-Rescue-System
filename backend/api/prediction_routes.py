@@ -203,7 +203,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                 if _fallback_used:
                     predictions[_h]['method'] = 'physics_fallback'
                     predictions[_h]['experimental'] = True
-                elif _h in ('flood', 'heatwave', 'drought'):
+                elif _h in ('heatwave', 'drought'):
                     predictions[_h]['method'] = 'ml'
                 else:
                     predictions[_h]['method'] = 'rule'

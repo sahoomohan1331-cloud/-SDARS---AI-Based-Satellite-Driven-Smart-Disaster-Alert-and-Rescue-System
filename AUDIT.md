@@ -53,6 +53,62 @@ Follow-up diagnostics (3.1b):
 
 **Flood, heatwave, drought** remain ML (`EXPERIMENTAL_HAZARDS` keeps all 8 hazards `experimental=true`) — their labels remain threshold proxies on ERA5 feature fields pending external disaster-catalog relabeling (e.g., Dartmouth Flood Observatory for flood).
 
+### 1.b — Flood ML retirement (2026-12-17)
+
+After Section 1 identified circular threshold labels for all four ML
+hazards (and Section 1.a retired cyclone), flood was relabeled from
+Dartmouth Flood Observatory v0.9.0 (Zenodo 19288171, 1985-01-01 to
+2024-01-09, 5,503 events). A row is labeled positive iff the `loc_key`'s
+0.25° cell intersects a DFO MULTIPOLYGON event boundary within
+`[BeginDate - 3d, EndDate + 7d]` and the `loc_key` has a country mapping
+(66 `loc_key`s reverse-geocoded via Nominatim: 22 resolve to 17 countries,
+44 open-ocean).
+
+Whole-country CSV matching was tried first (75,712 positives, 4.6% —
+exceeding ceiling) due to continental aliasing (Maine floods labeling
+coastal Texas). Polygon intersection gives 6,076 positives across 13
+active grid points — the correct scale.
+
+Retraining with honest labels produced:
+
+  PR-AUC:  0.8629 -> 0.0364
+  ROC-AUC: 0.9977 -> 0.9697
+  Precision @ 0.5: 0.3686 -> 0.0123
+  Recall @ 0.5:    0.9738 -> 0.6549
+  Brier:           0.0123 -> 0.0290 (40x worse than base-rate constant)
+  Train positives: 11,768 (0.94%) -> 5,792 (0.46%)
+  Test positives:  3,810 -> 284
+  Active loc_keys: 66 -> 13
+
+Additional diagnostics (3.2a):
+  - Restricting holdout to the DFO-covered window (`<= 2024-01-09`, 233,256
+    rows, 284 positives): `AP = 0.0572`
+  - Further restricting to land-only points: `AP = 0.0577`
+  - Both confirm the failure is structural, not data-range
+  - Base rate `0.000733` -> `PR-AUC 0.0364` is 50x base rate — real signal
+    but no usable operating point (`P=0.0123` at `t=0.5`, 80 false alarms
+    per true positive)
+
+**Finding:** Single-point 25km precipitation + soil moisture cannot
+predict floods. Floods are watershed-integrated phenomena (upstream
+rainfall days earlier, snowmelt, river basin drainage) — the physical
+signal isn't local. The failure is structural, not data-starved (the
+cyclone failure mode was primarily data-starved; flood is worse).
+
+**Decision:** Retire flood ML. Flood scoring in `predict_flood_risk` is
+rule-based, anchored on GloFAS river discharge (authoritative external
+forecast, via `river_gauge_service.py`) + local precipitation thresholds
+(hourly, 24h forecast/observed, 7d/30d rolling sums) + soil moisture
+saturation gate. GloFAS live forecasts remain the authoritative
+operational source for flood warnings.
+`backend/models/real_flood_model.joblib` is retained in git for provenance
+(`backend/models/RETIRED.md`).
+
+**Heatwave, drought** remain ML (`EXPERIMENTAL_HAZARDS` keeps all 8
+hazards experimental). Heatwave is the next honest relabel test (Phase
+3.3a) — point-local physics (temperature at a point) is the one hazard
+where the structural mismatch argument does not apply.
+
 ---
 
 ## 2. Contradictions Between Documentation and Code

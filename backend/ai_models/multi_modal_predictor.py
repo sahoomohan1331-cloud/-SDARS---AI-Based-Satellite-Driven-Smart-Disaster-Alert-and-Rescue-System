@@ -74,8 +74,12 @@ class MultiModalPredictor:
         models_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models")
         # Cyclone retired from ML per 3.1b diagnostics (AP=0.0623, no usable
         # operating point at 66-point coverage). Rule-based scoring only.
-        # See AUDIT.md Section 1 addendum + backend/models/RETIRED.md.
-        for hazard in ["flood", "heatwave", "drought"]:
+        # Flood retired from ML per 3.2a diagnostics (PR-AUC 0.0364, no usable
+        # operating point at 66-point coverage; watershed-integrated flood
+        # physics not capturable from point precipitation + soil columns).
+        # Rule-based scoring + GloFAS discharge only.
+        # See AUDIT.md Section 1.a / 1.b addenda + backend/models/RETIRED.md.
+        for hazard in ["heatwave", "drought"]:
             model_path = os.path.join(models_dir, f"real_{hazard}_model.joblib")
             if os.path.exists(model_path):
                 try:
@@ -424,13 +428,42 @@ class MultiModalPredictor:
             **meta,
         }
 
+    def _query_glofas_discharge(
+        self, lat: Optional[float], lon: Optional[float]
+    ) -> Optional[Dict]:
+        """Fetch live GloFAS discharge telemetry for a single point via RiverGaugeService."""
+        if lat is None or lon is None:
+            return None
+        try:
+            from services.river_gauge_service import (
+                RiverGaugeService,
+                classify_discharge_status,
+            )
+
+            svc = RiverGaugeService()
+            live = svc.fetch_glofas_discharge(
+                [{"id": 0, "latitude": float(lat), "longitude": float(lon)}],
+                timeout=1.5,
+            )
+            entry = live.get(0)
+            if not entry:
+                return None
+            flow = entry.get("flow_rate_cumecs")
+            mean = entry.get("glofas_mean_cumecs")
+            if flow is not None and mean:
+                entry["glofas_status"] = classify_discharge_status(float(flow), float(mean))
+            return entry
+        except Exception:
+            return None
+
     def predict_flood_risk(self, satellite_data: Dict, current_weather: Dict,
                           historical_weather: pd.DataFrame,
                           weather_changes: Dict,
                           features: Optional[pd.DataFrame] = None) -> Dict:
         """
-        HIGH-ACCURACY: Hydrological Basin Inundation Prediction
-        Fuses Surface NDWI + Soil Moisture Saturation + Basin Elevation + Forward 24h Rainfall + Trained ML Model
+        Deterministic Rule-Based Hydrological Basin Inundation Assessment.
+        Combines GloFAS river discharge (authoritative when available) + local
+        short-term and rolling 7d/30d precipitation thresholds + soil moisture gate.
         """
         reasons = []
         if features is None:
@@ -442,12 +475,23 @@ class MultiModalPredictor:
         elev = float(features['elevation'].iloc[0])
         ndwi_mean = float(features['ndwi'].iloc[0])
 
+        causal_row = extract_live_causal_row(current_weather, historical_weather, weather_changes)
+        precip_obs = float(causal_row['total_precipitation'].iloc[0])
+        precip_24h = max(fc_rain, precip_obs)
+        precip_7d = float(causal_row['precip_sum_7d'].iloc[0])
+        precip_30d = float(causal_row['precip_sum_30d'].iloc[0])
+
         if ndwi_mean > 0.30:
             reasons.append(f"Satellite: High surface water reflectance (NDWI: {ndwi_mean:.2f})")
         if rain_1h > 35:
             reasons.append(f"Weather: Torrential hourly rainfall burst ({rain_1h:.1f} mm/h)")
-        if fc_rain > 40:
-            reasons.append(f"Forward Forecast: Imminent heavy storm system ({fc_rain:.1f} mm/24h)")
+        if precip_24h > 40:
+            reasons.append(f"Precipitation: Heavy 24h storm accumulation ({precip_24h:.1f} mm)")
+        elif precip_7d > 100:
+            reasons.append(f"Accumulation: Prolonged 7-day basin rainfall ({precip_7d:.1f} mm/7d)")
+        elif precip_30d > 250:
+            reasons.append(f"Accumulation: Sustained 30-day wet anomaly ({precip_30d:.1f} mm/30d)")
+
         if sm > 0.38:
             reasons.append(f"Ground Telemetry: Soil fully saturated ({sm:.3f} m³/m³) — 95% surface runoff")
         elif sm > 0.30:
@@ -460,14 +504,40 @@ class MultiModalPredictor:
         elif elev > 400:
             reasons.append(f"Topography: Rapid mountain drainage ({elev:.0f}m MSL)")
 
-        # Real ML Model Inference (XGBoost 1990-2025)
-        ml_prob = self._predict_real_ml_prob('flood', current_weather, historical_weather, weather_changes)
-        if ml_prob is not None:
-            final_score = ml_prob
-            pr_val = self.model_metrics.get('flood', {}).get('pr_auc', 0.8629)
-            reasons.insert(0, f"XGBoost Model (Real ERA5 Data): Calibrated Inundation Risk {final_score*100:.1f}% (PR-AUC: {pr_val})")
+        # GloFAS river discharge (authoritative external hydrological signal)
+        loc = current_weather.get('location') or {}
+        lat = current_weather.get('lat', current_weather.get('latitude', loc.get('lat')))
+        lon = current_weather.get('lon', current_weather.get('longitude', loc.get('lon')))
+        glofas_info = self._query_glofas_discharge(lat, lon)
+        glofas_status = glofas_info.get('glofas_status') if glofas_info else None
+        glofas_flow = glofas_info.get('flow_rate_cumecs') if glofas_info else None
+        glofas_ratio = glofas_info.get('flood_ratio') if glofas_info else None
+
+        glofas_score = 0.0
+        if glofas_status == "DANGER":
+            glofas_score = 0.85
+            ratio_note = f" ({glofas_ratio:.1f}x baseline mean)" if glofas_ratio else ""
+            flow_note = f" {glofas_flow:.1f} m³/s" if glofas_flow is not None else ""
+            reasons.insert(0, f"GloFAS Hydrology DANGER: River discharge{flow_note}{ratio_note} — flood likely")
+        elif glofas_status == "ALERT":
+            glofas_score = 0.55
+            ratio_note = f" ({glofas_ratio:.1f}x baseline mean)" if glofas_ratio else ""
+            flow_note = f" {glofas_flow:.1f} m³/s" if glofas_flow is not None else ""
+            reasons.insert(0, f"GloFAS Hydrology ALERT: Elevated river discharge{flow_note}{ratio_note}")
+
+        # Local precipitation + soil saturation gate
+        if (sm > 0.38 and (precip_24h > 50 or rain_1h > 30)) or rain_1h > 50 or precip_7d > 150:
+            precip_score = 0.85
+        elif precip_24h > 50 or precip_7d > 100 or precip_30d > 250 or rain_1h > 30:
+            precip_score = 0.65
+        elif precip_24h > 20 or precip_7d > 50 or precip_30d > 150:
+            precip_score = 0.40
+        elif sm > 0.38 and (precip_24h > 5 or rain_1h > 2 or ndwi_mean > 0.30):
+            precip_score = 0.30
         else:
-            final_score = 0.85 if (sm > 0.38 and fc_rain > 50) else (0.50 if rain_1h > 30 else 0.10)
+            precip_score = 0.08
+
+        final_score = max(glofas_score, precip_score)
 
         if not reasons:
             reasons.append("Surface drainage, soil capacity, and precipitation within nominal limits")
@@ -479,6 +549,8 @@ class MultiModalPredictor:
             'soil_moisture': round(sm, 3),
             'elevation_m': round(elev, 1),
             'forecast_rain_24h': round(fc_rain, 1),
+            'glofas_status': glofas_status,
+            'glofas_discharge_cumecs': glofas_flow,
             'satellite_contribution': 0.3,
             'weather_contribution': 0.7,
             'features_used': 10,

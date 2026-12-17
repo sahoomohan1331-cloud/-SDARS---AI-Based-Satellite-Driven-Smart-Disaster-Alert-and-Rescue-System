@@ -19,3 +19,24 @@ cyclone warnings.
 **Provenance:** Kept in git so the model file and its training history
 stay inspectable. Not loaded by the pipeline. See `AUDIT.md` Section 1.a
 for the full diagnostic trail.
+
+## real_flood_model.joblib
+
+**Retired:** 2026-12-17
+**Size:** 465,925 bytes
+
+**Reason:** After relabeling from Dartmouth Flood Observatory v0.9.0
+(independent of ERA5), flood ML achieved PR-AUC 0.0364 with no usable
+operating point. Watershed-integrated flood physics (upstream
+precipitation, snowmelt, river basin drainage) cannot be captured from
+single-point 25km precipitation + soil columns (66 grid points, 13
+active after honest labeling).
+
+**Replacement:** Rule-based scoring in `predict_flood_risk` using GloFAS
+river discharge (authoritative — via `river_gauge_service.py`
+`classify_discharge_status`: DANGER=0.85, ALERT=0.55) + local
+precipitation thresholds (hourly, 24h forecast/observed, 7d/30d causal
+rolling sums) + soil moisture saturation gate (`> 0.38`).
+
+**Provenance:** Kept in git for inspection. Not loaded by the pipeline.
+See `AUDIT.md` Section 1.b for the diagnostic trail.

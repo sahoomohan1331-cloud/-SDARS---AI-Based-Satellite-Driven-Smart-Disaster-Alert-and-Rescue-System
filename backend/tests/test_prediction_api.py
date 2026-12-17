@@ -181,3 +181,137 @@ def test_cyclone_rule_filters_extratropical_and_high_elevation():
     )
     assert unknown_geo["risk_level"] == "CRITICAL"
     assert unknown_geo["confidence"] == 0.9
+
+
+def test_flood_not_ml_loaded():
+    """3.2c: flood is rule-based, not ML-loaded."""
+    from ai_models.multi_modal_predictor import MultiModalPredictor
+
+    predictor = MultiModalPredictor()
+    assert "flood" not in predictor.models, (
+        "flood should not be in ML models (retired 2026-12-17)"
+    )
+
+
+def test_predict_flood_method_is_rule():
+    """3.2c: /api/predict returns flood with method='rule' and model_mode='physics_rule'."""
+    resp = client.post(
+        "/api/predict",
+        json={"lat": 18.5, "lon": 107.75, "name": "Test"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    if "flood" in data and isinstance(data["flood"], dict):
+        assert data["flood"].get("method") == "rule"
+        assert data["flood"].get("model_mode") == "physics_rule"
+
+
+def test_flood_metrics_null_after_retirement():
+    """3.2c: /api/models/metrics returns flood with null ML metrics and method='rule'."""
+    resp = client.get("/api/models/metrics")
+    assert resp.status_code == 200
+    data = resp.json()
+    flood = data.get("hazards", {}).get("flood") or data.get("flood")
+    assert flood is not None
+    assert flood.get("pr_auc") is None
+    assert flood.get("method") == "rule"
+    assert flood.get("experimental") is True
+    assert flood.get("ml_retirement", {}).get("pr_auc") == 0.0364
+
+
+def test_flood_rule_behavior():
+    """3.2c: predict_flood_risk combines precipitation, soil saturation, and GloFAS discharge."""
+    from unittest.mock import patch
+
+    import pandas as pd
+    from ai_models.multi_modal_predictor import MultiModalPredictor
+
+    predictor = MultiModalPredictor()
+    sat = {"ndvi_mean": 0.4, "ndwi_mean": 0.1, "active_hotspots": 0}
+    hist = pd.DataFrame()
+
+    with patch("services.river_gauge_service.RiverGaugeService.fetch_glofas_discharge", return_value={}):
+        high = predictor.predict_flood_risk(
+            sat,
+            {
+                "lat": 20.2,
+                "lon": 85.8,
+                "temperature": 28.0,
+                "humidity": 90.0,
+                "wind_speed": 20.0,
+                "wind_gusts": 30.0,
+                "pressure": 1004.0,
+                "soil_moisture": 0.45,
+                "rain_1h": 40.0,
+                "forecast_rain_24h": 75.0,
+                "elevation": 12.0,
+                "slope": 1.0,
+            },
+            hist,
+            {},
+        )
+        low = predictor.predict_flood_risk(
+            sat,
+            {
+                "lat": 20.2,
+                "lon": 85.8,
+                "temperature": 30.0,
+                "humidity": 45.0,
+                "wind_speed": 8.0,
+                "wind_gusts": 12.0,
+                "pressure": 1014.0,
+                "soil_moisture": 0.20,
+                "rain_1h": 0.0,
+                "forecast_rain_24h": 0.0,
+                "elevation": 50.0,
+                "slope": 2.0,
+            },
+            hist,
+            {},
+        )
+
+    assert high["confidence"] > low["confidence"]
+    assert high["confidence"] >= 0.65
+    assert high["risk_level"] in ("HIGH", "CRITICAL")
+    assert low["risk_level"] == "LOW"
+    assert high["model_mode"] == "physics_rule"
+    assert high["pr_auc"] is None
+
+    glofas_danger_payload = {
+        0: {
+            "flow_rate_cumecs": 520.0,
+            "glofas_mean_cumecs": 200.0,
+            "glofas_max_cumecs": 540.0,
+            "flood_ratio": 2.6,
+            "glofas_status": "NORMAL",  # predictor re-checks classify_discharge_status -> DANGER
+            "data_source": "Open-Meteo GloFAS Live Hydrology",
+        }
+    }
+    with patch(
+        "services.river_gauge_service.RiverGaugeService.fetch_glofas_discharge",
+        return_value=glofas_danger_payload,
+    ):
+        glofas_res = predictor.predict_flood_risk(
+            sat,
+            {
+                "lat": 20.2,
+                "lon": 85.8,
+                "temperature": 30.0,
+                "humidity": 45.0,
+                "wind_speed": 8.0,
+                "wind_gusts": 12.0,
+                "pressure": 1014.0,
+                "soil_moisture": 0.20,
+                "rain_1h": 0.0,
+                "forecast_rain_24h": 0.0,
+                "elevation": 50.0,
+                "slope": 2.0,
+            },
+            hist,
+            {},
+        )
+
+    assert glofas_res["glofas_status"] == "DANGER"
+    assert glofas_res["confidence"] == 0.85
+    assert glofas_res["risk_level"] == "HIGH"
+    assert "GloFAS Hydrology DANGER" in glofas_res["reasons"][0]
