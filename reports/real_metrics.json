@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-17T12:57:38.582594+00:00",
+  "timestamp_utc": "2026-12-17T17:01:04.231675+00:00",
   "train_period": "1990-2018",
   "test_period": "2019-2025",
   "train_samples": 1257912,
@@ -30,19 +30,21 @@
     "flood": {
       "model_path": "backend\\models\\real_flood_model.joblib",
       "eval_scope": "all_global_points",
-      "experimental": false,
-      "train_pos": 11768,
-      "train_neg": 1246144,
-      "test_pos": 3810,
-      "test_neg": 383554,
-      "test_prevalence_pct": 0.98,
-      "pr_auc": 0.8629,
-      "roc_auc": 0.9977,
-      "precision": 0.3686,
-      "recall": 0.9738,
-      "false_alarm_rate": 0.0166,
-      "brier_score": 0.0123,
-      "training_time_s": 8.9
+      "label_source": "Dartmouth Flood Observatory event catalog",
+      "label_method": "0.25deg ERA5 cell overlap with DFO Global Flood Records v0.9.0 MultiPolygons (BeginDate - 3d to EndDate + 7d) on country-mapped points; coverage 1985-01 to 2024-01",
+      "experimental": true,
+      "train_pos": 5792,
+      "train_neg": 1252120,
+      "test_pos": 284,
+      "test_neg": 387080,
+      "test_prevalence_pct": 0.07,
+      "pr_auc": 0.0364,
+      "roc_auc": 0.9697,
+      "precision": 0.0123,
+      "recall": 0.6549,
+      "false_alarm_rate": 0.0387,
+      "brier_score": 0.029,
+      "training_time_s": 8.89
     },
     "heatwave": {
       "model_path": "backend\\models\\real_heatwave_model.joblib",
@@ -59,7 +61,7 @@
       "recall": 0.868,
       "false_alarm_rate": 0.117,
       "brier_score": 0.0805,
-      "training_time_s": 8.26
+      "training_time_s": 8.52
     },
     "cyclone": {
       "method": "rule",
@@ -85,10 +87,10 @@
         "brier": 0.0027,
         "brier_base_rate": 0.000157,
         "overconfidence_ratio": 36.6,
-        "decision": "Option D — retire ML, keep rule-based",
+        "decision": "Option D \u2014 retire ML, keep rule-based",
         "diagnostics": "3.1b: no usable operating point (P=0.30 only at t=0.999, R=4.9%); isotonic calibration ties base-rate Brier; radius expansion to 750km labels non-tropical grid points"
       },
-      "ml_retirement_note": "IBTrACS v04r00 ends 2024-05-28. On the covered slice (2019-01 to 2024-05, 270,018 rows, 61 positives), AP=0.126 with no usable operating point — so even a v04r01 update would not change viability at current coverage."
+      "ml_retirement_note": "IBTrACS v04r00 ends 2024-05-28. On the covered slice (2019-01 to 2024-05, 270,018 rows, 61 positives), AP=0.126 with no usable operating point \u2014 so even a v04r01 update would not change viability at current coverage."
     },
     "drought": {
       "model_path": "backend\\models\\real_drought_model.joblib",
@@ -105,7 +107,7 @@
       "recall": 0.8273,
       "false_alarm_rate": 0.038,
       "brier_score": 0.031,
-      "training_time_s": 2.81
+      "training_time_s": 2.76
     }
   }
 }

@@ -38,9 +38,13 @@ from ai_models.causal_features import ALL_CAUSAL_FEATURES  # noqa: E402
 
 FEATURE_COLUMNS = ALL_CAUSAL_FEATURES
 
-HAZARDS = ["flood", "heatwave", "cyclone", "drought"]
+HAZARDS = ["flood", "heatwave", "drought"]
 
 HAZARD_LABEL_PROVENANCE = {
+    "flood": {
+        "label_source": "Dartmouth Flood Observatory event catalog",
+        "label_method": "0.25deg ERA5 cell overlap with DFO Global Flood Records v0.9.0 MultiPolygons (BeginDate - 3d to EndDate + 7d) on country-mapped points; coverage 1985-01 to 2024-01",
+    },
     "cyclone": {
         "label_source": "IBTrACS v04r00 best-track archive",
         "label_method": "within 150km haversine and +/-3h, USA_WIND >= 34 kt",
@@ -74,6 +78,18 @@ def train_models():
 
     print(f"[*] Training features shape: {X_train.shape}")
     print(f"[*] Testing features shape:  {X_test.shape}")
+
+    existing_retired = {}
+    if METRICS_FILE.exists():
+        try:
+            with open(METRICS_FILE, "r", encoding="utf-8") as f:
+                existing_retired = {
+                    k: v
+                    for k, v in json.load(f).get("hazards", {}).items()
+                    if isinstance(v, dict) and v.get("method") == "rule" and k not in HAZARDS
+                }
+        except Exception:
+            existing_retired = {}
 
     metrics_report = {
         "timestamp_utc": pd.Timestamp.utcnow().isoformat(),
@@ -192,6 +208,15 @@ def train_models():
         print(f"    Brier Score:      {brier:.4f}")
         print(f"    Train Time:       {h_elapsed:.2f}s")
 
+    # Preserve retired hazard metadata entries (e.g. cyclone) in stable order
+    ordered_hazards = {}
+    for h in ["flood", "heatwave", "cyclone", "drought"]:
+        if h in metrics_report["hazards"]:
+            ordered_hazards[h] = metrics_report["hazards"][h]
+        elif h in existing_retired:
+            ordered_hazards[h] = existing_retired[h]
+    metrics_report["hazards"] = ordered_hazards
+
     # 3. Save comprehensive metrics report
     with open(METRICS_FILE, "w", encoding="utf-8") as f:
         json.dump(metrics_report, f, indent=2)
@@ -206,7 +231,10 @@ def train_models():
     print(f"{'Hazard':<12} | {'PR-AUC':<8} | {'ROC-AUC':<8} | {'Precision':<9} | {'Recall':<8} | {'Brier':<8}")
     print("-" * 65)
     for h, m in metrics_report["hazards"].items():
-        print(f"{h.upper():<12} | {m['pr_auc']:<8.4f} | {m['roc_auc']:<8.4f} | {m['precision']:<9.4f} | {m['recall']:<8.4f} | {m['brier_score']:<8.4f}")
+        if m.get("pr_auc") is None:
+            print(f"{h.upper():<12} | {'retired':<8} | {'retired':<8} | {'rule':<9} | {'rule':<8} | {'--':<8}")
+        else:
+            print(f"{h.upper():<12} | {m['pr_auc']:<8.4f} | {m['roc_auc']:<8.4f} | {m['precision']:<9.4f} | {m['recall']:<8.4f} | {m['brier_score']:<8.4f}")
 
     return metrics_report
 

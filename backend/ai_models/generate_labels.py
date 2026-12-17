@@ -5,6 +5,9 @@ Strictly adheres to Scientific Integrity Rule 4 & 5:
 - Binary targets generated for Flood, Heatwave, Cyclone, and Drought.
 - Saves clean, labeled dataset to data/processed/training_ready_data.parquet.
 """
+import json
+import sqlite3
+import struct
 import sys
 import time
 from pathlib import Path
@@ -22,6 +25,8 @@ if str(BACKEND_DIR) not in sys.path:
 from ai_models.causal_features import compute_causal_rolling_features, make_loc_key  # noqa: E402
 
 DEFAULT_IBTRACS_PATH = REPO_ROOT / "data" / "raw" / "ibtracs.ALL.list.v04r00.csv"
+DEFAULT_DFO_PATH = REPO_ROOT / "data" / "raw" / "dfo_flood_events.gpkg"
+LOC_COUNTRY_MAP_PATH = REPO_ROOT / "data" / "processed" / "loc_key_country_map.json"
 
 
 def _to_utc_ns(series: pd.Series) -> np.ndarray:
@@ -132,6 +137,188 @@ def label_cyclone_from_ibtracs(
     return labels
 
 
+def _resolve_repo_path(path: str | Path) -> Path:
+    p = Path(path)
+    if not p.exists() and not p.is_absolute():
+        candidate = REPO_ROOT / p
+        if candidate.exists():
+            return candidate
+    return p
+
+
+def load_loc_country_map(path: str | Path = LOC_COUNTRY_MAP_PATH) -> dict:
+    """Load cached loc_key -> country metadata JSON generated via Nominatim."""
+    map_path = _resolve_repo_path(path)
+    if not map_path.exists():
+        raise FileNotFoundError(
+            f"loc_key country map not found at {map_path}."
+        )
+    with open(map_path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _parse_wkb_multipolygon(blob: bytes):
+    """Parse GeoPackage StandardGeoPackageBinary into (envelope, polygons)."""
+    flags = blob[3]
+    env_ind = (flags >> 1) & 7
+    env = struct.unpack("<4d", blob[8:40]) if env_ind >= 1 else None
+    off = 8 + {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[env_ind]
+
+    polys = []
+
+    def parse_geom(pos: int) -> int:
+        bo = "<" if blob[pos] == 1 else ">"
+        wtype = struct.unpack(bo + "I", blob[pos + 1 : pos + 5])[0]
+        pos += 5
+        if wtype == 3:  # WKBPolygon
+            n_rings = struct.unpack(bo + "I", blob[pos : pos + 4])[0]
+            pos += 4
+            rings = []
+            for _ in range(n_rings):
+                n_pts = struct.unpack(bo + "I", blob[pos : pos + 4])[0]
+                pos += 4
+                pts = np.frombuffer(blob, dtype=bo + "f8", count=n_pts * 2, offset=pos).reshape(n_pts, 2)
+                pos += n_pts * 16
+                rings.append(pts)
+            polys.append(rings)
+        elif wtype == 6:  # WKBMultiPolygon
+            n_polys = struct.unpack(bo + "I", blob[pos : pos + 4])[0]
+            pos += 4
+            for _ in range(n_polys):
+                pos = parse_geom(pos)
+        else:
+            raise ValueError(f"Unsupported WKB geometry type in DFO GPKG: {wtype}")
+        return pos
+
+    parse_geom(off)
+    return env, polys
+
+
+def _point_in_ring(x: float, y: float, ring: np.ndarray) -> bool:
+    xs = ring[:, 0]
+    ys = ring[:, 1]
+    x1, y1 = xs[:-1], ys[:-1]
+    x2, y2 = xs[1:], ys[1:]
+    dy = np.where(y2 != y1, y2 - y1, 1e-18)
+    cond = ((y1 > y) != (y2 > y)) & (x < (x2 - x1) * (y - y1) / dy + x1)
+    return bool(np.sum(cond) % 2 == 1)
+
+
+def _point_in_polys(x: float, y: float, polys) -> bool:
+    for rings in polys:
+        if _point_in_ring(x, y, rings[0]):
+            if not any(_point_in_ring(x, y, hole) for hole in rings[1:]):
+                return True
+    return False
+
+
+def label_flood_from_dfo(
+    df: pd.DataFrame,
+    dfo_path: str | Path = DEFAULT_DFO_PATH,
+    loc_country_map: dict | None = None,
+    onset_margin_days: int = 3,
+    recession_margin_days: int = 7,
+    cell_half_deg: float = 0.25,
+) -> np.ndarray:
+    """
+    Label floods from Dartmouth Flood Observatory (DFO) event polygons.
+
+    A (loc_key, timestamp_utc) row is labeled positive iff:
+      - loc_key maps to a land/coastal country in loc_country_map
+      - the 0.25-deg ERA5 cell around (lat, lon) overlaps a DFO flood
+        MultiPolygon in Global_Flood_Records.gpkg (Zenodo 19288171, v0.9.0)
+      - timestamp_utc lies in [BeginDate - onset_margin_days,
+        EndDate + recession_margin_days 23:59:59 UTC]
+
+    Spatial MultiPolygon cell overlap avoids whole-country false positives
+    (e.g., Maine flood labeling Texas) while preserving ERA5 grid alignment.
+    """
+    gpkg_path = _resolve_repo_path(dfo_path)
+    if not gpkg_path.exists():
+        raise FileNotFoundError(
+            f"DFO GeoPackage not found at {gpkg_path}. Run `python backend/data_pipeline/fetch_dfo.py` first."
+        )
+
+    if loc_country_map is None:
+        loc_country_map = load_loc_country_map()
+
+    if df.empty:
+        return np.zeros(0, dtype=np.int8)
+
+    time_col = "timestamp_utc" if "timestamp_utc" in df.columns else "time"
+
+    conn = sqlite3.connect(str(gpkg_path))
+    try:
+        rows = conn.execute("SELECT geom, BeginDate, EndDate FROM combined_floods").fetchall()
+    finally:
+        conn.close()
+
+    if not rows:
+        raise RuntimeError("DFO GeoPackage yielded zero rows — check GPKG integrity")
+
+    bdates = pd.Series(pd.to_datetime([r[1] for r in rows], errors="coerce", utc=True))
+    edates = pd.Series(pd.to_datetime([r[2] for r in rows], errors="coerce", utc=True))
+    valid_ev = (bdates.notna() & edates.notna()).to_numpy()
+    b_ns_all = _to_utc_ns(bdates[valid_ev] - pd.Timedelta(days=onset_margin_days))
+    e_ns_all = _to_utc_ns(
+        edates[valid_ev] + pd.Timedelta(days=recession_margin_days, hours=23, minutes=59, seconds=59)
+    )
+    valid_rows = [r for r, ok in zip(rows, valid_ev) if ok]
+
+    grid = df[["loc_key", "lat", "lon"]].drop_duplicates("loc_key").reset_index(drop=True)
+    # Keep only points resolved to a country in loc_country_map (skips open ocean)
+    land_mask = [bool((loc_country_map.get(str(lk)) or {}).get("country")) for lk in grid["loc_key"]]
+    grid = grid[land_mask].reset_index(drop=True)
+    if grid.empty:
+        return np.zeros(len(df), dtype=np.int8)
+
+    g_lons = grid["lon"].to_numpy(dtype=float)
+    g_lats = grid["lat"].to_numpy(dtype=float)
+    loc_keys = [str(lk) for lk in grid["loc_key"]]
+    stencil = (-cell_half_deg, 0.0, cell_half_deg) if cell_half_deg > 0 else (0.0,)
+
+    events_per_loc: dict[str, list[tuple[int, int]]] = {lk: [] for lk in loc_keys}
+    for idx, (blob, _, _) in enumerate(valid_rows):
+        if not blob:
+            continue
+        env, polys = _parse_wkb_multipolygon(blob)
+        if env is None or not polys:
+            continue
+        minx, maxx, miny, maxy = env
+        b_ns = int(b_ns_all[idx])
+        e_ns = int(e_ns_all[idx])
+
+        for gi, lk in enumerate(loc_keys):
+            glat = g_lats[gi]
+            if glat < miny - cell_half_deg or glat > maxy + cell_half_deg:
+                continue
+            glon = g_lons[gi]
+            for test_x in (glon, glon - 360.0, glon + 360.0):
+                if (minx - cell_half_deg) <= test_x <= (maxx + cell_half_deg):
+                    if any(_point_in_polys(test_x + dx, glat + dy, polys) for dx in stencil for dy in stencil):
+                        events_per_loc[lk].append((b_ns, e_ns))
+                        break
+
+    row_times_all_ns = _to_utc_ns(df[time_col])
+    valid_row_time = df[time_col].notna().to_numpy()
+    labels = np.zeros(len(df), dtype=np.int8)
+
+    for lk, intervals in events_per_loc.items():
+        if not intervals:
+            continue
+        row_mask = (df["loc_key"] == lk).to_numpy() & valid_row_time
+        if not row_mask.any():
+            continue
+        rt = row_times_all_ns[row_mask]
+        any_active = np.zeros(len(rt), dtype=bool)
+        for b_ns, e_ns in intervals:
+            any_active |= (rt >= b_ns) & (rt <= e_ns)
+        labels[row_mask] = any_active.astype(np.int8)
+
+    print(f"[*] DFO: labeled {int(labels.sum()):,} flood positives across {sum(1 for v in events_per_loc.values() if v)} active loc_keys")
+    return labels
+
+
 def generate_labels() -> pd.DataFrame:
     t0 = time.time()
     print("=" * 60)
@@ -195,10 +382,11 @@ def generate_labels() -> pd.DataFrame:
     # 4. Generate Ground-Truth Target Columns
     print("[*] Generating binary classification targets...")
     
-    # Flood: precipitation exceeds 99th percentile of location historical baseline
-    df["flood_target"] = (
-        (df["total_precipitation"] > df["precip_p99"]) & (df["total_precipitation"] > 0.0)
-    ).astype(np.int8)
+    df["flood_target"] = label_flood_from_dfo(
+        df,
+        dfo_path=DEFAULT_DFO_PATH,
+        loc_country_map=load_loc_country_map(),
+    )
 
     # Heatwave: temperature exceeds 95th percentile of location historical baseline
     df["heatwave_target"] = (
