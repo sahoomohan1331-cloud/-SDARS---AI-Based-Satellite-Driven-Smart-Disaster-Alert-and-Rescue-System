@@ -63,3 +63,30 @@ missing humidity) with thresholds `HI>=125°F` -> 0.85, `HI>=103°F` -> 0.55,
 
 **Provenance:** Kept in git for inspection. Not loaded by the pipeline.
 See `AUDIT.md` Section 1.c for the diagnostic trail.
+
+## real_drought_model.joblib
+
+**Retired:** 2026-12-17 (preemptive — structural assumption)
+**Size:** 452,881 bytes
+
+**Reason:** Circular threshold label (`soil_p05` on feature #9 — never
+honestly tested). Retired preemptively based on 3/3 precedent: cyclone,
+flood, and heatwave were each relabeled from independent sources and
+each failed with PR-AUC 0.0623 / 0.0364 / 0.0578. Drought has the same
+circular label, same 66-point coverage, and is a slow-onset/seasonal
+phenomenon that doesn't fit 6-hourly label framing.
+
+**Replacement:** Rule-based scoring in `predict_drought_risk` using
+soil moisture + 30-day precipitation (`precip_sum_30d`) + sustained
+temperature anomaly (`2m_temperature - temp_mean_7d > 5°C` adds +0.10)
+with missing-field fallbacks (`sm < 0.15 & precip_30d < 5mm -> 0.85`;
+`sm < 0.20 & precip_30d < 10mm -> 0.55`; `sm < 0.25 & precip_30d < 20mm -> 0.25`;
+else `0.05`).
+
+**Provenance:** Kept in git for inspection. Not loaded by the pipeline.
+See `AUDIT.md` Section 1.d for the diagnostic reasoning.
+
+**Note:** This retirement is a structural assumption, not an empirical
+test. If confirmation is needed, relabel from EM-DAT drought events or
+US Drought Monitor — expected outcome is structural failure as observed
+for the other three hazards.

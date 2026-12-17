@@ -180,6 +180,59 @@ independent labels — cyclone/flood/heatwave all structurally
 mismatched), drought will be retired in 3.3d with the same
 reasoning documented — no additional relabel test is warranted.
 
+### 1.d — Drought ML retirement (2026-12-17, preemptive)
+
+Drought remained the last ML hazard with circular threshold labels
+(`volumetric_soil_water_layer_3 < soil_p05` — feature #9). Rather than
+running a fourth multi-day relabel test, drought ML was retired
+preemptively based on the 3/3 precedent:
+
+| Hazard | Honest PR-AUC | Structural failure |
+|---|---|---|
+| Cyclone | 0.0623 | Cyclone-core spatial structure (single-point can't see it) |
+| Flood | 0.0364 | Watershed integration (single-point can't see it) |
+| Heatwave | 0.0578 | Country aliasing + pressure fingerprinting |
+
+Structural reasoning for drought:
+  1. Same circular label problem as the other three
+  2. Same 66-point coverage (drought would likely have fewer active
+     `loc_key`s than heatwave's 9 — EM-DAT drought events are sparser
+     than heatwave events; heatwave had 44 events across our mapped
+     countries in 1990-2024, drought typically has fewer)
+  3. Slow-onset / seasonal phenomenon doesn't fit 6-hourly label
+     framing — drought is a months-to-years process, not a 6-hour
+     binary classification
+  4. Testing would cost multi-day effort for ~95%-certain same outcome
+
+**Decision:** Retire drought ML. Drought scoring in `predict_drought_risk`
+is rule-based using soil moisture (`volumetric_soil_water_layer_3` /
+`soil_moisture`) + 30-day precipitation (`precip_sum_30d`) + temperature
+anomaly (`2m_temperature - temp_mean_7d > 5°C` adds +0.10) thresholds,
+with default-to-allow fallbacks when soil moisture or 30d precip is
+unavailable. `backend/models/real_drought_model.joblib` retained in git
+for provenance (`backend/models/RETIRED.md`).
+
+**Note:** This is a structural assumption, not an empirical test. If
+anyone wants to confirm (Phase 4), relabel from EM-DAT drought events or
+US Drought Monitor — expected outcome is the same structural failure.
+
+**All 4 original ML hazards are now retired.** The platform's ML layer
+is empty (no XGBoost models loaded at runtime). All 8 hazards are now
+rule-based or feed-integrated:
+  - Cyclone: rule (pressure/gust + geographic filters) + GDACS
+  - Flood: rule (GloFAS + precip + soil) + GloFAS feed
+  - Heatwave: rule (NWS Heat Index + anomaly gate)
+  - Drought: rule (soil + 30d precip + anomaly gate)
+  - Fire: rule + NASA FIRMS feed
+  - Landslide: rule (slope + soil moisture)
+  - Storm surge: rule (pressure + elevation)
+  - Lightning: rule (deferred)
+
+The platform's honest identity: **trusted-feed integrator (GDACS,
+GloFAS, FIRMS, EONET) + validated rule engine + exposure/routing/
+alerting layer**. ML is not used for prediction at 66-point / 25km
+coverage — the failures are structural, not tuning problems.
+
 ---
 
 ## 2. Contradictions Between Documentation and Code

@@ -416,3 +416,91 @@ def test_heatwave_rule_nws_heat_index():
     assert cold_humid["risk_level"] == "LOW"
     assert missing_rh_hot["confidence"] == 0.85
     assert missing_rh_hot["risk_level"] == "HIGH"
+
+
+def test_drought_not_ml_loaded():
+    """3.3d: drought is rule-based, not ML-loaded."""
+    from ai_models.multi_modal_predictor import MultiModalPredictor
+
+    predictor = MultiModalPredictor()
+    assert "drought" not in predictor.models, (
+        "drought should not be in ML models (retired 2026-12-17)"
+    )
+
+
+def test_all_ml_hazards_retired():
+    """3.3d: no ML hazards loaded at runtime — all 4 retired."""
+    from ai_models.multi_modal_predictor import MultiModalPredictor
+
+    predictor = MultiModalPredictor()
+    assert predictor.models == {}, (
+        f"Expected no ML models loaded, got {list(predictor.models.keys())}"
+    )
+
+
+def test_predict_drought_method_is_rule():
+    """3.3d: /api/predict returns drought method='rule' and predict_drought_risk enforces soil + precip + anomaly rules."""
+    import pandas as pd
+    from ai_models.multi_modal_predictor import MultiModalPredictor
+
+    resp = client.post(
+        "/api/predict",
+        json={"lat": 28.25, "lon": -96.25, "name": "Test"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    if "drought" in data and isinstance(data["drought"], dict):
+        assert data["drought"].get("method") == "rule"
+        assert data["drought"].get("model_mode") == "physics_rule"
+
+    predictor = MultiModalPredictor()
+    sat = {"indices": {"ndvi": [0.22], "ndwi": [0.05]}}
+    hist_dry = pd.DataFrame({"rainfall": [0.5, 0.5], "temperature": [24.0, 24.0]})
+
+    severe = predictor.predict_drought_risk(
+        sat,
+        {"volumetric_soil_water_layer_3": 0.12, "temperature": 25.0},
+        hist_dry,
+        {},
+    )
+    amplified = predictor.predict_drought_risk(
+        sat,
+        {"volumetric_soil_water_layer_3": 0.12, "temperature": 31.0},
+        hist_dry,
+        {},
+    )
+    wet = predictor.predict_drought_risk(
+        {"indices": {"ndvi": [0.65], "ndwi": [0.20]}},
+        {"volumetric_soil_water_layer_3": 0.35, "precip_sum_30d": 60.0, "temperature": 24.0},
+        pd.DataFrame(),
+        {},
+    )
+    missing_p30 = predictor.predict_drought_risk(
+        {"indices": {"ndvi": [0.18], "ndwi": [0.05]}},
+        {"soil_moisture": 0.12, "temperature": 28.0},
+        pd.DataFrame(),
+        {},
+    )
+
+    assert severe["confidence"] == 0.85
+    assert severe["risk_level"] == "HIGH"
+    assert amplified["confidence"] == 0.95
+    assert amplified["risk_level"] == "CRITICAL"
+    assert wet["confidence"] == 0.05
+    assert wet["risk_level"] == "LOW"
+    assert missing_p30["confidence"] == 0.85
+    assert severe["model_mode"] == "physics_rule"
+    assert severe["pr_auc"] is None
+
+
+def test_drought_metrics_null_after_retirement():
+    """3.3d: /api/models/metrics returns drought with null ML metrics and method='rule'."""
+    resp = client.get("/api/models/metrics")
+    assert resp.status_code == 200
+    data = resp.json()
+    dr = data.get("hazards", {}).get("drought") or data.get("drought")
+    assert dr is not None
+    assert dr.get("pr_auc") is None
+    assert dr.get("method") == "rule"
+    assert dr.get("experimental") is True
+    assert dr.get("ml_retirement", {}).get("structural_assumption") is True

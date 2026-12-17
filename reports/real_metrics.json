@@ -113,21 +113,28 @@
       "ml_retirement_note": "IBTrACS v04r00 ends 2024-05-28. On the covered slice (2019-01 to 2024-05, 270,018 rows, 61 positives), AP=0.126 with no usable operating point \u2014 so even a v04r01 update would not change viability at current coverage."
     },
     "drought": {
-      "model_path": "backend\\models\\real_drought_model.joblib",
-      "eval_scope": "terrestrial_soil_points",
-      "experimental": false,
-      "train_pos": 16580,
-      "train_neg": 361820,
-      "test_pos": 4579,
-      "test_neg": 105057,
-      "test_prevalence_pct": 4.18,
-      "pr_auc": 0.799,
-      "roc_auc": 0.978,
-      "precision": 0.4871,
-      "recall": 0.8273,
-      "false_alarm_rate": 0.038,
-      "brier_score": 0.031,
-      "training_time_s": 2.51
+      "method": "rule",
+      "experimental": true,
+      "label_source": "rule-based (ML retired 2026-12-17)",
+      "label_method": "soil moisture + 30-day precipitation + temperature anomaly thresholds",
+      "model_path": null,
+      "pr_auc": null,
+      "roc_auc": null,
+      "precision": null,
+      "recall": null,
+      "false_alarm_rate": null,
+      "brier_score": null,
+      "ml_retirement": {
+        "date": "2026-12-17",
+        "label_source_at_retirement": "threshold proxy (volumetric_soil_water_layer_3 < soil_p05 — circular label, never honestly tested)",
+        "train_positives": 16580,
+        "test_positives": 4579,
+        "pr_auc": 0.7990,
+        "decision": "Option D — retire preemptively based on 3/3 tested-hazard precedent",
+        "diagnostics": "3.3d: skipped empirical test. Cyclone/flood/heatwave all failed with independent labels (PR-AUC 0.0623/0.0364/0.0578). Structural reasoning: (1) same circular label problem (soil_p05 on feature #9), (2) same 66-point coverage (likely fewer active loc_keys than heatwave's 9 — EM-DAT drought events are sparser than heatwave), (3) slow-onset/seasonal phenomenon doesn't fit 6-hourly label framing. Testing would cost multi-day effort for ~95%-certain same outcome. Confirmation is a Phase 4 exercise if needed (EM-DAT or USDM relabel).",
+        "structural_assumption": true
+      },
+      "ml_retirement_note": "Drought ML retirement is a structural assumption based on 3/3 precedent, not an empirical test. If the assumption needs verification, relabel from EM-DAT drought events or US Drought Monitor — expected outcome is the same structural failure as cyclone/flood/heatwave."
     }
   }
 }

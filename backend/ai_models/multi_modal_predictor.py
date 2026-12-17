@@ -80,8 +80,11 @@ class MultiModalPredictor:
         # Heatwave retired from ML per 3.3a diagnostics (PR-AUC 0.0578; model
         # learned pressure fingerprinting — Italy Alpine fired 0.998 at 5.4C).
         # Rule-based scoring only (NWS Heat Index + sustained-anomaly gate).
-        # See AUDIT.md Section 1.a-1.c + backend/models/RETIRED.md.
-        for hazard in ["drought"]:
+        # Drought retired preemptively per 3.3d structural assumption (3/3
+        # tested hazards — cyclone/flood/heatwave — failed with independent
+        # labels; same circular soil_p05 label and 66-point framing).
+        # See AUDIT.md Section 1.a-1.d + backend/models/RETIRED.md.
+        for hazard in []:
             model_path = os.path.join(models_dir, f"real_{hazard}_model.joblib")
             if os.path.exists(model_path):
                 try:
@@ -764,24 +767,66 @@ class MultiModalPredictor:
                              weather_changes: Dict,
                              features: Optional[pd.DataFrame] = None) -> Dict:
         """
-        HIGH-ACCURACY: Agricultural & Hydrological Drought Assessment
-        Fuses Root-Zone Soil Moisture Deficit + Multi-day Rainfall Deficit + Canopy NDVI Stress + Trained ML Model
+        Deterministic Rule-Based Agricultural & Hydrological Drought Assessment.
+        Combines soil moisture deficit + 30-day cumulative precipitation +
+        sustained temperature anomaly gate (plus canopy NDVI fallback when needed).
         """
         reasons = []
+        weather_changes = weather_changes or {}
+        features_passed = features is not None
         if features is None:
             features = self.extract_unified_features(satellite_data, current_weather, historical_weather, weather_changes)
 
-        sm = float(features['soil_moisture'].iloc[0])
         ndvi_mean = float(features['ndvi'].iloc[0])
         hum = float(features['hum'].iloc[0])
         rain_1h = float(features['rain_1h'].iloc[0])
 
-        if sm < 0.12:
-            reasons.append(f"Ground Telemetry: Critical root-zone soil dryness ({sm:.3f} m³/m³) — agricultural drought")
-        elif sm < 0.18:
-            reasons.append(f"Ground Telemetry: Depleted soil water reserves ({sm:.3f} m³/m³)")
-        elif sm > 0.28:
-            reasons.append(f"Ground Telemetry: Adequate subsoil moisture ({sm:.3f} m³/m³) mitigating drought")
+        # Soil moisture (prefer explicit deep/layer-3 or live soil_moisture; None if absent)
+        raw_sm = current_weather.get(
+            'volumetric_soil_water_layer_3',
+            current_weather.get('soil_moisture_layer_3', current_weather.get('soil_moisture')),
+        )
+        if raw_sm is not None and pd.notna(raw_sm):
+            sm: Optional[float] = float(raw_sm)
+        elif features_passed and 'soil_moisture' in features.columns and pd.notna(features['soil_moisture'].iloc[0]):
+            sm = float(features['soil_moisture'].iloc[0])
+        else:
+            sm = None
+
+        # Causal 30-day precipitation sum and 7-day temperature anomaly
+        causal_row = extract_live_causal_row(current_weather, historical_weather, weather_changes)
+        raw_p30 = current_weather.get('precip_sum_30d', current_weather.get('precip_30d'))
+        if historical_weather is not None and not historical_weather.empty:
+            precip_30d: Optional[float] = float(causal_row['precip_sum_30d'].iloc[0])
+        elif raw_p30 is not None and pd.notna(raw_p30):
+            precip_30d = float(raw_p30)
+        elif features_passed and 'precip_sum_30d' in features.columns and pd.notna(features['precip_sum_30d'].iloc[0]):
+            precip_30d = float(features['precip_sum_30d'].iloc[0])
+        else:
+            precip_30d = None
+
+        raw_temp = current_weather.get('2m_temperature', current_weather.get('temperature'))
+        temp = float(raw_temp) if raw_temp is not None else float(features['temp'].iloc[0])
+        temp_mean_7d = float(causal_row['temp_mean_7d'].iloc[0])
+        if historical_weather is not None and not historical_weather.empty:
+            anomaly_7d = temp - temp_mean_7d
+        else:
+            wc_anom = weather_changes.get('temp_anomaly_7d', weather_changes.get('temp_change_7d', 0.0))
+            anomaly_7d = float(wc_anom or 0.0)
+            temp_mean_7d = temp - anomaly_7d
+
+        if sm is not None:
+            if sm < 0.15:
+                reasons.append(f"Ground Telemetry: Critical root-zone soil dryness ({sm:.3f} m³/m³)")
+            elif sm < 0.20:
+                reasons.append(f"Ground Telemetry: Depleted soil water reserves ({sm:.3f} m³/m³)")
+            elif sm < 0.25:
+                reasons.append(f"Ground Telemetry: Below-normal soil moisture ({sm:.3f} m³/m³)")
+            elif sm > 0.28:
+                reasons.append(f"Ground Telemetry: Adequate subsoil moisture ({sm:.3f} m³/m³) mitigating drought")
+
+        if precip_30d is not None and precip_30d < 20.0:
+            reasons.append(f"Precipitation Deficit: Low 30-day cumulative rainfall ({precip_30d:.1f} mm/30d)")
 
         if ndvi_mean < 0.18:
             reasons.append(f"Satellite: Severe vegetation canopy degradation (NDVI: {ndvi_mean:.2f})")
@@ -791,23 +836,58 @@ class MultiModalPredictor:
         if rain_1h == 0 and hum < 25:
             reasons.append(f"Weather: Atmospheric aridity ({hum:.0f}% RH) with zero recent precipitation")
 
-        # Real ML Model Inference (XGBoost 1990-2025)
-        ml_prob = self._predict_real_ml_prob('drought', current_weather, historical_weather, weather_changes)
-        if ml_prob is not None:
-            final_score = ml_prob
-            pr_val = self.model_metrics.get('drought', {}).get('pr_auc', 0.7990)
-            reasons.insert(0, f"XGBoost Model (Real ERA5 Data): Calibrated Agricultural Drought Risk {final_score*100:.1f}% (PR-AUC: {pr_val})")
+        # Deterministic rule with default-to-allow fallback when soil or precip_30d is unavailable
+        if sm is not None and precip_30d is not None:
+            if sm < 0.15 and precip_30d < 5.0:
+                final_score = 0.85
+            elif sm < 0.20 and precip_30d < 10.0:
+                final_score = 0.55
+            elif sm < 0.25 and precip_30d < 20.0:
+                final_score = 0.25
+            elif sm < 0.15 and ndvi_mean < 0.20:
+                final_score = 0.55
+            else:
+                final_score = 0.05
+        elif sm is not None:
+            if sm < 0.15:
+                final_score = 0.85 if ndvi_mean < 0.25 else 0.55
+            elif sm < 0.20:
+                final_score = 0.55 if ndvi_mean < 0.30 else 0.25
+            elif sm < 0.25:
+                final_score = 0.25
+            else:
+                final_score = 0.05
+        elif precip_30d is not None:
+            if precip_30d < 5.0:
+                final_score = 0.55
+            elif precip_30d < 10.0:
+                final_score = 0.25
+            else:
+                final_score = 0.05
         else:
-            final_score = 0.85 if (sm < 0.12 and ndvi_mean < 0.20) else (0.45 if sm < 0.18 else 0.08)
+            final_score = 0.45 if ndvi_mean < 0.18 else 0.05
+
+        is_already_dry = (
+            (sm is not None and sm < 0.25)
+            or (precip_30d is not None and precip_30d < 20.0)
+        )
+        if anomaly_7d > 5.0 and is_already_dry:
+            final_score = min(1.0, final_score + 0.10)
+            reasons.append(
+                f"Thermal Drought Amplification: +{anomaly_7d:.1f}°C above 7-day baseline ({temp_mean_7d:.1f}°C)"
+            )
 
         if not reasons:
             reasons.append("Vegetation vitality, soil hydration, and rainfall balance within nominal equilibrium")
+
+        sm_out = sm if sm is not None else float(features['soil_moisture'].iloc[0])
 
         return {
             'risk_level': 'CRITICAL' if final_score > 0.85 else 'HIGH' if final_score > 0.55 else 'MODERATE' if final_score > 0.25 else 'LOW',
             'confidence': round(final_score, 2),
             'reasons': reasons,
-            'soil_moisture': round(sm, 3),
+            'soil_moisture': round(sm_out, 3),
+            'precip_sum_30d': round(precip_30d, 1) if precip_30d is not None else None,
             'ndvi_mean': round(ndvi_mean, 3),
             'features_used': 10,
             **self._get_verified_metrics_meta('drought'),
