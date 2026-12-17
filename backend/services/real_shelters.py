@@ -4,8 +4,7 @@ Uses OpenStreetMap Overpass API to find REAL emergency facilities
 100% FREE - No API key required!
 """
 import requests
-from typing import List, Dict, Optional
-from datetime import datetime
+from typing import List, Dict
 
 class RealShelterFinder:
     """Find real emergency shelters, hospitals, fire stations using OpenStreetMap"""
@@ -284,7 +283,7 @@ if __name__ == "__main__":
     print("\n🔍 Testing Mumbai Emergency Facilities...")
     facilities = finder.find_emergency_facilities(19.0760, 72.8777, radius_km=5)
     
-    print(f"\n📊 Results for Mumbai:")
+    print("\n📊 Results for Mumbai:")
     print(f"  🏥 Hospitals: {len(facilities['hospitals'])}")
     print(f"  🚒 Fire Stations: {len(facilities['fire_stations'])}")
     print(f"  🚔 Police Stations: {len(facilities['police_stations'])}")

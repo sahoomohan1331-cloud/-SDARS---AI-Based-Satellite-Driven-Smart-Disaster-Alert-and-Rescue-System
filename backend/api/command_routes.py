@@ -3,12 +3,10 @@ SDARS Emergency Command & Action Dispatch Router
 Japan-Inspired Command & Control Decision Support System
 """
 
-from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, Field
-from typing import Dict, List, Optional
+from typing import Optional
 from datetime import datetime
-import os
-import json
 
 from api.auth_deps import require_operator
 

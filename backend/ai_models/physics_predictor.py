@@ -4,14 +4,12 @@ Authoritative, transparent physics-based decision support engine.
 Operates on real ERA5 / ERA5-Land reanalysis observations from data/processed/global_hybrid_2024.parquet.
 No unverified ML weights or synthetic event labels.
 """
-import os
 import math
 import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, Tuple, Optional
 
-import numpy as np
 import pandas as pd
 
 logger = logging.getLogger("physics_predictor")
@@ -111,7 +109,6 @@ class PhysicsRulePredictor:
         sm1 = float(rec.get("volumetric_soil_water_layer_1", 0.25))
         press = float(rec.get("surface_pressure", 1013.25))
         gust = float(rec.get("instantaneous_10m_wind_gust", rec.get("wind_speed_10m_kmh", 10.0)))
-        wind = float(rec.get("wind_speed_10m_kmh", 10.0))
         temp = float(rec.get("2m_temperature", 20.0))
         rh = float(rec.get("relative_humidity_2m", 50.0))
 

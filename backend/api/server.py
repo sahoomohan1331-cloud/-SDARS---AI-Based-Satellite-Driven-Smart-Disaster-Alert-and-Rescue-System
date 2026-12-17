@@ -8,12 +8,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 from pydantic import BaseModel
 from typing import List, Dict, Optional
-from datetime import datetime, timedelta
+from datetime import datetime
 import sys
 import os
 import json
 import asyncio
-import numpy as np
 import pandas as pd
 from sqlalchemy.orm import Session
 
@@ -34,12 +33,10 @@ from data_collectors.weather_collector import WeatherDataCollector
 from data_collectors.satellite_collector import SatelliteDataCollector
 from ai_models.multi_modal_predictor import MultiModalPredictor, EXPERIMENTAL_HAZARDS
 from ai_models.physics_predictor import physics_predictor
-from db.database import init_db, get_db, PredictionRecord, AlertRecord
-from services.alert_manager import alert_manager
+from db.database import init_db, get_db, PredictionRecord
 from services.geocoder import geocode_city, reverse_geocode
 from services.real_shelters import real_shelter_finder
 from services.route_optimizer import route_optimizer
-from services.exposure_vulnerability import exposure_engine
 import config
 from api.rate_limit import limiter
 from api.auth_deps import require_operator
@@ -667,7 +664,7 @@ async def analyze_route_safety(request: Request, payload: RouteAnalyzeRequest, d
                 )
                 pred['location'] = point
                 return pred
-            except Exception as e:
+            except Exception:
                 return {
                     'overall_risk_level': 'LOW',
                     'primary_threat': 'stable',

@@ -2,7 +2,6 @@
 SDARS Advanced Satellite Data Visualization System
 Real Sentinel-2 imagery, NDVI, thermal analysis, and time-series comparisons
 """
-import requests
 import numpy as np
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple

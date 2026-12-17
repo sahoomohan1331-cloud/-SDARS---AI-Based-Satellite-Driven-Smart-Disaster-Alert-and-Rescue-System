@@ -23,14 +23,6 @@ except Exception:
 import joblib
 from .causal_features import extract_live_causal_row
 
-
-# ML imports
-try:
-    from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
-    from sklearn.preprocessing import StandardScaler
-except ImportError:
-    pass
-
 import sys
 backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if backend_dir not in sys.path:
@@ -331,7 +323,6 @@ class MultiModalPredictor:
 
         temp = float(features['temp'].iloc[0])
         hum = float(features['hum'].iloc[0])
-        wind = float(features['wind'].iloc[0])
         gusts = float(features['wind_gusts'].iloc[0])
         sm = float(features['soil_moisture'].iloc[0])
         ndvi_mean = float(features['ndvi'].iloc[0])
@@ -776,7 +767,6 @@ class MultiModalPredictor:
 
         elev = float(features['elevation'].iloc[0])
         press = float(features['pressure'].iloc[0])
-        wind = float(features['wind'].iloc[0])
         gusts = float(features['wind_gusts'].iloc[0])
 
         # Oceanographic constraint: Surge cannot reach elevated inland terrain

@@ -36,7 +36,7 @@ class RealTimeMonitor:
         # Storage for historical data
         self.weather_history = {}
         
-        print(f"🛰️  SDARS Real-Time Monitor initialized")
+        print("🛰️  SDARS Real-Time Monitor initialized")
         print(f"📍 Monitoring {len(self.locations)} locations")
         
     def collect_data_for_location(self, location: Dict) -> Dict:
@@ -93,7 +93,7 @@ class RealTimeMonitor:
         satellite_image = self._bridge_nasa_to_predictor_format(
             real_sat_data, fire_data, lat, lon
         )
-        print(f"  ✓ Satellite data bridged for AI predictor")
+        print("  ✓ Satellite data bridged for AI predictor")
 
         return {
             'location': location,
@@ -228,7 +228,7 @@ class RealTimeMonitor:
             print(f"   Primary Threat: {primary_threat.upper()}")
             print(f"   Risk Level: {risk_level}")
             print(f"   Confidence: {predictions[primary_threat]['confidence']:.1%}")
-            print(f"   Reasons:")
+            print("   Reasons:")
             for reason in predictions[primary_threat]['reasons']:
                 print(f"     • {reason}")
             
@@ -306,7 +306,7 @@ class RealTimeMonitor:
             except Exception as e:
                 print(f"❌ Error monitoring {location['name']}: {e}")
         
-        print(f"\n📊 Monitoring cycle complete")
+        print("\n📊 Monitoring cycle complete")
         print(f"   Locations checked: {len(all_locations)}")
         print(f"   Alerts generated: {alerts_generated}")
         print(f"{'='*60}\n")
@@ -316,9 +316,9 @@ class RealTimeMonitor:
         Start continuous monitoring
         Runs every interval_minutes
         """
-        print(f"\n🚀 Starting continuous monitoring...")
+        print("\n🚀 Starting continuous monitoring...")
         print(f"   Check interval: every {interval_minutes} minutes")
-        print(f"   Press Ctrl+C to stop\n")
+        print("   Press Ctrl+C to stop\n")
         
         # Schedule monitoring
         schedule.every(interval_minutes).minutes.do(self.monitor_all_locations)

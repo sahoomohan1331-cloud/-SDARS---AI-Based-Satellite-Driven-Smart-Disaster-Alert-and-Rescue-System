@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
 from api.rate_limit import limiter
 from api.error_logging import _log_and_raise
 from pydantic import BaseModel
-from typing import List, Dict, Optional
+from typing import Optional
 from datetime import datetime
 import asyncio
 import numpy as np
@@ -14,11 +14,10 @@ from ai_models.multi_modal_predictor import MultiModalPredictor
 from ai_models.physics_predictor import physics_predictor
 from db.database import get_db, PredictionRecord
 from services.alert_manager import alert_manager
-from services.geocoder import geocode_city, reverse_geocode
+from services.geocoder import geocode_city
 from services.real_shelters import real_shelter_finder
 from services.exposure_vulnerability import exposure_engine
 from services.terrain_service import terrain_service
-import config
 
 router = APIRouter(prefix="", tags=["Core Predictions"])
 

@@ -5,10 +5,8 @@ Aggregates NOAA & ECMWF data for disaster-grade accuracy
 """
 import requests
 import pandas as pd
-import numpy as np
 from datetime import datetime
-from typing import Dict, List, Optional
-import json
+from typing import Dict, Optional
 import config
 
 class WeatherDataCollector:
@@ -124,7 +122,7 @@ class WeatherDataCollector:
             except:
                 pass
 
-            print(f"❌ All Weather APIs Failed. Using simulated fallback.")
+            print("❌ All Weather APIs Failed. Using simulated fallback.")
             # Simulation fallback (Tuned to be neutral)
             return {
                 'timestamp': datetime.now().isoformat(),

@@ -24,7 +24,6 @@ import concurrent.futures
 import gzip
 import logging
 import math
-import os
 import sys
 from pathlib import Path
 from typing import Any

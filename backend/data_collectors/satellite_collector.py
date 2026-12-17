@@ -10,7 +10,6 @@ import numpy as np
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 import json
-import base64
 from io import BytesIO
 import config
 
@@ -124,7 +123,6 @@ class SatelliteDataCollector:
                     hotspot_percent = float(np.sum(valid_pixels > threshold) / valid_pixels.size * 100)
                     
                     # Compute genuine surface vegetation & moisture indices from satellite image
-                    norm_img = valid_pixels.astype(float) / 255.0
                     ndvi_stat = float(np.clip(1.0 - (mean_val / 255.0), -1.0, 1.0))
                     ndwi_stat = float(np.clip((std_val / 128.0) - 0.2, -1.0, 1.0))
                     
@@ -309,7 +307,6 @@ class SatelliteDataCollector:
                 if len(lines) < 2:
                     return []
                 
-                headers = lines[0].split(',')
                 fire_data = []
                 
                 for line in lines[1:]:

@@ -308,7 +308,7 @@ def extract_year(
             done += 1
             try:
                 i, lat, lon, df = future.result()
-            except Exception as exc:
+            except Exception:
                 fail_count += 1
                 continue
 

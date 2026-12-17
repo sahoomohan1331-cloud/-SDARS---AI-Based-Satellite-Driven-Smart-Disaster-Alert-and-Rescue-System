@@ -10,7 +10,7 @@ import requests
 import re
 import difflib
 import time
-from typing import Optional, Dict, List
+from typing import Optional, Dict
 
 # Comprehensive Pre-Indexed Registry of Localities, Districts, and Metros
 SDARS_GAZETTEER = {

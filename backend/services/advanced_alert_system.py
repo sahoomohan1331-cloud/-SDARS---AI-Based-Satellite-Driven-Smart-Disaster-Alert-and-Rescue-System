@@ -2,7 +2,6 @@
 SDARS Advanced Alert System
 Real-time notifications with multi-channel support
 """
-import json
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
 from enum import Enum
@@ -97,7 +96,7 @@ class AdvancedAlertSystem:
     
     def _load_initial_settings(self):
         """Load settings from environment or DB"""
-        from db.database import SessionLocal, SystemSettings
+        from db.database import SessionLocal
         from sqlalchemy.exc import OperationalError
         
         db = SessionLocal()
@@ -304,7 +303,7 @@ class AdvancedAlertSystem:
             # Add shelter information if available
             shelters = prediction.get('shelters', [])
             if shelters:
-                message += f"\nNearest Emergency Shelter:\n"
+                message += "\nNearest Emergency Shelter:\n"
                 message += f"  📍 {shelters[0].get('name', 'N/A')}\n"
                 if 'distance_km' in shelters[0]:
                     message += f"  📏 {shelters[0]['distance_km']} km away\n"
@@ -326,7 +325,7 @@ class AdvancedAlertSystem:
     def _send_system_notification(self, alert: Alert):
         """Log system notification"""
         print(f"\n{'='*80}")
-        print(f"🔔 SYSTEM NOTIFICATION")
+        print("🔔 SYSTEM NOTIFICATION")
         print(f"{'='*80}")
         print(f"Alert ID: {alert.alert_id}")
         print(f"Severity: {alert.severity.value}")
@@ -415,7 +414,7 @@ class AdvancedAlertSystem:
     def _send_email_notification(self, alert: Alert):
         """Send email notification with targeted zone-based recipients"""
         if not self.smtp_user or not self.smtp_password:
-            print(f"📧 [EMAIL FAILURE] SMTP credentials not configured. Please check Strategic Config or .env")
+            print("📧 [EMAIL FAILURE] SMTP credentials not configured. Please check Strategic Config or .env")
             return
         
         try:
@@ -567,17 +566,17 @@ class AdvancedAlertSystem:
         sms_message += f"Confidence: {alert.metadata.get('confidence', 0)*100:.0f}%. "
         sms_message += "Check SDARS app for details."
         
-        print(f"📱 [SMS NOTIFICATION - MOCK]")
+        print("📱 [SMS NOTIFICATION - MOCK]")
         print(f"   To: {phone}")
         print(f"   Message: {sms_message}")
-        print(f"   (Configure Twilio to enable real SMS)")
+        print("   (Configure Twilio to enable real SMS)")
     
     def _send_push_notification(self, alert: Alert):
         """Send push notification (mock/Firebase integration)"""
-        print(f"🔔 [PUSH NOTIFICATION - MOCK]")
+        print("🔔 [PUSH NOTIFICATION - MOCK]")
         print(f"   Title: {alert.title}")
         print(f"   Body: {alert.disaster_type.upper()} risk detected in {alert.location['name']}")
-        print(f"   (Configure Firebase to enable real push notifications)")
+        print("   (Configure Firebase to enable real push notifications)")
     
     def get_active_alerts(self, severity_filter: Optional[AlertSeverity] = None) -> List[Dict]:
         """Get all active (unacknowledged) alerts"""

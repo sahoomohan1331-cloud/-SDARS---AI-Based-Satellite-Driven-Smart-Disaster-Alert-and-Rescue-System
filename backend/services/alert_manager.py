@@ -1,7 +1,5 @@
-import json
 from datetime import datetime
 from typing import List, Dict
-import os
 
 class AlertManager:
     """
@@ -68,7 +66,7 @@ class AlertManager:
 
     def _send_mock_sms(self, alert: Dict):
         """Simulate sending an SMS via Twilio/Firebase"""
-        print(f"\n📱 [MOCK SMS SENT] To: Emergency Broadcast Group")
+        print("\n📱 [MOCK SMS SENT] To: Emergency Broadcast Group")
         print(f"   Message: {alert['message']}")
         print(f"   Severity: {alert['severity']}\n")
 

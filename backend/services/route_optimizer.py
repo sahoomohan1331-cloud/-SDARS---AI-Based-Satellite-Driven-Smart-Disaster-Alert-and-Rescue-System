@@ -2,10 +2,8 @@
 SDARS Advanced Route Optimizer
 Disaster-aware routing with multi-objective optimization
 """
-import requests
-from typing import List, Dict, Tuple, Optional
+from typing import List, Dict, Optional
 import math
-from datetime import datetime
 import asyncio
 import aiohttp
 
@@ -250,7 +248,7 @@ class RouteOptimizer:
                                 alt_route = data['routes'][0]
                                 routes.append({
                                     'id': f'route_{len(routes)+1}',
-                                    'name': f'Scenic Route',
+                                    'name': 'Scenic Route',
                                     'strategy': 'waypoint_detour',
                                     'distance_m': alt_route['distance'],
                                     'duration_s': alt_route['duration'],
