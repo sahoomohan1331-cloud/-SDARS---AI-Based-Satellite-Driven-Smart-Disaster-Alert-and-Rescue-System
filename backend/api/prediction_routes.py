@@ -5,7 +5,10 @@ from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
 import asyncio
+import logging
 import numpy as np
+
+logger = logging.getLogger(__name__)
 from sqlalchemy.orm import Session
 
 from data_collectors.weather_collector import WeatherDataCollector
@@ -51,7 +54,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                 lat, lon = coords['lat'], coords['lon']
             else:
                 # Use a fallback or raise
-                print(f"⚠️ Geo-Resolution Failed for '{name}'. Using (0,0) fallback.")
+                logger.warning("Geo-Resolution failed for '%s'. Using (0,0) fallback.", name)
                 lat, lon = 0.0, 0.0
         
         # If name is generic, try to resolve a real location name
@@ -63,7 +66,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                     print(f"✅ Resolved '{name}' -> '{real_name}'")
                     name = real_name
             except Exception as e:
-                print(f"⚠️ Reverse geocode failed for generic name: {e}")
+                logger.warning("Reverse geocode failed for generic name: %s", e)
         
         # ⚡ CACHE CHECK
         cache_key = f"{round(lat, 3)}_{round(lon, 3)}"
@@ -83,10 +86,10 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                 # Run the synchronous function in a thread with timeout
                 return await asyncio.wait_for(asyncio.to_thread(func, *args, **kwargs), timeout=timeout)
             except asyncio.TimeoutError:
-                print(f"⚠️ TIMEOUT: {func.__name__} took >{timeout}s")
+                logger.warning("TIMEOUT: %s took >%ss", func.__name__, timeout)
                 return None
             except Exception as e:
-                print(f"⚠️ ERROR: {func.__name__} failed: {e}")
+                logger.warning("ERROR: %s failed: %s", func.__name__, e)
                 return None
 
         results = await asyncio.gather(
@@ -112,7 +115,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
         }
 
         if not current_weather:
-            print(f"⚠️ Weather API Timeout for {name}. Using fallback.")
+            logger.warning("Weather API timeout for %s. Using fallback.", name)
             current_weather = {
                 'temperature': 25.0, 'humidity': 50.0, 'pressure': 1013.0,
                 'wind_speed': 10.0, 'weather_condition': 'Cloudy',
@@ -171,7 +174,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
             predictions['system_banner'] = 'ORION Multi-Hazard AI — Calibrated ERA5 Reanalysis Decision Engine'
         except Exception as e:
             _fallback_used = True
-            print(f"⚠️ Predictor ML error, falling back to physics engine: {e}")
+            logger.exception("Predictor ML error, falling back to physics engine: %s", e)
             predictions = physics_predictor.predict_location(lat, lon, name)
             current_weather = predictions['current_weather']
         
@@ -245,7 +248,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                   f"(hazard={hazard_score:.2f}, exposure={impact_result['exposure']['exposure_index']:.2f}, "
                   f"vulnerability={impact_result['vulnerability']['vulnerability_index']:.2f})")
         except Exception as impact_err:
-            print(f"Impact assessment fallback: {impact_err}")
+            logger.warning("Impact assessment fallback: %s", impact_err)
             predictions['impact_assessment'] = None
             predictions.setdefault('pre_override_risk_level', predictions.get('overall_risk_level', 'LOW'))
             predictions['override_applied'] = False
@@ -340,7 +343,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                     "timestamp": datetime.now().isoformat()
                 })
         except Exception as zone_alert_err:
-            print(f"⚠️ Zone alert dispatch error (non-critical): {zone_alert_err}")
+            logger.warning("Zone alert dispatch error (non-critical): %s", zone_alert_err)
 
         # ⭐ SAVE TO DATABASE (PERSISTENCE)
         try:
@@ -369,7 +372,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
             db.add(record)
             db.commit()
         except Exception as db_err:
-            print(f"⚠️ DB Error (Prediction not saved): {db_err}")
+            logger.warning("DB error (prediction not saved): %s", db_err)
             
         # ⚡ CACHE UPDATE (only cache if live weather was successfully retrieved)
         if current_weather.get('source') != 'Fallback':

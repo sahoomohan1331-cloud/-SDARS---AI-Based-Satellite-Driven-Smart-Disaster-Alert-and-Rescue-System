@@ -8,7 +8,10 @@ from enum import Enum
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+import logging
 import os
+
+logger = logging.getLogger(__name__)
 
 
 class AlertSeverity(Enum):
@@ -229,7 +232,7 @@ class AdvancedAlertSystem:
                             'name': zone.name
                         })
             except Exception as e:
-                print(f"⚠️ Error matching zones: {e}")
+                logger.warning("Error matching zones: %s", e)
             finally:
                 db.close()
 
@@ -359,7 +362,7 @@ class AdvancedAlertSystem:
         print(f"🛰️ [VERIFICATION START] Zone: {zone_name} | Recipients: {recipients}")
         
         if not self.smtp_user or not self.smtp_password:
-            print("❌ [VERIFICATION ABORTED] SMTP credentials missing.")
+            logger.warning("[VERIFICATION ABORTED] SMTP credentials missing.")
             return {"status": "error", "message": "SMTP not configured", "successes": [], "failures": recipients}
 
         report = {"successes": [], "failures": []}
@@ -403,18 +406,18 @@ class AdvancedAlertSystem:
                         report["successes"].append(recipient)
                         print(f"   📬 Verification sent to: {recipient}")
                     except Exception as e:
-                        print(f"   ❌ Failed for {recipient}: {e}")
+                        logger.error("Failed for %s: %s", recipient, e)
                         report["failures"].append(recipient)
             
             return {"status": "success", "report": report}
         except Exception as e:
-            print(f"❌ SMTP Handshake Failure: {e}")
+            logger.exception("SMTP Handshake Failure: %s", e)
             return {"status": "error", "message": str(e), "failures": recipients}
 
     def _send_email_notification(self, alert: Alert):
         """Send email notification with targeted zone-based recipients"""
         if not self.smtp_user or not self.smtp_password:
-            print("📧 [EMAIL FAILURE] SMTP credentials not configured. Please check Strategic Config or .env")
+            logger.warning("[EMAIL FAILURE] SMTP credentials not configured. Please check Strategic Config or .env")
             return
         
         try:
@@ -503,13 +506,13 @@ class AdvancedAlertSystem:
                             server.send_message(msg)
                             print(f"   ✅ Sent to: {recipient}")
                         except Exception as inner_e:
-                            print(f"   ❌ Failed to send to {recipient}: {inner_e}")
+                            logger.error("Failed to send to %s: %s", recipient, inner_e)
                             
             except Exception as smtp_e:
-                print(f"   ⛔ SMTP Connection/Login Error: {smtp_e}")
+                logger.error("SMTP Connection/Login Error: %s", smtp_e)
                 
         except Exception as e:
-            print(f"❌ Alert System Global Error: {e}")
+            logger.exception("Alert System Global Error: %s", e)
     
     def _generate_html_email(self, alert: Alert) -> str:
         """Generate HTML email template"""

@@ -14,6 +14,7 @@ import os
 import json
 import asyncio
 import pandas as pd
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 
@@ -33,7 +34,7 @@ from data_collectors.weather_collector import WeatherDataCollector
 from data_collectors.satellite_collector import SatelliteDataCollector
 from ai_models.multi_modal_predictor import MultiModalPredictor, EXPERIMENTAL_HAZARDS
 from ai_models.physics_predictor import physics_predictor
-from db.database import init_db, get_db, PredictionRecord
+from db.database import init_db, get_db, PredictionRecord, engine
 from services.geocoder import geocode_city, reverse_geocode
 from services.real_shelters import real_shelter_finder
 from services.route_optimizer import route_optimizer
@@ -249,6 +250,62 @@ async def health_check():
         },
         "timestamp": datetime.now().isoformat()
     }
+
+
+@app.get("/api/ready")
+async def readiness_check():
+    """
+    Readiness probe: verifies dependencies are usable.
+    Returns 200 with per-check breakdown when healthy,
+    503 with the same breakdown when any check fails.
+    """
+    checks = {}
+    all_ok = True
+
+    # 1) Database — run SELECT 1
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        checks["db"] = True
+    except Exception as e:
+        logger.warning("ready check db failed: %s", e)
+        checks["db"] = False
+        all_ok = False
+
+    # 2) Model files present and non-empty
+    model_dir = config.MODELS_DIR
+    expected_models = [
+        "real_flood_model.joblib",
+        "real_heatwave_model.joblib",
+        "real_cyclone_model.joblib",
+        "real_drought_model.joblib",
+    ]
+    missing = [
+        name for name in expected_models
+        if not os.path.exists(os.path.join(model_dir, name))
+        or os.path.getsize(os.path.join(model_dir, name)) == 0
+    ]
+    checks["models"] = len(missing) == 0
+    if missing:
+        logger.warning("ready check models missing or empty: %s", missing)
+        all_ok = False
+
+    # 3) Required env vars
+    required_env = ["JWT_SECRET"]
+    missing_env = [name for name in required_env if not os.getenv(name)]
+    checks["env"] = len(missing_env) == 0
+    if missing_env:
+        logger.warning("ready check env missing: %s", missing_env)
+        all_ok = False
+
+    status_code = 200 if all_ok else 503
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "status": "ready" if all_ok else "degraded",
+            "checks": checks,
+        },
+    )
 
 _cached_ip_location = None
 
@@ -514,7 +571,7 @@ async def autocomplete_location(request: Request, query: str, limit: int = 5):
                 if response.status_code == 200:
                     return response.json()
             except Exception as e:
-                print(f"⚠️ Autocomplete Nominatim error: {e}")
+                logger.warning("Autocomplete Nominatim error: %s", e)
             return []
 
         try:
@@ -553,7 +610,7 @@ async def autocomplete_location(request: Request, query: str, limit: int = 5):
                     "primary_threat": risk_info['threat']
                 })
         except Exception as e:
-            print(f"⚠️ Autocomplete fetch error: {e}")
+            logger.warning("Autocomplete fetch error: %s", e)
     
     res = {"suggestions": suggestions[:limit], "count": len(suggestions[:limit])}
     # Cache result for rapid typing
@@ -841,6 +898,18 @@ class AcknowledgeAlertRequest(BaseModel):
     email: Optional[str] = None
 
 
+def _parse_alert_severity(severity: str) -> AlertSeverity:
+    """Parse case-insensitive severity string into AlertSeverity, raising 422 on invalid input."""
+    try:
+        return AlertSeverity[severity.upper()]
+    except KeyError:
+        valid = ", ".join(m.name for m in AlertSeverity)
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid severity '{severity}'. Valid values: {valid}",
+        )
+
+
 @app.post("/api/alerts/create")
 async def create_alert(request: AlertRequest):
     """
@@ -851,7 +920,7 @@ async def create_alert(request: AlertRequest):
     try:
         severity = None
         if request.severity_override:
-            severity = AlertSeverity[request.severity_override.upper()]
+            severity = _parse_alert_severity(request.severity_override)
         
         alert = advanced_alert_system.create_alert(
             prediction=request.prediction_data,
@@ -864,6 +933,8 @@ async def create_alert(request: AlertRequest):
             "message": "Alert created and notifications sent"
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         _log_and_raise(e, "Alert creation error", detail="Alert creation error")
 
@@ -878,7 +949,7 @@ async def get_active_alerts(severity: Optional[str] = None):
     try:
         severity_filter = None
         if severity:
-            severity_filter = AlertSeverity[severity.upper()]
+            severity_filter = _parse_alert_severity(severity)
         
         alerts = advanced_alert_system.get_active_alerts(severity_filter)
         
@@ -888,6 +959,8 @@ async def get_active_alerts(severity: Optional[str] = None):
             "alerts": alerts
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         _log_and_raise(e, "Error fetching alerts", detail="Error fetching alerts")
 

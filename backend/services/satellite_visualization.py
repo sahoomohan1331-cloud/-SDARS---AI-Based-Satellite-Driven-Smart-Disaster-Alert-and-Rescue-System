@@ -8,7 +8,10 @@ from typing import Dict, List, Optional, Tuple
 import base64
 import io
 from PIL import Image
+import logging
 import os
+
+logger = logging.getLogger(__name__)
 
 
 class SatelliteVisualization:
@@ -62,7 +65,7 @@ class SatelliteVisualization:
             return self._generate_demo_imagery(lat, lon, layer_type, bbox)
             
         except Exception as e:
-            print(f"Error fetching Sentinel imagery: {e}")
+            logger.warning("Error fetching Sentinel imagery: %s", e)
             return self._generate_demo_imagery(lat, lon, layer_type, bbox)
     
     def calculate_ndvi(

@@ -8,7 +8,10 @@ import pandas as pd
 from typing import Dict, List, Tuple, Optional
 import json
 from datetime import datetime
+import logging
 import os
+
+logger = logging.getLogger(__name__)
 import sys
 
 # Ensure Windows UTF-8 stdout
@@ -66,7 +69,7 @@ class MultiModalPredictor:
                     data = json.load(f)
                     self.model_metrics = data.get("hazards", {})
             except Exception as e:
-                print(f"⚠️ Could not load real_metrics.json: {e}")
+                logger.warning("Could not load real_metrics.json: %s", e)
 
         models_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models")
         for hazard in ["flood", "heatwave", "cyclone", "drought"]:
@@ -76,7 +79,7 @@ class MultiModalPredictor:
                     self.models[hazard] = joblib.load(model_path)
                     print(f"[+] AI CORE: Loaded calibrated real XGBoost model for {hazard.upper()}")
                 except Exception as e:
-                    print(f"⚠️ Failed to load model for {hazard}: {e}")
+                    logger.warning("Failed to load model for %s: %s", hazard, e)
 
     def extract_real_features(self, current_weather: Dict) -> pd.DataFrame:
         """

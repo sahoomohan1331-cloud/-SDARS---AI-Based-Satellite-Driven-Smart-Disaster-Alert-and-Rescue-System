@@ -6,11 +6,14 @@ Combines:
 3. Smart Fuzzy Token Matching (handles typos, spaces, local aliases like Chauliaganj, Badambadi, Patia)
 4. Multi-tier Online Fallback (Open-Meteo Geocoding & OpenStreetMap Nominatim with context hints)
 """
+import logging
 import requests
 import re
 import difflib
 import time
 from typing import Optional, Dict
+
+logger = logging.getLogger(__name__)
 
 # Comprehensive Pre-Indexed Registry of Localities, Districts, and Metros
 SDARS_GAZETTEER = {
@@ -337,7 +340,7 @@ class RealGeocoder:
                         self.cache[cache_key] = coords
                         return coords
         except Exception as e:
-            print(f"⚠️ ArcGIS Geocoding error: {e}")
+            logger.warning("ArcGIS Geocoding error: %s", e)
 
         # Step 4: Open-Meteo Geocoding (Fast, Free, No API key)
         try:

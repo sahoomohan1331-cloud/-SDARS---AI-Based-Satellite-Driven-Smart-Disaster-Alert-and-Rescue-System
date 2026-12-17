@@ -11,7 +11,6 @@ import sys
 import argparse
 import http.server
 import socketserver
-import functools
 import json
 
 # Configure UTF-8 encoding for standard output on Windows

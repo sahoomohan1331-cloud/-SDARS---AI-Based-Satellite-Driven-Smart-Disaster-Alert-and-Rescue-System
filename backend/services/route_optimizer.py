@@ -3,9 +3,12 @@ SDARS Advanced Route Optimizer
 Disaster-aware routing with multi-objective optimization
 """
 from typing import List, Dict, Optional
+import logging
 import math
 import asyncio
 import aiohttp
+
+logger = logging.getLogger(__name__)
 
 
 class RouteOptimizer:
@@ -222,7 +225,7 @@ class RouteOptimizer:
                                 'source': 'OSRM'
                             })
         except Exception as e:
-            print(f"Error fetching OSRM routes: {e}")
+            logger.warning("Error fetching OSRM routes: %s", e)
         
         # Strategy 2: If we have less than 3 routes, generate synthetic alternatives
         # by adding intermediate waypoints
@@ -257,7 +260,7 @@ class RouteOptimizer:
                                     'source': 'OSRM-Waypoint'
                                 })
             except Exception as e:
-                print(f"Error generating alternative route: {e}")
+                logger.warning("Error generating alternative route: %s", e)
         
         return routes
     

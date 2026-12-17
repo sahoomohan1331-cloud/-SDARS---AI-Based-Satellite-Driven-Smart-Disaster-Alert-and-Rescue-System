@@ -24,7 +24,7 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Run ruff
-        run: ruff check backend/
+        run: ruff check backend/ tests/ start.py run.py
 
       - name: Run tests
         run: python -m pytest tests backend/tests -v

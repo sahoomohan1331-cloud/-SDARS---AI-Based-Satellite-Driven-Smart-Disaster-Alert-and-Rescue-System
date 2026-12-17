@@ -3,11 +3,14 @@ High-Accuracy Weather Data Collector
 Switched to Open-Meteo for Google-level real-time precision (1km resolution)
 Aggregates NOAA & ECMWF data for disaster-grade accuracy
 """
+import logging
 import requests
 import pandas as pd
 from datetime import datetime
 from typing import Dict, Optional
 import config
+
+logger = logging.getLogger(__name__)
 
 class WeatherDataCollector:
     """Collects high-accuracy real-time weather using Open-Meteo Engine"""
@@ -94,7 +97,7 @@ class WeatherDataCollector:
             self.cache[cache_key] = (result, datetime.now())
             return result
         except Exception as e:
-            print(f"❌ Open-Meteo Failed: {e}. Attempting OpenWeatherMap...")
+            logger.warning("Open-Meteo failed: %s. Attempting OpenWeatherMap...", e)
             try:
                 # Fallback to OpenWeatherMap if key is available
                 if config.OPENWEATHER_API_KEY:
@@ -122,7 +125,7 @@ class WeatherDataCollector:
             except:
                 pass
 
-            print("❌ All Weather APIs Failed. Using simulated fallback.")
+            logger.warning("All Weather APIs failed. Using simulated fallback.")
             # Simulation fallback (Tuned to be neutral)
             return {
                 'timestamp': datetime.now().isoformat(),

@@ -10,8 +10,11 @@ import numpy as np
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 import json
+import logging
 from io import BytesIO
 import config
+
+logger = logging.getLogger(__name__)
 
 class SatelliteDataCollector:
     """Collects satellite imagery and thermal data - NOW WITH REAL DATA!"""
@@ -71,7 +74,7 @@ class SatelliteDataCollector:
                 return nearby_events
                 
         except Exception as e:
-            print(f"⚠️ NASA EONET error: {e}")
+            logger.warning("NASA EONET error: %s", e)
             
         return []
     
@@ -153,9 +156,9 @@ class SatelliteDataCollector:
                         }
                     }
             except ImportError:
-                print("⚠️ PIL not installed, using basic analysis")
+                logger.warning("PIL not installed, using basic analysis")
             except Exception as img_error:
-                print(f"⚠️ Image processing error: {img_error}")
+                logger.warning("Image processing error: %s", img_error)
                 return {
                     'source': 'NASA MODIS (REAL)',
                     'status': 'DATA_INTEGRITY_COMPROMISED',
@@ -164,7 +167,7 @@ class SatelliteDataCollector:
                 }
                 
         except Exception as e:
-            print(f"⚠️ NASA GIBS connection blackout: {e}")
+            logger.warning("NASA GIBS connection blackout: %s", e)
             
         return {
             'source': 'NASA GIBS',
@@ -331,7 +334,7 @@ class SatelliteDataCollector:
                 return fire_data
                 
         except Exception as e:
-            print(f"FIRMS API connection notice: {e}")
+            logger.warning("FIRMS API connection notice: %s", e)
 
         # Real fallback: Query active NASA EONET Wildfire Events
         try:
@@ -357,7 +360,7 @@ class SatelliteDataCollector:
                 self.cache[cache_key] = (fire_data, datetime.now())
                 return fire_data
         except Exception as eonet_err:
-            print(f"EONET fire fallback error: {eonet_err}")
+            logger.warning("EONET fire fallback error: %s", eonet_err)
             
         return []
     

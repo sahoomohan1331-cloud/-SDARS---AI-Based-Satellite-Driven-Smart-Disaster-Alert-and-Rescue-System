@@ -3,12 +3,15 @@ Real-Time Monitoring Service
 Continuously monitors locations and triggers predictions
 Combines satellite + weather data collection and analysis
 """
+import logging
 import time
 import schedule
 from datetime import datetime
 from typing import List, Dict
 import sys
 import os
+
+logger = logging.getLogger(__name__)
 
 # Add parent directory to path
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -49,7 +52,7 @@ class RealTimeMonitor:
         # 1. Collect current weather
         current_weather = self.weather_collector.get_current_weather(lat, lon)
         if not current_weather:
-            print(f"  ❌ Failed to collect weather data for {name}")
+            logger.warning("Failed to collect weather data for %s", name)
             return None
         
         print(f"  ✓ Weather: {current_weather['temperature']}°C, "
@@ -272,7 +275,7 @@ class RealTimeMonitor:
                 })
             db.close()
         except Exception as db_err:
-            print(f"⚠️ Could not load custom zones: {db_err}")
+            logger.warning("Could not load custom zones: %s", db_err)
 
         alerts_generated = 0
         
@@ -304,7 +307,7 @@ class RealTimeMonitor:
                 time.sleep(1)
                 
             except Exception as e:
-                print(f"❌ Error monitoring {location['name']}: {e}")
+                logger.exception("Error monitoring %s: %s", location['name'], e)
         
         print("\n📊 Monitoring cycle complete")
         print(f"   Locations checked: {len(all_locations)}")

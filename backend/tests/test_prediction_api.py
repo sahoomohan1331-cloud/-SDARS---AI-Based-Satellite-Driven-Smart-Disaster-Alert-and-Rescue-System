@@ -81,3 +81,23 @@ def test_models_metrics_and_predict_experimental_consistent():
         if h in data and isinstance(data[h], dict):
             assert data[h].get("experimental") is True, \
                 f"{h} experimental must be true in /api/predict"
+
+
+def test_get_active_alerts_invalid_severity_422():
+    """Invalid severity query parameter on /api/alerts/active returns 422, not 500."""
+    resp = client.get("/api/alerts/active?severity=NONEXISTENT")
+    assert resp.status_code == 422
+    assert "Invalid severity" in resp.json().get("detail", "")
+
+
+def test_create_alert_invalid_severity_422():
+    """Invalid severity_override on POST /api/alerts/create returns 422, not 500."""
+    resp = client.post(
+        "/api/alerts/create",
+        json={
+            "prediction_data": {"overall_risk_level": "HIGH"},
+            "severity_override": "NONEXISTENT",
+        },
+    )
+    assert resp.status_code == 422
+    assert "Invalid severity" in resp.json().get("detail", "")

@@ -3,8 +3,11 @@ Real Emergency Shelter & Facility Finder
 Uses OpenStreetMap Overpass API to find REAL emergency facilities
 100% FREE - No API key required!
 """
+import logging
 import requests
 from typing import List, Dict
+
+logger = logging.getLogger(__name__)
 
 class RealShelterFinder:
     """Find real emergency shelters, hospitals, fire stations using OpenStreetMap"""
@@ -125,12 +128,12 @@ class RealShelterFinder:
                 return facilities
                 
             else:
-                print(f"⚠️ Tier 1 (Overpass) error: {response.status_code}. Initiating Tier 2...")
+                logger.warning("Tier 1 (Overpass) error: %s. Initiating Tier 2...", response.status_code)
                 # Note: For simplicity in this synchronous service, we use a basic version of tier 2
                 return self._fetch_secondary_tier_sync(lat, lon, radius_km)
                 
         except Exception as e:
-            print(f"⚠️ Tier 1 (Overpass) exception: {e}. Initiating Tier 2...")
+            logger.warning("Tier 1 (Overpass) exception: %s. Initiating Tier 2...", e)
             return self._fetch_secondary_tier_sync(lat, lon, radius_km)
 
     def _fetch_secondary_tier_sync(self, lat: float, lon: float, radius_km: int) -> Dict:
@@ -235,7 +238,7 @@ class RealShelterFinder:
                     }
             return self._get_fallback_facilities(lat, lon)
         except Exception as e:
-            print(f"⚠️ Tier 2 Failed: {e}")
+            logger.warning("Tier 2 Failed: %s", e)
             return self._get_fallback_facilities(lat, lon)
 
     def _get_fallback_facilities(self, lat: float, lon: float) -> Dict:
@@ -243,7 +246,7 @@ class RealShelterFinder:
         Tier 3: Global Strategic Registry (HARD CODED FAIL-SAFE)
         In a total API blackout, we return the closest MAJOR International Emergency Center
         """
-        print("🛑 Tier 3: TOTAL API BLACKOUT. Activating Hardcoded Strategic Registry.")
+        logger.warning("Tier 3: TOTAL API BLACKOUT. Activating Hardcoded Strategic Registry.")
         
         # Registry of major global coordination centers
         global_registry = [

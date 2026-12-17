@@ -11,7 +11,6 @@ import os
 import re
 import sys
 import subprocess
-import pytest
 from pathlib import Path
 from fastapi.testclient import TestClient
 
@@ -24,7 +23,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from api.server import app
-from db.database import get_db, User, DB_URL
+from db.database import get_db, User
 
 
 def test_env_example_contains_every_env_var():
@@ -145,3 +144,32 @@ def test_api_health_endpoint():
         data = resp.json()
         assert data.get("status") == "healthy"
         assert "timestamp" in data
+
+
+def test_api_ready_healthy():
+    """Verify /api/ready returns 200 with all dependency checks true."""
+    with TestClient(app) as client:
+        resp = client.get("/api/ready")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["status"] == "ready"
+        assert data["checks"]["db"] is True
+        assert data["checks"]["models"] is True
+        assert data["checks"]["env"] is True
+
+
+def test_api_ready_degraded_when_db_fails(monkeypatch):
+    """Verify /api/ready returns 503 with checks.db false when DB fails."""
+    from api import server
+
+    class _BadEngine:
+        def connect(self):
+            raise RuntimeError("simulated db outage")
+
+    monkeypatch.setattr(server, "engine", _BadEngine())
+    with TestClient(app) as client:
+        resp = client.get("/api/ready")
+        assert resp.status_code == 503
+        data = resp.json()
+        assert data["status"] == "degraded"
+        assert data["checks"]["db"] is False
