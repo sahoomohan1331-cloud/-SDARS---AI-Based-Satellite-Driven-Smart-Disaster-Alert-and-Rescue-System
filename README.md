@@ -1,155 +1,65 @@
-# 🌍 SDARS - AI-Based Satellite-Driven Smart Disaster Alert and Rescue System
+# ORION — Orbital Risk & Intelligent Observation Network
 
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Status: Production](https://img.shields.io/badge/Status-Production-brightgreen.svg)]()
+ORION is a multi-hazard disaster monitoring and decision-support platform combining live meteorological and satellite feeds (Open-Meteo, NASA FIRMS, GDACS, NASA EONET, OSM Overpass, OSRM, Open-Meteo GloFAS), deterministic rule-based hazard checks, threshold-proxy machine learning models (all marked experimental), and an exposure/vulnerability risk overlay. The backend exposes a FastAPI REST API serving hazard evaluations, geofenced alert dispatch, evacuation routing, and emergency shelter lookup across an 11-page web interface.
 
-> **Real-time disaster prediction using 13-feature multi-modal XGBoost AI analyzing Satellite Imagery, Ground Telemetry, and Weather Time-Series.**
+## Current status
 
----
+- All 8 hazards (`flood`, `heatwave`, `cyclone`, `drought`, `fire`, `landslide`, `storm_surge`, `lightning`) are marked `experimental: true` in both `/api/predict` and `/api/models/metrics`.
+- No hazard has been validated against independent historical disaster event records yet; `flood`, `heatwave`, `cyclone`, and `drought` XGBoost models are trained on ERA5 threshold-proxy labels rather than external catalogs.
+- Temporal holdout metrics for the 4 ML hazards live in [`reports/real_metrics.json`](reports/real_metrics.json) and are surfaced alongside provenance banners on the prediction and analytics views.
+- Exposure and vulnerability weighting in [`backend/services/exposure_vulnerability.py`](backend/services/exposure_vulnerability.py) may adjust the final `overall_risk_level`; `/api/predict` returns `pre_override_risk_level`, `override_applied`, `model_source`, and `raw_hazard_confidence`.
+- Grounded system audit findings and known gaps are documented in [`AUDIT.md`](AUDIT.md) and [`BLOCKERS.md`](BLOCKERS.md).
 
-## 🎯 What It Does
+## Stack
 
-SDARS is an **advanced AI prediction system** that acts as an early warning engine for 8 distinct natural disasters by tracking the exact physical conditions required for them to form.
+- **Backend:** FastAPI 0.141.1, Uvicorn 0.51.0, SQLAlchemy 2.0.54, SQLite ([`sdars_database.db`](backend/db/database.py))
+- **ML & Rules:** XGBoost 3.4.1, scikit-learn 1.9.0, NumPy 2.5.3, Pandas 3.0.5 (`cyclone`, `flood`, `drought`, `heatwave` models in `backend/models/real_*.joblib`; rule-based `fire`, `landslide`, `storm_surge`, `lightning`; fallback in `physics_predictor.py` — all experimental)
+- **Frontend:** Vanilla HTML/CSS/JS (11 pages), Leaflet 1.9.4, Leaflet Draw 1.0.4, Chart.js 4.4.0, CesiumJS 1.114
+- **External data:** Open-Meteo (weather, archive, DEM, GloFAS), NASA FIRMS, GDACS, NASA EONET, OSM Overpass & Nominatim, OSRM, Gmail SMTP
 
-1. 🛰️ **Satellite Imagery (NASA GIBS / MODIS / Sentinel)**
-   - Thermal hotspots (fires)
-   - Water coverage (floods)
-   - Vegetation health (NDVI)
+## Run locally
 
-2. 🌍 **Ground Telemetry (ECMWF Soil Models / NASA SRTM DEM)**
-   - Root-zone soil moisture & temperature
-   - 90m resolution topographic elevation
-   - Hill slope and basin mapping
-
-3. 🌡️ **Weather Time-Series (Open-Meteo)**
-   - Current atmospheric conditions
-   - Rate-of-change and temporal tracking (barometric plunging, humidity spikes)
-
-4. 🤖 **XGBoost AI Core**
-   - Combines 13 physics-calibrated features to predict 8 disaster types.
-
----
-
-## ⚡ 8-Hazard Prediction Engine
-
-SDARS protects against all major terrestrial disasters by monitoring their underlying physics:
-
-| Disaster | Key Predictive Indicators |
-|----------|---------------------------|
-| 🔥 **Wildfire** | NASA Thermal Hotspots + Bone-dry Topsoil + Low NDVI Fuel + High Winds |
-| 🌊 **Flood** | Saturated Soil (ECMWF) + Low Elevation Basin (SRTM) + Torrential Rain |
-| 🌪️ **Cyclone** | Sharp Barometric Pressure Drop + Dense Clouds + Hurricane Squall Gusts |
-| 🏜️ **Drought** | Root-zone Soil Moisture Deficit + Dead Vegetation Canopy (NDVI) + Aridity |
-| 🌡️ **Heatwave** | IMD/NWS Extreme Heat Index + High Surface Temps + High Humidity |
-| ⚡ **Lightning** | Extreme CAPE Instability (Temp/Dew Point Spread) + Gust Front Velocity |
-| ⛰️ **Landslide** | High-relief Mountain Slope (SRTM) + Regolith Waterlogging + Trigger Rain |
-| 🌊 **Storm Surge** | Low-lying Coastline (<10m MSL) + Inverse Barometer Rise + Onshore Wind |
-
----
-
-## 🔬 Scientific Data Sources
-
-We rely on world-class meteorological and topographical datasets:
-
-- **Open-Meteo DEM / NASA SRTM:** Provides precise ground elevation (altitude) data. Crucial for understanding if a location is a low-lying flood basin, a coastal zone vulnerable to storm surge, or a steep mountain prone to landslides.
-- **ECMWF Reanalysis / Soil Models:** The gold standard in global weather models. Provides deep ground telemetry like `soil_moisture_0_to_1cm` to track drought conditions and predict if the soil can absorb any more rain before flash flooding occurs.
-
----
-
-## 🚀 Live Demo & Mobile Application
-
-The system features a highly responsive, tactical mobile and web interface built strictly with Anti-AI Design standards (vector icons, flat distinct colors, data-first typography).
-
-- **Mobile View:** Open `frontend/mobile_app.html` for the touch-optimized mobile experience featuring a swipeable Map Sheet and bottom navigation.
-- **Web Dashboard:** Open `frontend/index.html` for the full operational dashboard.
-
----
-
-## 📦 Quick Start
-
-### 1. Install Dependencies
+Install pinned runtime dependencies from the repository root:
 
 ```bash
-cd backend
 pip install -r requirements.txt
 ```
 
-### 2. Run the Interactive Backend Demo
+Start the frontend static server (`http://127.0.0.1:5500`) and FastAPI backend (`http://127.0.0.1:8000`) together:
 
 ```bash
-cd backend
-python demo.py
+python start.py
 ```
-*See the AI analyze the 13 feature matrix in real-time across 4 different disaster scenarios!*
 
-### 3. Start the Production API Server
+Or run the single-process combined server (serving both API and `frontend/` static files on port `8000`, or `PORT` from env):
 
 ```bash
-python api/server.py
-```
-REST API docs available at: http://localhost:8000/docs
-
----
-
-## 🧠 AI Training Data (Physics Engine)
-
-Waiting for real disasters to occur doesn't provide enough consistent data to train an AI safely. We built a specialized **Synthetic Physics Engine** (`backend/ai_models/training_data_generator.py`) that generated **16,000 highly-calibrated records**.
-
-- Enforces strict physical limits (e.g. landslides cannot occur on flat plains).
-- Simulates perfect edge-cases to prevent the model from guessing.
-- Intentionally injected 3% label noise to force the XGBoost model to generalize.
-- **Models Used:** XGBoost Classifier (`_model.joblib`) backed up by Random Forest (`_risk_model.joblib`).
-
----
-
-## 🏗️ Architecture
-
-```text
-DATA COLLECTION (NASA / ECMWF / Open-Meteo)
-      ↓
-FEATURE EXTRACTION (13 Multi-Modal Indicators)
-      ↓
-XGBOOST ML ENGINE (16,000 physics-calibrated training records)
-      ↓
-MULTI-HAZARD RISK ASSESSMENT (8 Disaster Types)
-      ↓
-TACTICAL UI / PUSH ALERTS
+python run.py
 ```
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed diagrams.
+Interactive OpenAPI documentation is served at `http://127.0.0.1:8000/docs`.
 
----
+## Tests
 
-## 📈 Performance
+Install development tools (`pytest==7.4.3`) from [`requirements-dev.txt`](requirements-dev.txt) and run the test suite from the repository root:
 
-| Metric | Value |
-|--------|-------|
-| Target Hazards | 8 Distinct Types |
-| Feature Matrix | 13 (Multi-Modal) |
-| Model Accuracy | ~99.5% (Physics-Calibrated validation) |
-| Inference Time | < 50ms |
-| Data Sources | NASA SRTM, ECMWF, Open-Meteo |
+```bash
+python -m pytest tests backend/tests -v
+```
 
----
+Currently collects and passes 35 tests across `tests/` and `backend/tests/`.
 
-## 🤝 Contributing
+## Architecture and documentation
 
-This is a working prototype ready for expansion! Areas for contribution:
-1. Real Sentinel-2 satellite imagery API integration
-2. Live Drone video feed analysis
-3. Evacuation route optimization AI
+- Architecture overview: [`SDARS_Architecture_Overview.md`](SDARS_Architecture_Overview.md)
+- Backend modules and API reference: [`backend/README.md`](backend/README.md)
+- Frontend pages and client scripts: [`frontend/README.md`](frontend/README.md)
+- Training and terrain datasets: [`data/DATASETS.md`](data/DATASETS.md) and [`data/README.md`](data/README.md)
 
----
+## Environment variables
 
-## 📄 License
+Every environment variable referenced in code is documented in [`.env.example`](.env.example). Copy `.env.example` to `.env` before configuring SMTP alerts, NASA FIRMS keys, or Cesium Ion tokens.
 
-MIT License - Free to use for your project!
+## License
 
----
-
-<div align="center">
-**🛰️ Built for disaster prevention and saving lives 🌍**
-
-*Multi-modal AI that combines satellite imagery, topography, and weather telemetry for predictive disaster management*
-</div>
+MIT License.

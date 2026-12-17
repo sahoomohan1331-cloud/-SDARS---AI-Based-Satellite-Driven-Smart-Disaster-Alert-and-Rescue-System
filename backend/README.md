@@ -1,315 +1,69 @@
-# 🛰️ SDARS - AI-Based Satellite-Driven Smart Disaster Alert and Rescue System
+# ORION Backend (`backend/`)
 
-## Overview
+FastAPI backend providing multi-hazard prediction, provenance reporting, live telemetry ingestion, geofenced alerting, evacuation routing, crowd reporting, and SQLite persistence.
 
-SDARS is a **multi-modal AI system** that predicts natural disasters by analyzing:
-- 🛰️ **Satellite imagery** (thermal data, vegetation indices, water detection)
-- 🌡️ **Weather time-series data** (temperature, pressure, humidity changes over time)
+## Directory Layout
 
-The system detects:
-- 🔥 **Forest Fires** - Using thermal anomalies + weather patterns
-- 🌊 **Floods** - Using water indices + rainfall data
-- 🌪️ **Cyclones** - Using pressure drops + wind patterns
+- `api/`
+  - `server.py` — FastAPI application setup, CORS middleware, `/api/health`, `/api/status`, `/api/models/metrics`, `/api/analytics/summary`, weather/search/routing/shelter/alert/zone endpoints, satellite demo placeholder endpoints, and static `frontend/` mount
+  - `prediction_routes.py` — `POST /api/predict` (parallel telemetry fetch, `MultiModalPredictor` inference with `PhysicsRulePredictor` fallback, NASA FIRMS override, exposure/vulnerability override tracking, provenance fields, caching) and `GET /api/predictions/history`
+  - `disaster_management_routes.py` — crowd reports (`/api/crowd/*`), GloFAS/baseline river gauges (`/api/gauges*`), emergency resources (`/api/resources*`), road statuses (`/api/roads/*`), live vehicle feed (`/api/vehicles/live`), historical disasters (`/api/disasters/historical`)
+  - `auth_routes.py` — email OTP login/verification and zone subscription endpoints (`/api/auth/*`)
+  - `command_routes.py` — command dispatch and impact assessment routes (`/api/command/*`)
+  - `events_routes.py` — live global disaster event feed (`/api/live-disasters` via GDACS / NASA EONET)
+- `ai_models/`
+  - `multi_modal_predictor.py` — loads the 4 `real_*_model.joblib` XGBoost models (`flood`, `cyclone`, `drought`, `heatwave`), computes rule-based hazards (`fire`, `landslide`, `storm_surge`, `lightning`), and marks all 8 hazards `experimental: true` via `EXPERIMENTAL_HAZARDS`
+  - `causal_features.py` — builds the 19-feature causal matrix (`<= t`) used by ML inference
+  - `physics_predictor.py` — `PhysicsRulePredictor` fallback over ERA5 observations if ML inference fails
+  - `generate_labels.py` & `train_real_models.py` — ERA5 threshold-proxy labeling and temporal split training pipeline writing to `reports/real_metrics.json`
+- `services/`
+  - `exposure_vulnerability.py`, `terrain_service.py`, `route_optimizer.py`, `real_shelters.py`, `river_gauge_service.py`, `geocoder.py`, `email_service.py`, `alert_manager.py`, `advanced_alert_system.py`, `realtime_monitor.py`, `satellite_visualization.py`
+- `data_collectors/`
+  - `weather_collector.py` (Open-Meteo + OpenWeather fallback), `satellite_collector.py` (NASA FIRMS / EONET)
+- `data_pipeline/`
+  - `build_hybrid_dataset.py`, `fetch_history.py`, `fetch_terrain.py`
+- `db/`
+  - `database.py` — SQLAlchemy ORM models, engine anchored to root `sdars_database.db`, and idempotent SQLite migration helper (`_migrate_predictions_table`)
+- `models/`
+  - `real_cyclone_model.joblib`, `real_drought_model.joblib`, `real_flood_model.joblib`, `real_heatwave_model.joblib`
+- `config.py` — monitored locations, alert thresholds, API host/port settings
 
-## Key Features
+## Key API Endpoints
 
-✅ **Multi-Modal Analysis** - Combines satellite + weather data  
-✅ **Time-Series Tracking** - Monitors weather changes before disasters  
-✅ **Real-Time Monitoring** - Continuous data collection and analysis  
-✅ **NASA FIRMS Integration** - Active fire detection from VIIRS satellite  
-✅ **REST API** - Easy integration with any frontend  
-✅ **Alert System** - Automated warnings for high-risk areas  
+### Predictions & Model Metrics
+- `GET /api/health` and `GET /api/status` — service health checks
+- `POST /api/predict` — evaluates 8 hazards for `{lat, lon, name}`; returns hazard objects (`risk_level`, `confidence`, `method`, `experimental`), `model_source` (`standard_ml_and_rules` or `physics_fallback`), `pre_override_risk_level`, `override_applied`, and `raw_hazard_confidence`
+- `GET /api/predictions/history` — recent stored records from SQLite
+- `GET /api/models/metrics` — serves temporal holdout metrics from `reports/real_metrics.json` with `experimental: true` enforced from `EXPERIMENTAL_HAZARDS`
+- `GET /api/analytics/summary` — prediction counts and threat tallies queried from SQLite
 
----
+### Routing, Alerts, Zones & Telemetry
+- `POST /api/routes/find`, `POST /api/routes/analyze`, `POST /api/evacuation/plan`, `GET /api/route/hazards`, `GET /api/shelters/nearby`
+- `POST /api/zones/create`, `GET /api/zones`, `DELETE /api/zones/{zone_id}`
+- `POST /api/alerts/create`, `GET /api/alerts/active`, `GET /api/alerts/history`, `POST /api/alerts/acknowledge`, `POST /api/alerts/test`
+- `POST /api/crowd/report`, `GET /api/crowd/reports`, `POST /api/crowd/verify/{report_id}`
+- `GET /api/gauges`, `GET /api/resources`, `POST /api/resources/allocate`, `GET /api/roads/status`, `POST /api/roads/report_block`, `GET /api/live-disasters`
+- `POST /api/auth/login`, `POST /api/auth/verify`, `POST /api/auth/subscribe`
+- `POST /api/satellite/{imagery,ndvi,thermal,timeseries,compare}` & `GET /api/satellite/layers` — mock/demo placeholders when imagery provider credentials are unset
 
-## Architecture
+## SQLite Database Schema (`backend/db/database.py`)
 
-```
-┌─────────────────────────────────────────────────────┐
-│                  DATA SOURCES                       │
-├─────────────────────────────────────────────────────┤
-│  NASA FIRMS  │  OpenWeather  │  Sentinel Hub       │
-│  (Fire Data) │  (Weather)    │  (Satellite Images) │
-└──────┬────────────────┬────────────────┬───────────┘
-       │                │                │
-       ▼                ▼                ▼
-┌─────────────────────────────────────────────────────┐
-│              DATA COLLECTORS                        │
-├─────────────────────────────────────────────────────┤
-│  • Satellite Collector (thermal, NDVI, NDWI)       │
-│  • Weather Collector (current + historical)        │
-│  • Change Calculator (detect rapid changes)        │
-└──────┬──────────────────────────────────────────────┘
-       │
-       ▼
-┌─────────────────────────────────────────────────────┐
-│           MULTI-MODAL AI PREDICTOR                  │
-├─────────────────────────────────────────────────────┤
-│  • Feature Extraction (satellite + weather)        │
-│  • Fire Risk Model (thermal + weather)             │
-│  • Flood Risk Model (NDWI + rainfall)              │
-│  • Cyclone Risk Model (pressure + wind)            │
-└──────┬──────────────────────────────────────────────┘
-       │
-       ▼
-┌─────────────────────────────────────────────────────┐
-│              OUTPUT & ALERTS                        │
-├─────────────────────────────────────────────────────┤
-│  • REST API Endpoints                              │
-│  • Real-Time Monitoring Service                    │
-│  • Email/SMS Alerts (optional)                     │
-└─────────────────────────────────────────────────────┘
-```
+`init_db()` creates 10 tables in `sdars_database.db`:
+`predictions`, `alerts`, `zones`, `users`, `system_settings`, `crowd_reports`, `river_gauges`, `resources`, `historical_disasters`, `road_statuses`.
 
----
+`_migrate_predictions_table()` ensures the provenance columns (`pre_override_risk_level`, `override_applied`, `model_source`, `raw_hazard_confidence`) exist on pre-existing `predictions` tables.
 
-## Installation
+## Running & Testing
 
-### Prerequisites
-- Python 3.8 or higher
-- pip (Python package manager)
-
-### Setup Steps
-
-1. **Navigate to backend directory**
-   ```bash
-   cd backend
-   ```
-
-2. **Install dependencies**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. **Configure API Keys**
-   
-   Edit `.env` file and add your API keys:
-   ```env
-   OPENWEATHER_API_KEY=your_key_here
-   NASA_API_KEY=DEMO_KEY
-   ```
-   
-   **Get Free API Keys:**
-   - OpenWeatherMap: https://openweathermap.org/api (Free tier available)
-   - NASA API: https://api.nasa.gov/ (Use `DEMO_KEY` for testing)
-
-4. **Test the installation**
-   ```bash
-   python test_system.py
-   ```
-
----
-
-## Usage
-
-### 1. Run Real-Time Monitor (Demo Mode)
-
-Collects satellite + weather data and runs AI predictions:
+Install dependencies from the repository root (`pip install -r requirements.txt`), then start the backend either from root (`python run.py` or `python start.py`) or from `backend/`:
 
 ```bash
-python services/realtime_monitor.py
-```
-
-**Output:**
-```
-🛰️  SDARS Real-Time Monitor initialized
-📍 Monitoring 5 locations
-
-📡 Collecting data for Mumbai...
-  ✓ Weather: 32°C, 65% humidity, 1010 hPa
-  ✓ Weather changes: temp Δ6h=3.2°C, pressure Δ6h=-2.1 hPa
-  ✓ NASA FIRMS: 0 active fire points detected
-  ✓ Satellite imagery processed
-
-🤖 Running AI analysis for Mumbai...
-🚨 ALERT for Mumbai!
-   Primary Threat: FIRE
-   Risk Level: MEDIUM
-   Confidence: 62%
-```
-
-### 2. Start API Server
-
-Launch the REST API for frontend integration:
-
-```bash
+cd backend
 python api/server.py
 ```
 
-**API will be available at:** `http://localhost:8000`
+Run the test suite from the repository root:
 
-**API Documentation:** `http://localhost:8000/docs`
-
-### 3. Test Individual Components
-
-**Weather Data Collection:**
 ```bash
-python data_collectors/weather_collector.py
+python -m pytest tests backend/tests -v
 ```
-
-**Satellite Data Collection:**
-```bash
-python data_collectors/satellite_collector.py
-```
-
-**AI Prediction Engine:**
-```bash
-python ai_models/multi_modal_predictor.py
-```
-
----
-
-## API Endpoints
-
-### POST `/api/predict`
-Run disaster prediction for a location
-
-**Request:**
-```json
-{
-  "lat": 19.0760,
-  "lon": 72.8777,
-  "name": "Mumbai"
-}
-```
-
-**Response:**
-```json
-{
-  "timestamp": "2026-01-30T17:15:00",
-  "primary_threat": "fire",
-  "overall_risk_level": "MEDIUM",
-  "fire": {
-    "risk_level": "MEDIUM",
-    "confidence": 0.62,
-    "reasons": [
-      "High temperature, low humidity, strong winds",
-      "Rapid temperature increase: +5.2°C in 6h"
-    ]
-  },
-  "flood": {...},
-  "cyclone": {...}
-}
-```
-
-### GET `/api/weather/{lat}/{lon}`
-Get current weather data
-
-### GET `/api/fires/{lat}/{lon}`
-Get NASA FIRMS fire hotspots
-
-### GET `/api/locations`
-Get list of monitored locations
-
----
-
-## How the Multi-Modal AI Works
-
-### 1. **Satellite Feature Extraction**
-- **Thermal Analysis**: Detects hot spots and temperature anomalies
-- **NDVI (Vegetation Index)**: Measures vegetation health
-- **NDWI (Water Index)**: Detects water bodies and floods
-- **Spectral Features**: Multi-band analysis (Red, NIR, Thermal)
-
-### 2. **Weather Feature Extraction**
-- **Current State**: Temperature, pressure, humidity, wind
-- **Time-Series Changes**: Rate of change over 1h, 3h, 6h, 12h
-- **Trend Analysis**: Hourly rates of change
-- **Historical Statistics**: Mean, std deviation over 3-7 days
-
-### 3. **Combined Prediction**
-
-**Fire Detection:**
-- ✓ Thermal hotspots (satellite) + High temp (weather)
-- ✓ Low NDVI (satellite) + Low humidity (weather)
-- ✓ Rapid temperature rise (weather change)
-
-**Flood Detection:**
-- ✓ High NDWI (satellite) + Heavy rainfall (weather)
-- ✓ Increased water coverage (satellite) + Humidity spike (weather change)
-
-**Cyclone Detection:**
-- ✓ Dense clouds (satellite) + Pressure drop (weather change)
-- ✓ Rotating patterns (satellite) + Strong winds (weather)
-
----
-
-## Configuration
-
-Edit `config.py` to customize:
-
-```python
-# Disaster prediction thresholds
-FIRE_CONFIDENCE_THRESHOLD = 0.75
-FLOOD_CONFIDENCE_THRESHOLD = 0.70
-CYCLONE_CONFIDENCE_THRESHOLD = 0.65
-
-# Weather change thresholds
-TEMP_CHANGE_THRESHOLD = 5.0  # Celsius
-PRESSURE_CHANGE_THRESHOLD = 10.0  # hPa
-RAINFALL_THRESHOLD = 50.0  # mm/hour
-
-# Monitored locations
-MONITORED_LOCATIONS = [
-    {"name": "Mumbai", "lat": 19.0760, "lon": 72.8777},
-    {"name": "Chennai", "lat": 13.0827, "lon": 80.2707},
-    # Add more locations...
-]
-```
-
----
-
-## Future Enhancements
-
-🚀 **Machine Learning Models**
-- Train CNNs on real satellite imagery datasets
-- LSTM for time-series weather prediction
-- Transfer learning from pre-trained models
-
-🚀 **Real Satellite Data Integration**
-- Sentinel Hub API for high-res imagery
-- Google Earth Engine integration
-- MODIS thermal data
-
-🚀 **Advanced Features**
-- Evacuation route planning
-- Resource allocation optimization
-- Social media sentiment analysis
-- Real-time drone integration
-
-🚀 **Production Deployment**
-- Docker containerization
-- Cloud deployment (AWS/GCP/Azure)
-- Database integration (MongoDB/PostgreSQL)
-- Scalable microservices architecture
-
----
-
-## Technologies Used
-
-| Category | Technologies |
-|----------|-------------|
-| **Language** | Python 3.8+ |
-| **AI/ML** | TensorFlow, Keras, PyTorch, Scikit-learn |
-| **Data Processing** | NumPy, Pandas, OpenCV |
-| **APIs** | NASA FIRMS, OpenWeatherMap, Sentinel Hub |
-| **Web Server** | FastAPI, Uvicorn |
-| **Visualization** | Matplotlib, Plotly |
-
----
-
-## License
-
-MIT License - Feel free to use for your project!
-
----
-
-## Contact & Support
-
-For questions or contributions:
-- Create an issue on GitHub
-- Email: your-email@example.com
-
----
-
-**Built with ❤️ for disaster prevention and saving lives**
