@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-16T08:42:59.056608+00:00",
+  "timestamp_utc": "2026-12-17T12:57:38.582594+00:00",
   "train_period": "1990-2018",
   "test_period": "2019-2025",
   "train_samples": 1257912,
@@ -42,7 +42,7 @@
       "recall": 0.9738,
       "false_alarm_rate": 0.0166,
       "brier_score": 0.0123,
-      "training_time_s": 9.25
+      "training_time_s": 8.9
     },
     "heatwave": {
       "model_path": "backend\\models\\real_heatwave_model.joblib",
@@ -59,24 +59,26 @@
       "recall": 0.868,
       "false_alarm_rate": 0.117,
       "brier_score": 0.0805,
-      "training_time_s": 9.32
+      "training_time_s": 8.26
     },
     "cyclone": {
       "model_path": "backend\\models\\real_cyclone_model.joblib",
       "eval_scope": "all_global_points",
-      "experimental": false,
-      "train_pos": 4554,
-      "train_neg": 1253358,
-      "test_pos": 1303,
-      "test_neg": 386061,
-      "test_prevalence_pct": 0.34,
-      "pr_auc": 0.9997,
-      "roc_auc": 1.0,
-      "precision": 0.9804,
-      "recall": 1.0,
-      "false_alarm_rate": 0.0001,
-      "brier_score": 0.0001,
-      "training_time_s": 7.19
+      "label_source": "IBTrACS v04r00 best-track archive",
+      "label_method": "within 150km haversine and +/-3h, USA_WIND >= 34 kt",
+      "experimental": true,
+      "train_pos": 403,
+      "train_neg": 1257509,
+      "test_pos": 61,
+      "test_neg": 387303,
+      "test_prevalence_pct": 0.02,
+      "pr_auc": 0.0623,
+      "roc_auc": 0.9891,
+      "precision": 0.0313,
+      "recall": 0.6885,
+      "false_alarm_rate": 0.0034,
+      "brier_score": 0.0027,
+      "training_time_s": 8.3
     },
     "drought": {
       "model_path": "backend\\models\\real_drought_model.joblib",
@@ -93,7 +95,7 @@
       "recall": 0.8273,
       "false_alarm_rate": 0.038,
       "brier_score": 0.031,
-      "training_time_s": 3.13
+      "training_time_s": 2.81
     }
   }
 }

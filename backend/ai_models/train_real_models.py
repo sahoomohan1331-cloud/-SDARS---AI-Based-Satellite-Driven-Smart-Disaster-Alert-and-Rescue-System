@@ -40,6 +40,13 @@ FEATURE_COLUMNS = ALL_CAUSAL_FEATURES
 
 HAZARDS = ["flood", "heatwave", "cyclone", "drought"]
 
+HAZARD_LABEL_PROVENANCE = {
+    "cyclone": {
+        "label_source": "IBTrACS v04r00 best-track archive",
+        "label_method": "within 150km haversine and +/-3h, USA_WIND >= 34 kt",
+    },
+}
+
 
 def train_models():
     t_start = time.time()
@@ -156,9 +163,10 @@ def train_models():
         print(f"  [+] Saved model: {model_path.name} (experimental={is_experimental})")
 
         # Store metrics
-        metrics_report["hazards"][hazard] = {
+        hazard_metrics = {
             "model_path": str(model_path),
             "eval_scope": eval_scope,
+            **HAZARD_LABEL_PROVENANCE.get(hazard, {}),
             "experimental": is_experimental,
             "train_pos": pos_train,
             "train_neg": neg_train,
@@ -173,6 +181,7 @@ def train_models():
             "brier_score": round(brier, 4),
             "training_time_s": round(h_elapsed, 2),
         }
+        metrics_report["hazards"][hazard] = hazard_metrics
 
         print(f"  RESULTS [{hazard.upper()}]:")
         print(f"    PR-AUC:           {pr_auc:.4f}")
