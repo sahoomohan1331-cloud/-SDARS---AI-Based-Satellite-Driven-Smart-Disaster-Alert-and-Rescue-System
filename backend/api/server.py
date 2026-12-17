@@ -39,13 +39,13 @@ from services.geocoder import geocode_city, reverse_geocode
 from services.real_shelters import real_shelter_finder
 from services.route_optimizer import route_optimizer
 from services.exposure_vulnerability import exposure_engine
+import config
+from api.auth_deps import require_operator
 from api.auth_routes import router as auth_router # New Auth Router
 from api.disaster_management_routes import router as dm_router, get_effective_road_statuses
 from api.command_routes import router as command_router
 from api.prediction_routes import router as prediction_router
 from api.events_routes import router as events_router
-
-import config
 
 # Initialize FastAPI
 app = FastAPI(
@@ -114,7 +114,7 @@ async def get_settings(db: Session = Depends(get_db)):
     return {s.key: s.value for s in settings}
 
 @app.post("/api/settings/update")
-async def update_settings(request: SettingsUpdate, db: Session = Depends(get_db)):
+async def update_settings(request: SettingsUpdate, db: Session = Depends(get_db), _user = Depends(require_operator)):
     """Update system configuration dynamically"""
     from db.database import SystemSettings
     
@@ -926,7 +926,7 @@ async def acknowledge_alert(request: AcknowledgeAlertRequest, background_tasks: 
 
 
 @app.post("/api/alerts/test")
-async def test_alert_system(background_tasks: BackgroundTasks):
+async def test_alert_system(background_tasks: BackgroundTasks, _user = Depends(require_operator)):
     """
     Test the alert system with a mock disaster prediction
     Useful for testing notification channels
@@ -1007,7 +1007,7 @@ class ZoneRequest(BaseModel):
     user_id: Optional[str] = "default_user"
 
 @app.post("/api/zones/create")
-async def create_zone(request: ZoneRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+async def create_zone(request: ZoneRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db), _user = Depends(require_operator)):
     """Create a new persistent alert zone"""
     try:
         from db.database import Zone

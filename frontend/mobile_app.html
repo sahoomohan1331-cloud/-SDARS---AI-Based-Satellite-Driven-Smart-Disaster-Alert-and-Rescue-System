@@ -2188,9 +2188,12 @@ function closeHubSection() {
 
 async function dispatchAction(type) {
     try {
+        const token = localStorage.getItem('orion_token');
+        const headers = {'Content-Type': 'application/json'};
+        if (token) headers['Authorization'] = `Bearer ${token}`;
         const res = await fetch(`${API}/command/dispatch`, {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
+            headers,
             body: JSON.stringify({
                 action_type: type,
                 target_zone: 'Mobile App Command Hub',
@@ -2200,6 +2203,10 @@ async function dispatchAction(type) {
                 notes: 'Triggered from ORION Mobile App'
             })
         });
+        if (res.status === 401) {
+            alert('Please log in again');
+            return;
+        }
         if (res.ok) {
             const data = await res.json();
             showToast(`Dispatched: ${type.replace(/_/g,' ')} (${data.dispatch_id || 'OK'})`);

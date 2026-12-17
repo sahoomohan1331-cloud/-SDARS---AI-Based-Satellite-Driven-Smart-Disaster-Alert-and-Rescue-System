@@ -606,10 +606,18 @@ async function acknowledgeAll() {
  */
 async function testAlert() {
     try {
+        const token = localStorage.getItem('orion_token');
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
         const response = await fetch(`${API_BASE_URL}/alerts/test`, {
-            method: 'POST'
+            method: 'POST',
+            headers
         });
 
+        if (response.status === 401) {
+            showError('Please log in again');
+            return;
+        }
         if (response.ok) {
             showSuccess('Test alert created! Refreshing in 2 seconds...');
             setTimeout(loadAlerts, 2000);
@@ -736,12 +744,19 @@ async function saveSettings(event) {
     };
 
     try {
+        const token = localStorage.getItem('orion_token');
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
         const response = await fetch(`${API_BASE_URL}/settings/update`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify(formData)
         });
 
+        if (response.status === 401) {
+            showError('Please log in again');
+            return;
+        }
         if (response.ok) {
             showSuccess('Strategic configuration updated successfully!');
             closeSettingsModal();

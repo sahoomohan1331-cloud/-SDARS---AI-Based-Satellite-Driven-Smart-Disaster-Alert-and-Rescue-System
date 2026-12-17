@@ -3,12 +3,14 @@ SDARS Emergency Command & Action Dispatch Router
 Japan-Inspired Command & Control Decision Support System
 """
 
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends
 from pydantic import BaseModel, Field
 from typing import Dict, List, Optional
 from datetime import datetime
 import os
 import json
+
+from api.auth_deps import require_operator
 
 router = APIRouter(prefix="/api/command", tags=["Command & Dispatch"])
 
@@ -59,7 +61,7 @@ async def get_command_status():
     }
 
 @router.post("/dispatch")
-async def execute_dispatch_action(req: DispatchRequest, background_tasks: BackgroundTasks):
+async def execute_dispatch_action(req: DispatchRequest, background_tasks: BackgroundTasks, _user = Depends(require_operator)):
     """
     Executes a tactical command action:
     - BROADCAST_L4_ALERT

@@ -280,12 +280,16 @@ async function saveZone() {
 
     try {
         // Save to Backend
+        const token = localStorage.getItem('orion_token');
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
         const response = await fetch(`${API_BASE_URL}/zones/create`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify(zone)
         });
 
+        if (response.status === 401) throw new Error('Please log in again');
         if (!response.ok) throw new Error('Failed to save to database');
 
         const result = await response.json();

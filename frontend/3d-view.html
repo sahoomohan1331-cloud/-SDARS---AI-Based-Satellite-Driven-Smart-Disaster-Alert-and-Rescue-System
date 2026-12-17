@@ -1757,9 +1757,12 @@
             addLog(`COMMAND: AUTHORIZING DISPATCH TO ${zone.toUpperCase()}...`, 'warn');
             try {
                 const apiBase = window.API_BASE_URL || `http://${(window.location.hostname === 'localhost' || !window.location.hostname) ? '127.0.0.1' : window.location.hostname}:8000/api`;
+                const token = localStorage.getItem('orion_token');
+                const headers = { 'Content-Type': 'application/json' };
+                if (token) headers['Authorization'] = `Bearer ${token}`;
                 const res = await fetch(`${apiBase}/command/dispatch`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers,
                     body: JSON.stringify({
                         action_type: "DEPLOY_RESCUE_TEAM",
                         target_zone: zone,
@@ -1769,6 +1772,10 @@
                         notes: "Immediate automated dispatch from 3D War Room"
                     })
                 });
+                if (res.status === 401) {
+                    alert('Please log in again');
+                    return;
+                }
                 
                 if (res.ok) {
                     const data = await res.json();

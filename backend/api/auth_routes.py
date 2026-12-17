@@ -1,15 +1,17 @@
 from fastapi import APIRouter, Depends, HTTPException, Body, Request
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 import os
 import hashlib
 import secrets
 import time
+import jwt
 
 from db.database import get_db, User
 from services.email_service import EmailService
+from api.auth_deps import JWT_SECRET, JWT_ALGORITHM
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -134,6 +136,19 @@ async def login(request: Request, payload: dict = Body(...), db: Session = Depen
         "demo_mode": False
     }
 
+def _issue_token(user) -> str:
+    """Issue a signed HS256 operator JWT for a verified user."""
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": str(user.id),
+        "email": user.email,
+        "role": "operator",  # single-role for now; role column is future work
+        "exp": now + timedelta(minutes=30),
+        "iat": now,
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
 @router.post("/verify")
 async def verify_otp(payload: dict = Body(...), db: Session = Depends(get_db)):
     """
@@ -206,7 +221,10 @@ async def verify_otp(payload: dict = Body(...), db: Session = Depends(get_db)):
         "user_id": user.id,
         "email": user.email,
         "subscribed_zones": user_zones,
-        "demo_mode": is_demo_mode()
+        "demo_mode": is_demo_mode(),
+        "access_token": _issue_token(user),
+        "token_type": "bearer",
+        "expires_in": 1800,
     }
 
 @router.post("/subscribe")

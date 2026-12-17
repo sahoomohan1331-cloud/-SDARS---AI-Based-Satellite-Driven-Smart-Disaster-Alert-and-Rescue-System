@@ -45,7 +45,7 @@ def isolated_client(tmp_path, monkeypatch):
     test_engine.dispose()
 
 
-def test_road_block_persists_and_merges_verified_crowd_reports(isolated_client):
+def test_road_block_persists_and_merges_verified_crowd_reports(isolated_client, operator_headers):
     # Submit a persistent road blockage
     resp = isolated_client.post(
         "/api/roads/report_block",
@@ -57,6 +57,7 @@ def test_road_block_persists_and_merges_verified_crowd_reports(isolated_client):
             "severity": "HIGH",
             "description": "2 ft stagnant floodwater",
         },
+        headers=operator_headers,
     )
     assert resp.status_code == 200
     assert resp.json()["data"]["source"] == "field_report"
@@ -76,7 +77,7 @@ def test_road_block_persists_and_merges_verified_crowd_reports(isolated_client):
     assert crowd_resp.status_code == 200
     rep_id = crowd_resp.json()["report_id"]
 
-    verify_resp = isolated_client.post(f"/api/crowd/verify/{rep_id}", json={"action": "verify"})
+    verify_resp = isolated_client.post(f"/api/crowd/verify/{rep_id}", json={"action": "verify"}, headers=operator_headers)
     assert verify_resp.status_code == 200
 
     roads_resp = isolated_client.get("/api/roads/status")

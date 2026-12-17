@@ -16,3 +16,4 @@ uvicorn[standard]==0.51.0
 xgboost==3.4.1
 httpx==0.28.1
 pyarrow==24.0.0
+PyJWT==2.15.1

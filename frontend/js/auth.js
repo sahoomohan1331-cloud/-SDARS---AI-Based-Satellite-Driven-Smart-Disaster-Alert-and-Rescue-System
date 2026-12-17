@@ -127,6 +127,9 @@ async function verifyOTP() {
 
         if (response.ok) {
             // Login Success
+            if (data.access_token) {
+                localStorage.setItem('orion_token', data.access_token);
+            }
             currentUser = {
                 id: data.user_id,
                 email: data.email,
@@ -152,6 +155,7 @@ async function verifyOTP() {
 
 function logout() {
     localStorage.removeItem('sdars_user');
+    localStorage.removeItem('orion_token');
     currentUser = null;
     updateUIForLogin();
     showSuccess('Logged out successfully');

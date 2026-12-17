@@ -426,11 +426,18 @@ async function loadCrowdReportsDashboard() {
 
 async function verifyCitizenReport(reportId, action) {
     try {
+        const token = localStorage.getItem('orion_token');
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
         const res = await fetch(`${API_BASE_URL}/crowd/verify/${reportId}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify({ action: action })
         });
+        if (res.status === 401) {
+            alert('Please log in again');
+            return;
+        }
         if (res.ok) {
             if (typeof notificationSystem !== 'undefined') {
                 if (action === 'verify') {

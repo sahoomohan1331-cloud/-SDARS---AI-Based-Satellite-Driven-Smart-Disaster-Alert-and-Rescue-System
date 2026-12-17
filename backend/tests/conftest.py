@@ -1,0 +1,21 @@
+import os
+
+os.environ.setdefault("JWT_SECRET", "pytest-secret-not-for-prod")
+
+from datetime import datetime, timedelta, timezone  # noqa: E402
+import jwt  # noqa: E402
+import pytest  # noqa: E402
+
+
+@pytest.fixture
+def operator_headers():
+    """Return Authorization header dict with a valid operator JWT."""
+    payload = {
+        "sub": "1",
+        "email": "test@example.com",
+        "role": "operator",
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=30),
+        "iat": datetime.now(timezone.utc),
+    }
+    token = jwt.encode(payload, os.environ["JWT_SECRET"], algorithm="HS256")
+    return {"Authorization": f"Bearer {token}"}

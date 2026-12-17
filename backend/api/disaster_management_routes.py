@@ -17,6 +17,7 @@ import random
 
 from db.database import get_db, CrowdReport, RiverGauge, Resource, HistoricalDisaster, RoadStatus
 from services.river_gauge_service import river_gauge_service
+from api.auth_deps import require_operator
 
 router = APIRouter(prefix="/api", tags=["Disaster Management"])
 
@@ -272,7 +273,7 @@ async def list_crowd_reports(
     }
 
 @router.post("/crowd/verify/{report_id}")
-async def verify_crowd_report(report_id: int, action: str = Body(embed=True), db: Session = Depends(get_db)):
+async def verify_crowd_report(report_id: int, action: str = Body(embed=True), db: Session = Depends(get_db), _user = Depends(require_operator)):
     """
     Sprint 3: Authority verification workflow
     action: 'verify' (1) or 'reject' (-1)
@@ -526,7 +527,7 @@ async def get_road_statuses(db: Session = Depends(get_db)):
     }
 
 @router.post("/roads/report_block")
-async def report_road_block(block: RoadBlockReport, db: Session = Depends(get_db)):
+async def report_road_block(block: RoadBlockReport, db: Session = Depends(get_db), _user = Depends(require_operator)):
     """Persist dynamically reported road blockage into SQLite."""
     seed_default_data_if_empty(db)
     existing_count = db.query(RoadStatus).count()
