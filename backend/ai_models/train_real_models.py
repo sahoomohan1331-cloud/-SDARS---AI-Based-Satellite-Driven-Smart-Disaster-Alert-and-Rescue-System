@@ -38,7 +38,7 @@ from ai_models.causal_features import ALL_CAUSAL_FEATURES  # noqa: E402
 
 FEATURE_COLUMNS = ALL_CAUSAL_FEATURES
 
-HAZARDS = ["flood", "heatwave", "drought"]
+HAZARDS = ["heatwave", "drought"]
 
 HAZARD_LABEL_PROVENANCE = {
     "flood": {
