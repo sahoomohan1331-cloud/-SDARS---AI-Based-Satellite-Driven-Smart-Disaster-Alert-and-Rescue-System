@@ -1,0 +1,53 @@
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FRONTEND_DIR = ROOT / "frontend"
+
+
+def test_frontend_no_fabricated_metrics():
+    """Ensure prediction/analytics/about views do not contain hardcoded accuracy benchmarks."""
+    banned_patterns = [
+        re.compile(r"Acc:\s*9\d\.\d%"),
+        re.compile(r"\b(95\.8|96\.2|97\.2|94\.5|96\.1)%"),
+        re.compile(r"RF-Ensemble Active"),
+        re.compile(r"RUNNING RANDOM FOREST ENSEMBLE"),
+        re.compile(r"Sentinel Hub"),
+        re.compile(r"48 combined features"),
+    ]
+    targets = [
+        FRONTEND_DIR / "prediction.html",
+        FRONTEND_DIR / "analytics.html",
+        FRONTEND_DIR / "about.html",
+        FRONTEND_DIR / "js" / "prediction.js",
+        FRONTEND_DIR / "js" / "analytics.js",
+    ]
+    for path in targets:
+        content = path.read_text(encoding="utf-8")
+        for pat in banned_patterns:
+            assert not pat.search(content), f"Found banned pattern {pat.pattern!r} in {path.name}"
+
+
+def test_frontend_orion_branding():
+    """Ensure visible HTML titles and headings use ORION rather than legacy SDARS branding."""
+    html_files = list(FRONTEND_DIR.glob("*.html"))
+    assert html_files, "Expected frontend HTML files"
+    for html in html_files:
+        text = html.read_text(encoding="utf-8")
+        title_match = re.search(r"<title>(.*?)</title>", text, re.IGNORECASE | re.DOTALL)
+        if title_match:
+            assert "SDARS" not in title_match.group(1), f"Legacy SDARS branding in <title> of {html.name}"
+
+
+def test_frontend_wires_real_metrics_and_terrain():
+    """Ensure UI scripts consume /api/models/metrics and expose live slope & hydro data sources."""
+    pred_js = (FRONTEND_DIR / "js" / "prediction.js").read_text(encoding="utf-8")
+    analytics_js = (FRONTEND_DIR / "js" / "analytics.js").read_text(encoding="utf-8")
+    map_js = (FRONTEND_DIR / "js" / "map.js").read_text(encoding="utf-8")
+
+    assert "/models/metrics" in pred_js
+    assert "slope_available" in pred_js
+    assert "/models/metrics" in analytics_js
+    assert "/analytics/summary" in analytics_js
+    assert "data_source" in map_js
+    assert "slope_available" in map_js

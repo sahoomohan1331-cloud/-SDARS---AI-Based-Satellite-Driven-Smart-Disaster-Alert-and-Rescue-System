@@ -79,6 +79,14 @@ r*.json
 
 # ---- Data Pipeline Artifacts ----
 data/raw/
-data/processed/
+data/processed/*
 data/logs/
 data/checkpoints/
+
+!backend/models/real_cyclone_model.joblib
+!backend/models/real_drought_model.joblib
+!backend/models/real_flood_model.joblib
+!backend/models/real_heatwave_model.joblib
+!reports/real_metrics.json
+!data/processed/terrain.parquet
+!data/processed/grid_metadata.parquet
