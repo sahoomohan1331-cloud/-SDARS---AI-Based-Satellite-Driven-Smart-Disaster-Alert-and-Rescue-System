@@ -1,5 +1,5 @@
 /**
- * SDARS Prediction Tool - Advanced Analysis Engine
+ * ORION Prediction Tool - Advanced Analysis Engine
  * Handles Multi-Modal AI inference and Satellite Spectral visualization
  */
 
@@ -13,7 +13,7 @@ console.log(" API Connection Point:", API_BASE_URL);
 
 // Global Error Tracker for user feedback
 window.onerror = function (message, source, lineno, colno, error) {
-    console.error("SDARS JS Error:", message, "at", source, ":", lineno);
+    console.error("ORION JS Error:", message, "at", source, ":", lineno);
     if (window.showError) {
         showError(`Neural Link Error: ${message.split(':').pop()}`);
     }
@@ -165,7 +165,7 @@ async function runPrediction() {
             `SATELLITE DATA RECEIVED: ${(data.fire && data.fire.reasons) ? (data.fire.reasons[0] || 'No thermal alerts') : 'Data link stable'}`,
             `FETCHING OPEN-METEO ATMOSPHERIC DATA...`,
             `WEATHER VECTOR: Temp=${data.current_weather?.temperature || '??'}C, Humid=${data.current_weather?.humidity || '??'}%`,
-            `RUNNING RANDOM FOREST ENSEMBLE CLASSIFIER...`,
+            `RUNNING CALIBRATED XGBOOST & PHYSICS ENGINE...`,
             `INFERENCE COMPLETE: Primary Threat = ${data.primary_threat.toUpperCase()}`,
             `CONFIDENCE SCORE: ${Math.round((data[data.primary_threat]?.confidence || 0) * 100)}%`,
             `GENERATING SPECTRAL SIGNATURE...`
@@ -204,12 +204,12 @@ async function fillPredictionInputs(lat, lon, name) {
             console.log("️ Resolving location name for coordinates:", { lat, lon });
             const geoRes = await fetch(
                 `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`,
-                { headers: { 'User-Agent': 'SDARS-System/1.0' } }
+                { headers: { 'User-Agent': 'ORION-System/1.0' } }
             );
             const geoData = await geoRes.json();
             const addr = geoData.address || {};
             displayName = addr.city || addr.town || addr.village || addr.suburb || addr.state || addr.country || `${lat}, ${lon}`;
-            console.log("[SDARS] Location resolved:", displayName);
+            console.log("[ORION] Location resolved:", displayName);
         } catch (e) {
             console.warn("Location resolution failed, using fallback:", e);
         }
@@ -369,16 +369,67 @@ function updateRiskCard(type, riskData) {
     }
 }
 
+async function loadVerifiedModelMetrics() {
+    try {
+        const res = await fetch(`${API_BASE_URL}/models/metrics`);
+        if (!res.ok) return;
+        const metrics = await res.json();
+        const hazards = metrics.hazards || {};
+
+        Object.entries(hazards).forEach(([hazard, m]) => {
+            const metaEl = document.getElementById(`${hazard}ModelMeta`);
+            if (!metaEl || typeof m.pr_auc !== 'number') return;
+            const prPct = (m.pr_auc * 100).toFixed(1);
+            const recPct = (m.recall * 100).toFixed(1);
+            const brier = typeof m.brier_score === 'number' ? m.brier_score.toFixed(3) : '--';
+            const expTag = m.experimental ? ' [EXPERIMENTAL]' : '';
+            metaEl.textContent = `PR-AUC: ${prPct}% | Recall: ${recPct}% | Brier: ${brier}${expTag}`;
+            metaEl.style.color = m.experimental ? '#f59e0b' : '#00e5ff';
+        });
+
+        const bannerDesc = document.getElementById('provenanceBannerDesc');
+        if (bannerDesc && metrics.test_period) {
+            bannerDesc.textContent = `Temporal holdout (${metrics.test_period}, ${(metrics.test_samples || 0).toLocaleString()} observations) over ${metrics.train_period || 'historical'} ERA5 training data`;
+        }
+        const statCount = document.getElementById('provenanceStationCount');
+        const statSub = document.getElementById('provenanceStationSub');
+        if (statCount && metrics.feature_count) {
+            statCount.textContent = `${metrics.feature_count} Features`;
+        }
+        if (statSub && metrics.train_samples) {
+            statSub.textContent = `${metrics.train_samples.toLocaleString()} Train Rows`;
+        }
+    } catch (err) {
+        console.warn('[ORION] Unable to load verified model metrics:', err);
+    }
+}
+
 function renderWeatherGrid(w) {
     const grid = document.getElementById('weatherGrid');
     if (!grid) return;
 
     const weather = w || {};
+    const slopeText = weather.slope_available && weather.slope_deg != null
+        ? `${Number(weather.slope_deg).toFixed(1)}°`
+        : 'Unavailable';
+    const elevText = weather.elevation != null ? `${Math.round(weather.elevation)} m` : '--';
+
+    const svgIcons = {
+        temp: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>',
+        humidity: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="2"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg>',
+        wind: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg>',
+        pressure: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>',
+        slope: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>',
+        elevation: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>'
+    };
+
     const items = [
-        { label: 'Surface Temp', val: `${weather.temperature || '??'}°C`, icon: '️' },
-        { label: 'Relative Humidity', val: `${weather.humidity || '??'}%`, icon: '' },
-        { label: 'Wind Velocity', val: `${weather.wind_speed || '??'} km/h`, icon: '' },
-        { label: 'Barometric Pres', val: `${weather.pressure || '??'} hPa`, icon: '⏲️' }
+        { label: 'Surface Temp', val: `${weather.temperature ?? '??'}°C`, icon: svgIcons.temp },
+        { label: 'Relative Humidity', val: `${weather.humidity ?? '??'}%`, icon: svgIcons.humidity },
+        { label: 'Wind Velocity', val: `${weather.wind_speed ?? '??'} km/h`, icon: svgIcons.wind },
+        { label: 'Barometric Pres', val: `${weather.pressure ?? '??'} hPa`, icon: svgIcons.pressure },
+        { label: `Terrain Slope (${weather.terrain_source || 'DEM'})`, val: slopeText, icon: svgIcons.slope },
+        { label: 'Elevation', val: elevText, icon: svgIcons.elevation }
     ];
 
     grid.innerHTML = items.map(i => `
@@ -494,7 +545,7 @@ async function fetchPredictionSuggestions(query) {
     try {
         const response = await fetch(
             `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=6&addressdetails=1`,
-            { headers: { 'User-Agent': 'SDARS-DisasterAlertSystem/1.0' } }
+            { headers: { 'User-Agent': 'ORION-DisasterAlertSystem/1.0' } }
         );
 
         const results = await response.json();
@@ -549,7 +600,7 @@ async function searchAndSelectLocation(query) {
     try {
         const response = await fetch(
             `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`,
-            { headers: { 'User-Agent': 'SDARS-DisasterAlertSystem/1.0' } }
+            { headers: { 'User-Agent': 'ORION-DisasterAlertSystem/1.0' } }
         );
 
         const results = await response.json();
@@ -578,7 +629,7 @@ async function usePredictionGPS() {
                 selectSearchResult(lat, lon, name);
                 return;
             }
-        } catch(e) {}
+        } catch (e) { }
         const input = document.getElementById('predictionSearchInput');
         if (input) input.value = fallbackName || `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
         selectSearchResult(lat, lon, fallbackName || 'Current Location');
@@ -594,7 +645,7 @@ async function usePredictionGPS() {
                     return;
                 }
             }
-        } catch(e) {}
+        } catch (e) { }
         applyCoords(20.2961, 85.8245, 'Bhubaneswar');
     }
 
@@ -658,6 +709,7 @@ window.addEventListener('error', (event) => {
 
 // Check for deep links in URL
 window.addEventListener('load', () => {
+    loadVerifiedModelMetrics();
     if (typeof loadHistorySidebar === 'function') { // Defensive check
         loadHistorySidebar();
     }

@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
-<title>SDARS - Dashboard</title>
+<title>ORION - Global Decision Support</title>
 <link href="css/main.css" rel="stylesheet"/>
 <link href="css/dashboard.css" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com" rel="preconnect"/>
@@ -31,7 +31,7 @@
                     <span style="color: var(--accent-signal); font-family: var(--font-display, 'Syne', sans-serif); letter-spacing: 1px;">ACTIVE MONITORING</span>
 </h1>
 <p class="page-subtitle" style="font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--accent-signal);">
-                    [STATUS: OPERATIONAL] • [NODES: CONNECTED] • [AI: INFERENCE ACTIVE]
+                    [STATUS: OPERATIONAL] • [NODES: CONNECTED] • [XGBOOST + PHYSICS ENGINE: ACTIVE]
                 </p>
 </div>
 </section>
@@ -106,7 +106,7 @@
 <div class="stat-content">
 <h3 class="stat-value" id="safeLocations">18</h3>
 <p class="stat-label">Locations Monitored</p>
-<span class="stat-change">Multi-Modal AI Grid</span>
+<span class="stat-change">Real ERA5 Land Grid</span>
 </div>
 </div>
 </section>
@@ -121,10 +121,10 @@
 </div>
 </div>
 </section>
-<!-- ⭐ NEW: Global AI Prediction Feed -->
+<!-- ⭐ NEW: Global Decision Support Feed -->
 <section class="global-feed-section" style="margin-bottom: 40px;">
 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-<h2 class="section-title" style="margin: 0;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2" style="vertical-align:middle; margin-right:6px;"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>Global AI Prediction Feed</h2>
+<h2 class="section-title" style="margin: 0;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2" style="vertical-align:middle; margin-right:6px;"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>Global Decision Support Feed</h2>
 <span style="font-size: 12px; color: #a8b3cf; background: rgba(255,255,255,0.05); padding: 5px 12px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1);">
                     Live System History
                 </span>
@@ -132,7 +132,7 @@
 <div class="prediction-feed-container" id="globalPredictionFeed" style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 16px; padding: 20px; max-height: 400px; overflow-y: auto;">
 <div style="text-align: center; color: #6b7a99; padding: 40px;">
 <div class="loading-spinner" style="margin-bottom: 10px;"></div>
-<p>Synchronizing with AI Prediction Database...</p>
+<p>Synchronizing with ERA5 Observation Records...</p>
 </div>
 </div>
 <div style="text-align: right; margin-top: 10px;">
@@ -239,7 +239,7 @@
 <a class="action-card" href="about.html">
 <div class="action-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></div>
 <h3>Learn More</h3>
-<p>How SDARS works</p>
+<p>How ORION works</p>
 </a>
 </div>
 </section>

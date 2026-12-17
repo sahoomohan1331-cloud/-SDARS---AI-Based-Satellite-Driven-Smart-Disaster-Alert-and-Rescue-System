@@ -1,125 +1,234 @@
 // ================================================
-// SDARS - Analytics Page Logic
-// Animated charts and KPI updates
+// ORION - Analytics Page Logic
+// Verified model metrics and genuine SQLite telemetry
 // ================================================
 
 document.addEventListener('DOMContentLoaded', () => {
-    initCharts();
-    updateActivityLog();
-
-    // Simulate data refresh
-    setInterval(() => {
-        updateStats();
-    }, 10000);
+    loadVerifiedAnalytics();
 });
 
-async function initCharts() {
+async function loadVerifiedAnalytics() {
     try {
-        const response = await fetch(`${API_BASE_URL}/analytics/summary`);
-        const summary = await response.json();
+        const [summaryRes, metricsRes] = await Promise.all([
+            fetch(`${API_BASE_URL}/analytics/summary`),
+            fetch(`${API_BASE_URL}/models/metrics`)
+        ]);
 
-        // Update KPI counters immediately
-        const kpiCards = document.querySelectorAll('.kpi-card h3');
-        if (kpiCards.length >= 4) {
-            kpiCards[0].textContent = '96.2%'; // Accuracy Benchmark
-            kpiCards[1].textContent = summary.total_count;
-            kpiCards[2].textContent = summary.high_risk_count;
-            kpiCards[3].textContent = '0.7s'; // Latency Benchmark
-        }
+        const summary = summaryRes.ok ? await summaryRes.json() : {};
+        const metrics = metricsRes.ok ? await metricsRes.json() : {};
+        const hazards = metrics.hazards || {};
+        const hazardValues = Object.values(hazards);
 
-        // 1. Disaster Risk Trends (Line Chart)
-        const trendCtx = document.getElementById('trendChart').getContext('2d');
-        const trendChart = new Chart(trendCtx, {
-            type: 'line',
-            data: {
-                labels: ['Orbit 1', 'Orbit 2', 'Orbit 3', 'Orbit 4', 'Orbit 5', 'Orbit 6', 'Current'],
-                datasets: [
-                    {
-                        label: 'Aggregated Threat Index',
-                        data: [12, 19, 15, 8, 22, 30, summary.total_count % 100],
-                        borderColor: '#00f2ff',
-                        backgroundColor: 'rgba(0, 242, 255, 0.1)',
-                        borderWidth: 3,
-                        fill: true,
-                        tension: 0.4
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'top',
-                        labels: { color: '#a8b3cf', font: { family: 'Inter' } }
-                    }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
-                        ticks: { color: '#a8b3cf' }
-                    }
-                }
-            }
-        });
+        const meanPrAuc = hazardValues.length
+            ? (hazardValues.reduce((acc, m) => acc + (m.pr_auc || 0), 0) / hazardValues.length) * 100
+            : null;
 
-        // 2. Risk Distribution (Doughnut Chart)
-        const distCtx = document.getElementById('distributionChart').getContext('2d');
-        const low = summary.total_count - summary.high_risk_count;
-        new Chart(distCtx, {
-            type: 'doughnut',
-            data: {
-                labels: ['Operational', 'Elevated Risk'],
-                datasets: [{
-                    data: [low, summary.high_risk_count],
-                    backgroundColor: ['#4caf50', '#ff5722'],
-                    borderWidth: 0,
-                    hoverOffset: 10
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: { position: 'bottom', labels: { color: '#a8b3cf' } }
-                }
-            }
-        });
+        const elMean = document.getElementById('kpiMeanPrAuc');
+        const elPreds = document.getElementById('kpiTotalPredictions');
+        const elElev = document.getElementById('kpiElevatedRisks');
+        const elTest = document.getElementById('kpiTestSamples');
+
+        if (elMean) elMean.textContent = meanPrAuc != null ? `${meanPrAuc.toFixed(1)}%` : '--';
+        if (elPreds) elPreds.textContent = (summary.total_predictions ?? 0).toLocaleString();
+        if (elElev) elElev.textContent = (summary.high_risk_count ?? 0).toLocaleString();
+        if (elTest) elTest.textContent = metrics.test_samples ? metrics.test_samples.toLocaleString() : '--';
+
+        const metricSub = document.getElementById('kpiMetricSub');
+        const monitoredSub = document.getElementById('kpiMonitoredSub');
+        const scopeSub = document.getElementById('kpiScopeSub');
+        if (metricSub && metrics.test_period) metricSub.textContent = `Holdout: ${metrics.test_period}`;
+        if (monitoredSub && summary.monitored_locations != null) monitoredSub.textContent = `${summary.monitored_locations} Monitored Nodes`;
+        if (scopeSub && metrics.feature_count) scopeSub.textContent = `${metrics.feature_count} Causal Features`;
+
+        renderHazardCountsChart(summary);
+        renderRiskDistributionChart(summary);
+        renderModelMetricsChart(hazards);
+        renderActivityRows(summary.recent_activity || []);
+        renderModelPerformanceCards(metrics);
     } catch (e) {
-        console.error("Chart Init Failed:", e);
+        console.error('[ORION Analytics] Load failed:', e);
     }
 }
 
-function updateStats() {
-    // Keep it static to maintain professional integrity
-    console.log("Analytics Sync: Status Operational");
+function renderHazardCountsChart(summary) {
+    const canvas = document.getElementById('trendChart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const labels = ['Fire', 'Flood', 'Cyclone', 'Heatwave', 'Landslide', 'Drought', 'Storm Surge', 'Lightning'];
+    const counts = [
+        summary.fire_alerts || 0,
+        summary.flood_alerts || 0,
+        summary.cyclone_alerts || 0,
+        summary.heatwave_alerts || 0,
+        summary.landslide_alerts || 0,
+        summary.drought_alerts || 0,
+        summary.storm_surge_alerts || 0,
+        summary.lightning_alerts || 0
+    ];
+
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [{
+                label: 'SQLite Prediction Records by Primary Threat',
+                data: counts,
+                backgroundColor: 'rgba(0, 229, 255, 0.35)',
+                borderColor: '#00e5ff',
+                borderWidth: 1.5,
+                borderRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#cbd5e1' } } },
+            scales: {
+                y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', precision: 0 } },
+                x: { grid: { display: false }, ticks: { color: '#94a3b8' } }
+            }
+        }
+    });
 }
 
-async function updateActivityLog() {
+function renderRiskDistributionChart(summary) {
+    const canvas = document.getElementById('distributionChart');
+    if (!canvas) return;
+    const total = summary.total_predictions || 0;
+    const elevated = Math.min(summary.high_risk_count || 0, total);
+    const baseline = Math.max(0, total - elevated);
+
+    new Chart(canvas.getContext('2d'), {
+        type: 'doughnut',
+        data: {
+            labels: ['Low / Moderate Records', 'High / Critical Records'],
+            datasets: [{
+                data: [baseline, elevated],
+                backgroundColor: ['#10b981', '#ef4444'],
+                borderWidth: 0
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1' } } }
+        }
+    });
+}
+
+function renderModelMetricsChart(hazards) {
+    const canvas = document.getElementById('regionChart');
+    if (!canvas) return;
+    const keys = Object.keys(hazards);
+    const labels = keys.map(k => k.toUpperCase());
+    const prAuc = keys.map(k => Number(((hazards[k].pr_auc || 0) * 100).toFixed(1)));
+    const rocAuc = keys.map(k => Number(((hazards[k].roc_auc || 0) * 100).toFixed(1)));
+
+    new Chart(canvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [
+                { label: 'PR-AUC (%)', data: prAuc, backgroundColor: '#00e5ff' },
+                { label: 'ROC-AUC (%)', data: rocAuc, backgroundColor: '#64748b' }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1' } } },
+            scales: {
+                y: { min: 0, max: 100, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8' } },
+                x: { grid: { display: false }, ticks: { color: '#94a3b8' } }
+            }
+        }
+    });
+}
+
+function renderActivityRows(items) {
     const tableContainer = document.querySelector('.activity-table');
     if (!tableContainer) return;
+    const header = tableContainer.querySelector('.table-header').outerHTML;
 
-    try {
-        const response = await fetch(`${API_BASE_URL}/analytics/summary`);
-        const data = await response.json();
-
-        // Keep header
-        const header = tableContainer.querySelector('.table-header').outerHTML;
-
-        const rows = data.recent_activity.map(item => `
+    if (!items.length) {
+        tableContainer.innerHTML = header + `
             <div class="table-row">
-                <div>${item.timestamp}</div>
-                <div>${item.location}</div>
-                <div>${item.event}</div>
-                <div><span class="badge ${item.risk.toLowerCase()}">${item.risk}</span></div>
-                <div>${item.confidence}</div>
-            </div>
-        `).join('');
-
-        tableContainer.innerHTML = header + rows;
-
-    } catch (err) {
-        console.error("Failed to load analytics log:", err);
+                <div style="grid-column: 1 / -1; color: #94a3b8;">No scan records stored in SQLite yet. Run an analysis in Prediction Tool or Map to log real telemetry.</div>
+            </div>`;
+        return;
     }
+
+    const rows = items.map(item => `
+        <div class="table-row">
+            <div>${item.timestamp}</div>
+            <div>${item.location}</div>
+            <div>${item.event}</div>
+            <div><span class="badge ${(item.risk || 'low').toLowerCase()}">${item.risk || 'LOW'}</span></div>
+            <div>${item.confidence || '--'}</div>
+        </div>
+    `).join('');
+
+    tableContainer.innerHTML = header + rows;
+}
+
+function renderModelPerformanceCards(metrics) {
+    const grid = document.getElementById('modelPerformanceGrid');
+    const periodEl = document.getElementById('modelEvalPeriod');
+    if (periodEl && metrics.test_period) {
+        periodEl.textContent = `Temporal Holdout ${metrics.test_period}`;
+    }
+    if (!grid) return;
+
+    const hazards = metrics.hazards || {};
+    const entries = Object.entries(hazards);
+    if (!entries.length) {
+        grid.innerHTML = `<div class="performance-card"><h3>Metrics Unavailable</h3><p style="color:#94a3b8;">Generate verified holdout metrics via train_real_models.py.</p></div>`;
+        return;
+    }
+
+    const cards = entries.map(([name, m]) => {
+        const prPct = ((m.pr_auc || 0) * 100).toFixed(2);
+        const rocPct = ((m.roc_auc || 0) * 100).toFixed(2);
+        const precPct = ((m.precision || 0) * 100).toFixed(2);
+        const recPct = ((m.recall || 0) * 100).toFixed(2);
+        const farPct = ((m.false_alarm_rate || 0) * 100).toFixed(2);
+        const brier = typeof m.brier_score === 'number' ? m.brier_score.toFixed(4) : '--';
+        const statusLabel = m.experimental
+            ? '<span style="color:#f59e0b; font-size:11px; font-weight:700;">[EXPERIMENTAL]</span>'
+            : '<span style="color:#10b981; font-size:11px; font-weight:700;">[CALIBRATED]</span>';
+
+        return `
+            <div class="performance-card">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <h3 style="margin:0; text-transform:capitalize;">${name} XGBoost Model</h3>
+                    ${statusLabel}
+                </div>
+                <div class="metric-row"><span>PR-AUC:</span><strong>${prPct}%</strong></div>
+                <div class="metric-row"><span>ROC-AUC:</span><strong>${rocPct}%</strong></div>
+                <div class="metric-row"><span>Precision / Recall:</span><strong>${precPct}% / ${recPct}%</strong></div>
+                <div class="metric-row"><span>False Alarm Rate:</span><strong>${farPct}%</strong></div>
+                <div class="metric-row"><span>Brier Score:</span><strong>${brier}</strong></div>
+                <div style="font-size:11px; color:#94a3b8; margin-top:6px;">Scope: ${m.eval_scope || 'Global Holdout'}</div>
+                <div class="performance-bar" style="margin-top:8px;">
+                    <div class="performance-fill" style="width: ${Math.min(100, Number(prPct))}%"></div>
+                </div>
+            </div>
+        `;
+    });
+
+    cards.push(`
+        <div class="performance-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <h3 style="margin:0;">Physics &amp; Telemetry Hazards</h3>
+                <span style="color:#00e5ff; font-size:11px; font-weight:700;">[RULE ENGINE]</span>
+            </div>
+            <div class="metric-row"><span>Wildfire:</span><strong>NASA FIRMS + FWI</strong></div>
+            <div class="metric-row"><span>Landslide:</span><strong>SRTM Slope + Soil H2O</strong></div>
+            <div class="metric-row"><span>Storm Surge:</span><strong>Pressure + Wind Setup</strong></div>
+            <div class="metric-row"><span>Lightning:</span><strong>CAPE / Humidity Proxy</strong></div>
+            <div style="font-size:11px; color:#94a3b8; margin-top:6px;">Deterministic physical thresholds &amp; live remote sensing (no fabricated offline AUC).</div>
+        </div>
+    `);
+
+    grid.innerHTML = cards.join('');
 }

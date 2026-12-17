@@ -1,5 +1,5 @@
 /**
- * SDARS Satellite Visualization - Frontend JavaScript
+ * ORION Satellite Visualization - Frontend JavaScript
  * Interactive satellite analysis with multi-layer support
  */
 
@@ -71,7 +71,7 @@ function initMap() {
  */
 async function loadLayerOptions() {
     try {
-        const response = await fetch('${API_BASE_URL}/satellite/layers');
+        const response = await fetch(`${API_BASE_URL}/satellite/layers`);
         const data = await response.json();
 
         if (data.status === 'success') {
@@ -140,7 +140,7 @@ async function loadSatelliteImagery() {
         satelliteState.currentLon = lon;
         satelliteState.currentDate = date;
 
-        const response = await fetch('${API_BASE_URL}/satellite/imagery', {
+        const response = await fetch(`${API_BASE_URL}/satellite/imagery`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -209,7 +209,7 @@ async function calculateNDVI() {
         const lon = parseFloat(document.getElementById('lonInput').value) || satelliteState.currentLon;
         const date = document.getElementById('dateInput').value || satelliteState.currentDate;
 
-        const response = await fetch('${API_BASE_URL}/satellite/ndvi', {
+        const response = await fetch(`${API_BASE_URL}/satellite/ndvi`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ lat, lon, date })
@@ -285,7 +285,7 @@ async function getThermalData() {
         const lat = parseFloat(document.getElementById('latInput').value) || satelliteState.currentLat;
         const lon = parseFloat(document.getElementById('lonInput').value) || satelliteState.currentLon;
 
-        const response = await fetch('${API_BASE_URL}/satellite/thermal', {
+        const response = await fetch(`${API_BASE_URL}/satellite/thermal`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ lat, lon, radius_km: 50 })
@@ -392,7 +392,7 @@ async function loadTimeSeries() {
         const endDate = document.getElementById('tsEndDate').value;
         const metric = document.getElementById('tsMetric').value;
 
-        const response = await fetch('${API_BASE_URL}/satellite/timeseries', {
+        const response = await fetch(`${API_BASE_URL}/satellite/timeseries`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -513,7 +513,7 @@ async function loadComparison() {
         const date1 = document.getElementById('compareDate1').value;
         const date2 = document.getElementById('compareDate2').value;
 
-        const response = await fetch('${API_BASE_URL}/satellite/compare', {
+        const response = await fetch(`${API_BASE_URL}/satellite/compare`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

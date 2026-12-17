@@ -10,11 +10,13 @@ from fastapi import APIRouter, Depends, HTTPException, Body, Query
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict
-from datetime import datetime
+from datetime import datetime, timezone
+import asyncio
 import math
 import random
 
-from db.database import get_db, CrowdReport, RiverGauge, Resource, HistoricalDisaster
+from db.database import get_db, CrowdReport, RiverGauge, Resource, HistoricalDisaster, RoadStatus
+from services.river_gauge_service import river_gauge_service
 
 router = APIRouter(prefix="/api", tags=["Disaster Management"])
 
@@ -132,6 +134,12 @@ def seed_default_data_if_empty(db: Session):
         db.add_all(reports)
         db.commit()
 
+    # 5. Seed initial baseline road corridors if table empty
+    if db.query(RoadStatus).count() == 0:
+        for seed in INITIAL_ROAD_SEED:
+            db.add(RoadStatus(**seed))
+        db.commit()
+
 # Simulated live vehicle tracking database
 MOCK_LIVE_VEHICLES = [
     {"vehicle_id": "NDRF-V101", "team": "8th Battalion NDRF Alpha", "type": "Amphibious Rescue Boat", "latitude": 28.6600, "longitude": 77.2450, "speed_kmh": 22.5, "status": "EN_ROUTE", "mission": "Evacuation assistance at Yamuna floodplains"},
@@ -140,13 +148,52 @@ MOCK_LIVE_VEHICLES = [
     {"vehicle_id": "ODRAF-BOAT-02", "team": "Odisha Rapid Action Fleet", "type": "Flood Inflatable Rescue", "latitude": 20.2900, "longitude": 85.8200, "speed_kmh": 18.0, "status": "PATROL", "mission": "Mahanadi basin patrol"}
 ]
 
-# Simulated live road status network
-MOCK_ROAD_STATUSES = [
-    {"road_id": "RD-001", "name": "Yamuna Ring Road Bypass", "latitude": 28.6650, "longitude": 77.2420, "status": "BLOCKED", "reason": "River overflow & 0.8m waterlogging", "detour": "Use Vikas Marg Flyover"},
-    {"road_id": "RD-002", "name": "Western Express Highway (Near Airport)", "latitude": 19.0950, "longitude": 72.8520, "status": "OPEN", "reason": "Clear, moderate traffic", "detour": None},
-    {"road_id": "RD-003", "name": "Ghatkopar Link Road", "latitude": 19.0850, "longitude": 72.9050, "status": "WATERLOGGED", "reason": "Slow moving 1.5ft water on curb lanes", "detour": "Proceed via Eastern Freeway"},
-    {"road_id": "RD-004", "name": "Mundakkai Ghat Access Road", "latitude": 11.5510, "longitude": 76.1280, "status": "LANDSLIDE", "reason": "Debris flow obstruction, emergency clearance in progress", "detour": "Alternate bypass through Meppadi North"}
+INITIAL_ROAD_SEED = [
+    {"road_id": "RD-001", "name": "Yamuna Ring Road Bypass", "latitude": 28.6650, "longitude": 77.2420, "status": "BLOCKED", "reason": "River overflow & 0.8m waterlogging", "detour": "Use Vikas Marg Flyover", "source": "baseline_corridor"},
+    {"road_id": "RD-002", "name": "Western Express Highway (Near Airport)", "latitude": 19.0950, "longitude": 72.8520, "status": "OPEN", "reason": "Clear, moderate traffic", "detour": None, "source": "baseline_corridor"},
+    {"road_id": "RD-003", "name": "Ghatkopar Link Road", "latitude": 19.0850, "longitude": 72.9050, "status": "WATERLOGGED", "reason": "Slow moving 1.5ft water on curb lanes", "detour": "Proceed via Eastern Freeway", "source": "baseline_corridor"},
+    {"road_id": "RD-004", "name": "Mundakkai Ghat Access Road", "latitude": 11.5510, "longitude": 76.1280, "status": "LANDSLIDE", "reason": "Debris flow obstruction, emergency clearance in progress", "detour": "Alternate bypass through Meppadi North", "source": "baseline_corridor"},
 ]
+
+
+def get_effective_road_statuses(db: Session) -> List[Dict]:
+    """Return persistent road statuses merged with verified blocking crowd reports."""
+    seed_default_data_if_empty(db)
+    roads: List[Dict] = []
+    for rd in db.query(RoadStatus).order_by(RoadStatus.id.asc()).all():
+        roads.append({
+            "road_id": rd.road_id,
+            "name": rd.name,
+            "latitude": rd.latitude,
+            "longitude": rd.longitude,
+            "status": rd.status,
+            "reason": rd.reason,
+            "detour": rd.detour,
+            "source": rd.source or "field_report",
+            "timestamp": rd.timestamp.isoformat() if rd.timestamp else None,
+        })
+
+    # Dynamically promote verified road-blocking or severe flooding crowd reports
+    verified_reports = db.query(CrowdReport).filter(CrowdReport.is_verified == 1).all()
+    for rep in verified_reports:
+        is_road_block = rep.report_type == "blocked_road"
+        is_severe_flood = rep.report_type == "flooding" and rep.severity in ("HIGH", "CRITICAL")
+        if not (is_road_block or is_severe_flood):
+            continue
+        derived_status = "WATERLOGGED" if rep.report_type == "flooding" else "BLOCKED"
+        roads.append({
+            "road_id": f"CR-{rep.id}",
+            "name": rep.location_name or "Verified Crowd Hazard",
+            "latitude": rep.latitude,
+            "longitude": rep.longitude,
+            "status": derived_status,
+            "reason": rep.description,
+            "detour": "Avoid verified citizen incident corridor",
+            "source": "verified_crowd_report",
+            "timestamp": rep.timestamp.isoformat() if rep.timestamp else None,
+        })
+
+    return roads
 
 # ═══════════════════════════════════════════════════════════════════════
 # SPRINT 3: CROWDSOURCED CITIZEN REPORTS & SENSORS
@@ -250,27 +297,42 @@ async def verify_crowd_report(report_id: int, action: str = Body(embed=True), db
 
 @router.get("/gauges")
 async def get_river_gauges(db: Session = Depends(get_db)):
-    """
-    Sprint 3 & 5: River level telemetry feeds (Central Water Commission simulation)
-    Provides real-time stream with danger thresholds, water level meters, and discharge rates.
-    """
+    """River discharge & stage telemetry combining Open-Meteo GloFAS v4 live flow with SQLite station baselines."""
     seed_default_data_if_empty(db)
-    
     gauges = db.query(RiverGauge).all()
+    station_payload = [
+        {"id": g.id, "latitude": g.latitude, "longitude": g.longitude}
+        for g in gauges
+    ]
+    glofas_map = await asyncio.to_thread(
+        river_gauge_service.fetch_glofas_discharge, station_payload
+    )
+
     results = []
-    
+    live_hits = 0
     for g in gauges:
-        # Calculate headroom to danger
         headroom = round(g.danger_level_m - g.water_level_m, 2)
         pct_of_danger = round((g.water_level_m / g.danger_level_m) * 100, 1) if g.danger_level_m else 0
-        
-        status = g.status
-        if g.water_level_m >= g.danger_level_m:
-            status = "DANGER"
-        elif g.water_level_m >= g.danger_level_m * 0.92:
-            status = "ALERT"
+
+        live = glofas_map.get(g.id)
+        if live:
+            live_hits += 1
+            flow_rate = live["flow_rate_cumecs"]
+            status = live["glofas_status"]
+            data_source = live["data_source"]
+            glofas_mean = live["glofas_mean_cumecs"]
+            flood_ratio = live["flood_ratio"]
         else:
-            status = "NORMAL"
+            flow_rate = g.flow_rate
+            if g.water_level_m >= g.danger_level_m:
+                status = "DANGER"
+            elif g.water_level_m >= g.danger_level_m * 0.92:
+                status = "ALERT"
+            else:
+                status = "NORMAL"
+            data_source = "Offline SQLite Demo Baseline"
+            glofas_mean = None
+            flood_ratio = None
 
         results.append({
             "id": g.id,
@@ -279,16 +341,21 @@ async def get_river_gauges(db: Session = Depends(get_db)):
             "longitude": g.longitude,
             "water_level_m": g.water_level_m,
             "danger_level_m": g.danger_level_m,
+            "water_level_source": "Reference Baseline (m)",
             "headroom_m": headroom,
             "pct_of_danger": pct_of_danger,
-            "flow_rate_cumecs": g.flow_rate,
+            "flow_rate_cumecs": flow_rate,
+            "glofas_mean_cumecs": glofas_mean,
+            "flood_ratio": flood_ratio,
+            "data_source": data_source,
             "status": status,
             "timestamp": g.timestamp.isoformat() if g.timestamp else None
         })
-        
+
     return {
         "status": "success",
         "count": len(results),
+        "live_glofas_stations": live_hits,
         "gauges": results
     }
 
@@ -449,32 +516,46 @@ async def allocate_emergency_resources(request: AllocationRequest, db: Session =
 # ═══════════════════════════════════════════════════════════════════════
 
 @router.get("/roads/status")
-async def get_road_statuses():
-    """
-    Sprint 4: Real-time road status layer (Open vs Blocked vs Waterlogged)
-    Essential for hazard-aware evacuation pathing.
-    """
+async def get_road_statuses(db: Session = Depends(get_db)):
+    """Return persistent SQLite road statuses combined with verified hazard crowd reports."""
+    roads = get_effective_road_statuses(db)
     return {
         "status": "success",
-        "roads": MOCK_ROAD_STATUSES,
-        "count": len(MOCK_ROAD_STATUSES)
+        "roads": roads,
+        "count": len(roads)
     }
 
 @router.post("/roads/report_block")
-async def report_road_block(block: RoadBlockReport):
-    """
-    Sprint 4: Report dynamically blocked road
-    """
+async def report_road_block(block: RoadBlockReport, db: Session = Depends(get_db)):
+    """Persist dynamically reported road blockage into SQLite."""
+    seed_default_data_if_empty(db)
+    existing_count = db.query(RoadStatus).count()
+    road_id = f"RD-{existing_count + 1:03d}-{int(datetime.now(timezone.utc).timestamp()) % 10000}"
+    record = RoadStatus(
+        road_id=road_id,
+        name=block.road_name,
+        latitude=block.latitude,
+        longitude=block.longitude,
+        status=block.status.upper(),
+        reason=block.description,
+        detour="Local detour advised by traffic control",
+        source="field_report",
+        timestamp=datetime.now(timezone.utc),
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
     new_entry = {
-        "road_id": f"RD-{len(MOCK_ROAD_STATUSES) + 1:03d}",
-        "name": block.road_name,
-        "latitude": block.latitude,
-        "longitude": block.longitude,
-        "status": block.status,
-        "reason": block.description,
-        "detour": "Local detour advised by traffic control"
+        "road_id": record.road_id,
+        "name": record.name,
+        "latitude": record.latitude,
+        "longitude": record.longitude,
+        "status": record.status,
+        "reason": record.reason,
+        "detour": record.detour,
+        "source": record.source,
+        "timestamp": record.timestamp.isoformat() if record.timestamp else None,
     }
-    MOCK_ROAD_STATUSES.append(new_entry)
     return {"status": "success", "message": "Road blockage recorded and broadcast to route planner", "data": new_entry}
 
 @router.get("/vehicles/live")

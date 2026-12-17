@@ -1,5 +1,5 @@
 /**
- * SDARS Real-time Alert Notification System (Frontend)
+ * ORION Real-time Alert Notification System (Frontend)
  * Displays alerts, manages notifications, and handles user interactions
  */
 

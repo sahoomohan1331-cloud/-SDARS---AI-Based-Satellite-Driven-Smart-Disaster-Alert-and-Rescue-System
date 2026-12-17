@@ -6,7 +6,7 @@
     <meta charset="utf-8" />
     <meta name="viewport"
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>SDARS - Live Map</title>
+    <title>ORION - Strategic Map</title>
     <link href="css/main.css" rel="stylesheet" />
     <link href="css/map.css" rel="stylesheet" />
     <link href="https://fonts.googleapis.com" rel="preconnect" />
@@ -69,6 +69,13 @@
             <div class="control-group">
                 <label>Telemetry &amp; Layers:</label>
                 <div class="checkbox-group">
+                    <label class="checkbox-label">
+                        <input checked="" id="showLiveDisasters" onchange="toggleLiveDisastersLayer()" type="checkbox" />
+                        <span style="color: #ef4444; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                            Live Disasters
+                        </span>
+                    </label>
                     <label class="checkbox-label">
                         <input checked="" id="showFire" onchange="toggleLayer('fire')" type="checkbox" />
                         <span>Fire Hotspots</span>

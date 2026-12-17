@@ -99,7 +99,7 @@
             `;
             suggestionsBox.style.display = 'block';
 
-            // Fetch from SDARS Intelligence Backend (Proxies to Nominatim + Risk Analysis)
+            // Fetch from ORION Intelligence Backend (Proxies to Nominatim + Risk Analysis)
             const response = await fetch(
                 `${window.API_BASE_URL || 'http://localhost:8000/api'}/autocomplete/${encodeURIComponent(query)}`,
                 {
@@ -409,7 +409,7 @@
         try {
             const response = await fetch(
                 `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`,
-                { headers: { 'User-Agent': 'SDARS-DisasterAlertSystem/1.0' } }
+                { headers: { 'User-Agent': 'ORION-DisasterAlertSystem/1.0' } }
             );
 
             const results = await response.json();

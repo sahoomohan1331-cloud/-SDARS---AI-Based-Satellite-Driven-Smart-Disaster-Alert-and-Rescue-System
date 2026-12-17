@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
-<title>SDARS - Prediction Tool</title>
+<title>ORION - Prediction Tool</title>
 <link href="css/main.css" rel="stylesheet"/>
 <link href="css/prediction.css" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com" rel="preconnect"/>
@@ -53,7 +53,7 @@
 <h2>Targeted Strategic Scan</h2>
 <div class="ai-status-pill">
 <span class="pulse-dot"></span>
-                                RF-Ensemble Active
+                                XGBoost + Physics Active
                             </div>
 </div>
 <!-- Google Maps Style Search -->
@@ -118,11 +118,11 @@
 <!-- Loading State -->
 <div class="loading-container hidden" id="loading">
 <div class="loading-spinner"></div>
-<h3>AI Neural Processing...</h3>
+<h3>Physics Decision Engine Processing...</h3>
 <div class="loading-steps">
 <div class="step active"><span>Fetching NASA Imagery</span></div>
 <div class="step"><span>Atmospheric Profiling</span></div>
-<div class="step"><span>Running RF-Inference</span></div>
+<div class="step"><span>Evaluating Calibrated XGBoost &amp; Physics</span></div>
 </div>
 </div>
 <!-- Results Section -->
@@ -130,7 +130,7 @@
 <!-- AI Neural Log (The "Brain Output" for testers) -->
 <div class="neural-log-box">
 <div class="log-header">
-<span>&gt;_ AI_NEURAL_LOG</span>
+<span>&gt;_ PHYSICS_RULE_LOG</span>
 <span id="logStatus">INFRENECE_COMPLETE</span>
 </div>
 <div class="log-lines" id="neuralLogOutput">
@@ -146,27 +146,27 @@
 </div>
 <!-- Primary Threat Banner -->
 <div class="threat-banner" id="primaryThreat"></div>
-<!-- AI Model Calibration & Accuracy KPI Header -->
-<div style="background: rgba(0, 242, 255, 0.05); border: 1px solid rgba(0, 242, 255, 0.2); border-radius: 12px; padding: 14px 20px; margin-bottom: 25px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
+<!-- Physics Decision Engine Calibration & Provenance Header -->
+<div style="background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(0, 229, 255, 0.25); border-radius: 12px; padding: 14px 20px; margin-bottom: 25px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
 <div style="display: flex; align-items: center; gap: 10px;">
-<span style="font-size: 18px; color: var(--accent-signal); font-family: monospace;">[AI]</span>
+<span style="font-size: 16px; color: #00e5ff; font-family: 'Space Grotesk', sans-serif; font-weight: 700;">[PHYSICS]</span>
 <div>
-<strong style="color: #fff; font-size: 14px;">High-Precision Random Forest Ensemble</strong>
-<p style="margin: 0; font-size: 11px; color: #a8b3cf;">Trained on 16,000 multi-modal physics telemetry samples across all 8 hazard vectors</p>
+<strong id="provenanceBannerTitle" style="color: #f8fafc; font-size: 14px; font-family: 'Space Grotesk', sans-serif;">Calibrated XGBoost + Deterministic Physics Engine</strong>
+<p id="provenanceBannerDesc" style="margin: 0; font-size: 11px; color: #94a3b8;">Temporal ERA5 holdout verification (2019–2025) paired with real-time terrain &amp; thermal physics guardrails</p>
 </div>
 </div>
-<div style="display: flex; gap: 15px; flex-wrap: wrap;">
+<div style="display: flex; gap: 20px; flex-wrap: wrap;">
 <div style="text-align: right;">
-<div style="font-size: 16px; font-weight: 800; color: #4ecdc4;">99.57%</div>
-<small style="font-size: 10px; color: #6b7a99; text-transform: uppercase;">Mean Accuracy</small>
-</div>
-<div style="text-align: right;">
-<div style="font-size: 16px; font-weight: 800; color: var(--accent-signal);">97.63%</div>
-<small style="font-size: 10px; color: #6b7a99; text-transform: uppercase;">Mean F1 Score</small>
+<div id="provenanceStationCount" style="font-size: 15px; font-weight: 700; color: #00e5ff; font-family: 'JetBrains Mono', monospace;">19 Features</div>
+<small id="provenanceStationSub" style="font-size: 10px; color: #64748b; text-transform: uppercase;">Causal Pipeline</small>
 </div>
 <div style="text-align: right;">
-<div style="font-size: 16px; font-weight: 800; color: #66bb6a;">13 / 13</div>
-<small style="font-size: 10px; color: #6b7a99; text-transform: uppercase;">Physical Signals</small>
+<div style="font-size: 15px; font-weight: 700; color: #38bdf8; font-family: 'JetBrains Mono', monospace;">6-Hourly</div>
+<small style="font-size: 10px; color: #64748b; text-transform: uppercase;">Cadence (UTC)</small>
+</div>
+<div style="text-align: right;">
+<div style="font-size: 15px; font-weight: 700; color: #10b981; font-family: 'JetBrains Mono', monospace;">Deterministic</div>
+<small style="font-size: 10px; color: #64748b; text-transform: uppercase;">Rule Evaluation</small>
 </div>
 </div>
 </div>
@@ -179,7 +179,7 @@
 <div class="risk-icon" style="font-size: 12px; font-weight: 700; color: var(--accent-signal); font-family: monospace;">[CYCL]</div>
 <div>
 <h3>Cyclone Vortex</h3>
-<small style="color: #4ecdc4; font-size: 11px;">Acc: 99.5% | F1: 98.5%</small>
+<small id="cycloneModelMeta" style="color: #00e5ff; font-size: 11px; font-family: 'JetBrains Mono', monospace;">Calibrated XGBoost • Loading eval...</small>
 </div>
 </div>
 <div class="risk-badge" id="cycloneRiskBadge">-</div>
@@ -220,7 +220,7 @@
 <div class="risk-icon" style="font-size: 12px; font-weight: 700; color: var(--accent-signal); font-family: monospace;">[WATE]</div>
 <div>
 <h3>Basin Inundation Flood</h3>
-<small style="color: #4ecdc4; font-size: 11px;">Acc: 99.6% | F1: 97.7%</small>
+<small id="floodModelMeta" style="color: #00e5ff; font-size: 11px; font-family: 'JetBrains Mono', monospace;">Calibrated XGBoost • Loading eval...</small>
 </div>
 </div>
 <div class="risk-badge" id="floodRiskBadge">-</div>
@@ -261,7 +261,7 @@
 <div class="risk-icon" style="font-size: 12px; font-weight: 700; color: var(--accent-signal); font-family: monospace;">[AGRI]</div>
 <div>
 <h3>Agricultural Drought</h3>
-<small style="color: #4ecdc4; font-size: 11px;">Acc: 99.3% | F1: 96.3%</small>
+<small id="droughtModelMeta" style="color: #00e5ff; font-size: 11px; font-family: 'JetBrains Mono', monospace;">Calibrated XGBoost • Loading eval...</small>
 </div>
 </div>
 <div class="risk-badge" id="droughtRiskBadge">-</div>
@@ -302,7 +302,7 @@
 <div class="risk-icon" style="font-size: 12px; font-weight: 700; color: var(--accent-signal); font-family: monospace;">[DROU]</div>
 <div>
 <h3>IMD / NWS Heatwave</h3>
-<small style="color: #4ecdc4; font-size: 11px;">Acc: 99.7% | F1: 97.8%</small>
+<small id="heatwaveModelMeta" style="color: #00e5ff; font-size: 11px; font-family: 'JetBrains Mono', monospace;">Calibrated XGBoost • Loading eval...</small>
 </div>
 </div>
 <div class="risk-badge" id="heatwaveRiskBadge">-</div>
@@ -343,7 +343,7 @@
 <div class="risk-icon" style="font-size: 12px; font-weight: 700; color: var(--accent-signal); font-family: monospace;">[LIGH]</div>
 <div>
 <h3>Convective Lightning</h3>
-<small style="color: #4ecdc4; font-size: 11px;">Acc: 99.6% | F1: 97.7%</small>
+<small id="lightningModelMeta" style="color: #94a3b8; font-size: 11px; font-family: 'JetBrains Mono', monospace;">Physics Guardrail (CAPE / Humidity Proxy)</small>
 </div>
 </div>
 <div class="risk-badge" id="lightningRiskBadge">-</div>
@@ -384,7 +384,7 @@
 <div class="risk-icon" style="font-size: 12px; font-weight: 700; color: var(--accent-signal); font-family: monospace;">[LAND]</div>
 <div>
 <h3>Geotechnical Landslide</h3>
-<small style="color: #4ecdc4; font-size: 11px;">Acc: 99.7% | F1: 98.0%</small>
+<small id="landslideModelMeta" style="color: #94a3b8; font-size: 11px; font-family: 'JetBrains Mono', monospace;">Physics Rule (SRTM Slope &amp; Soil Saturation)</small>
 </div>
 </div>
 <div class="risk-badge" id="landslideRiskBadge">-</div>
@@ -425,7 +425,7 @@
 <div class="risk-icon" style="font-size: 12px; font-weight: 700; color: var(--accent-signal); font-family: monospace;">[WATE]</div>
 <div>
 <h3>Coastal Storm Surge</h3>
-<small style="color: #4ecdc4; font-size: 11px;">Acc: 99.5% | F1: 97.4%</small>
+<small id="storm_surgeModelMeta" style="color: #94a3b8; font-size: 11px; font-family: 'JetBrains Mono', monospace;">Coastal Barometric &amp; Wind-Setup Rule</small>
 </div>
 </div>
 <div class="risk-badge" id="storm_surgeRiskBadge">-</div>
@@ -466,7 +466,7 @@
 <div class="risk-icon" style="font-size: 12px; font-weight: 700; color: var(--accent-signal); font-family: monospace;">[WILD]</div>
 <div>
 <h3>Wildfire &amp; Forest Fire</h3>
-<small style="color: #4ecdc4; font-size: 11px;">Acc: 99.6% | F1: 97.6%</small>
+<small id="fireModelMeta" style="color: #94a3b8; font-size: 11px; font-family: 'JetBrains Mono', monospace;">NASA FIRMS Telemetry + FWI Physics Rule</small>
 </div>
 </div>
 <div class="risk-badge" id="fireRiskBadge">-</div>

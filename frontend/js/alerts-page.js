@@ -1,5 +1,5 @@
 /**
- * SDARS Alerts Management Page
+ * ORION Alerts Management Page
  * Comprehensive alert viewing, filtering, and management
  */
 

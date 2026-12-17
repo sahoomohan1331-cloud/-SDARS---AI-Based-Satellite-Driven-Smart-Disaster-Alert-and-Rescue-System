@@ -108,3 +108,115 @@ This document records the exact provenance, cryptographic checksums, schemas, an
 - **Spatial Coverage:** 138 points across Odisha, India (130 regular 0.5° grid cells + 8 named urban centers)
 - **SHA-256 Checksum:** `189b3dc77bac8db5597ab2585c94b7025f79427744080987591325581f10553c`
 
+---
+
+### 5. `data/processed/global_hybrid_2024.parquet`
+- **File Path:** `data/processed/global_hybrid_2024.parquet`
+- **Producing Script:** `backend/data_pipeline/build_hybrid_dataset.py`
+- **Source Data:** Open-Meteo Historical Weather API (Copernicus ECMWF ERA5 & ERA5-Land Reanalysis)
+- **Source Data License:** Creative Commons Attribution 4.0 International (CC BY 4.0) / Copernicus ECMWF License
+- **Row Count:** 96624
+- **Column Count:** 16
+- **Column List:**
+  1. `timestamp_utc` (datetime64[ns])
+  2. `point_id` (string)
+  3. `lat` (float64)
+  4. `lon` (float64)
+  5. `2m_temperature` (float64, °C)
+  6. `2m_dewpoint_temperature` (float64, °C)
+  7. `surface_pressure` (float64, hPa)
+  8. `wind_speed_10m_kmh` (float64, km/h)
+  9. `instantaneous_10m_wind_gust` (float64, km/h)
+  10. `total_precipitation` (float64, mm)
+  11. `total_cloud_cover` (int64, %)
+  12. `volumetric_soil_water_layer_1` (float64, m³/m³)
+  13. `volumetric_soil_water_layer_2` (float64, m³/m³)
+  14. `volumetric_soil_water_layer_3` (float64, m³/m³)
+  15. `relative_humidity_2m` (float64, %)
+  16. `convective_available_potential_energy` (float64, J/kg, pending NaN)
+- **Date Range:** `2024-01-01 00:00:00` to `2024-12-31 18:00:00`
+- **Temporal Frequency:** 6-hourly (00:00, 06:00, 12:00, 18:00 UTC)
+- **Spatial Coverage:** 66 confirmed global land points
+- **SHA-256 Checksum:** Generated during pipeline execution
+
+---
+
+### 6. `data/processed/global_hybrid_dataset.parquet`
+- **File Path:** `data/processed/global_hybrid_dataset.parquet`
+- **Producing Script:** `backend/data_pipeline/build_hybrid_dataset.py`
+- **Source Data:** Open-Meteo Historical Weather API (Copernicus ECMWF ERA5 & ERA5-Land Reanalysis)
+- **Source Data License:** Creative Commons Attribution 4.0 International (CC BY 4.0) / Copernicus ECMWF License
+- **Row Count:** 96624
+- **Column Count:** 16
+- **Date Range:** `2024-01-01 00:00:00` to `2024-12-31 18:00:00`
+- **Temporal Frequency:** 6-hourly (00:00, 06:00, 12:00, 18:00 UTC)
+- **Spatial Coverage:** 66 confirmed global land points
+
+---
+
+### 7. `data/processed/global_land_points.parquet`
+- **File Path:** `data/processed/global_land_points.parquet`
+- **Producing Script:** `backend/data_pipeline/build_hybrid_dataset.py`
+- **Source Data:** Verified non-ocean ERA5-Land coordinates
+- **Row Count:** 66
+- **Column Count:** 2 (`lat`, `lon`)
+- **Date Range:** Static spatial reference
+
+---
+
+### 8. `data/processed/hybrid_era5_{YEAR}.parquet` (1990–2025)
+- **File Pattern:** `data/processed/hybrid_era5_{YEAR}.parquet`
+- **Producing Script:** `backend/data_pipeline/build_hybrid_dataset.py`
+- **Source Data:** Open-Meteo Historical Weather API (Copernicus ECMWF ERA5 & ERA5-Land Reanalysis)
+- **Spatial Coverage:** 66 confirmed global land points
+- **Individual Files:**
+  - `hybrid_era5_1990.parquet`
+  - `hybrid_era5_1991.parquet`
+  - `hybrid_era5_1992.parquet`
+  - `hybrid_era5_1993.parquet`
+  - `hybrid_era5_1994.parquet`
+  - `hybrid_era5_1995.parquet`
+  - `hybrid_era5_1996.parquet`
+  - `hybrid_era5_1997.parquet`
+  - `hybrid_era5_1998.parquet`
+  - `hybrid_era5_1999.parquet`
+  - `hybrid_era5_2000.parquet`
+  - `hybrid_era5_2001.parquet`
+  - `hybrid_era5_2002.parquet`
+  - `hybrid_era5_2003.parquet`
+  - `hybrid_era5_2004.parquet`
+  - `hybrid_era5_2005.parquet`
+  - `hybrid_era5_2006.parquet`
+  - `hybrid_era5_2007.parquet`
+  - `hybrid_era5_2008.parquet`
+  - `hybrid_era5_2009.parquet`
+  - `hybrid_era5_2010.parquet`
+  - `hybrid_era5_2011.parquet`
+  - `hybrid_era5_2012.parquet`
+  - `hybrid_era5_2013.parquet`
+  - `hybrid_era5_2014.parquet`
+  - `hybrid_era5_2015.parquet`
+  - `hybrid_era5_2016.parquet`
+  - `hybrid_era5_2017.parquet`
+  - `hybrid_era5_2018.parquet`
+  - `hybrid_era5_2019.parquet`
+  - `hybrid_era5_2020.parquet`
+  - `hybrid_era5_2021.parquet`
+  - `hybrid_era5_2022.parquet`
+  - `hybrid_era5_2023.parquet`
+  - `hybrid_era5_2024.parquet`
+  - `hybrid_era5_2025.parquet`
+
+---
+
+### 7. `data/processed/training_ready_data.parquet`
+- **File Path:** `data/processed/training_ready_data.parquet`
+- **Producing Script:** `backend/ai_models/generate_labels.py`
+- **Source Data:** Global hybrid ERA5 dataset (1990-2025)
+- **Row Count:** 1,645,276
+- **Column Count:** 21
+- **Description:** Ground-truth multi-hazard dataset with leak-free binary targets (flood, heatwave, cyclone, drought) based on 1990-2018 historical thresholds.
+
+
+
+

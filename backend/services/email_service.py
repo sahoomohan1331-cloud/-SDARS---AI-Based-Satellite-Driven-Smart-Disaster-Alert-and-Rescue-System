@@ -25,7 +25,13 @@ class EmailService:
     def is_configured() -> bool:
         """Check if real SMTP credentials are provided in configuration."""
         cfg = EmailService._get_smtp_config()
-        return bool(cfg.get('user') and cfg.get('password'))
+        user = cfg.get('user', '')
+        password = cfg.get('password', '')
+        if not user or not password:
+            return False
+        if 'your_email' in user or 'your_smtp' in password:
+            return False
+        return True
 
     @staticmethod
     def send_otp(to_email: str, otp_code: str):
@@ -33,8 +39,7 @@ class EmailService:
         Sends an OTP code to the specified email via configured SMTP server.
         Raises RuntimeError if SMTP is not configured or sending fails.
         """
-        config = EmailService._get_smtp_config()
-        if not config.get('user') or not config.get('password'):
+        if not EmailService.is_configured():
             logger.error("SMTP credentials not configured.")
             raise RuntimeError("Email provider not configured")
 
@@ -79,7 +84,7 @@ class EmailService:
     @staticmethod
     def _send_email(to_email, subject, text_body, html_body):
         config = EmailService._get_smtp_config()
-        if not config.get('user') or not config.get('password'):
+        if not EmailService.is_configured():
             raise RuntimeError("Email provider not configured")
         
         msg = MIMEMultipart('alternative')
@@ -90,7 +95,7 @@ class EmailService:
         msg.attach(MIMEText(text_body, 'plain'))
         msg.attach(MIMEText(html_body, 'html'))
 
-        with smtplib.SMTP(config['server'], config['port']) as server:
+        with smtplib.SMTP(config['server'], config['port'], timeout=5) as server:
             server.starttls()
             server.login(config['user'], config['password'])
             server.send_message(msg)

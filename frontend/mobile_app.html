@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
-    <title>SDARS Mobile - Smart Disaster Alert & Rescue System</title>
+    <title>ORION Mobile - Tactical Disaster Intelligence</title>
     <link href="css/mobile.css?v=20261009_anti_ai_v2" rel="stylesheet"/>
     <link rel="preconnect" href="https://fonts.googleapis.com"/>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
@@ -51,7 +51,7 @@
             <i data-lucide="satellite" style="width:18px; height:18px;"></i>
         </div>
         <div class="logo-text">
-            <span class="logo-title">SDARS</span>
+            <span class="logo-title">ORION</span>
             <span class="logo-sub">TACTICAL INTEL</span>
         </div>
     </div>
@@ -469,7 +469,7 @@
 <div class="hub-drawer" id="hubDrawer">
     <div class="map-sheet-handle"></div>
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-        <h2 style="font-family:var(--font-display); font-size:16px; font-weight:700; color:var(--text-white);">SDARS Command Hub</h2>
+        <h2 style="font-family:var(--font-display); font-size:16px; font-weight:700; color:var(--text-white);">ORION Command Hub</h2>
         <button onclick="toggleHub(false)" style="background:none; border:none; color:var(--text-dim); font-size:18px; cursor:pointer;">&times;</button>
     </div>
     <p style="font-size:11px; color:var(--text-secondary); margin-bottom:14px;">Access all system modules from the desktop command suite</p>
@@ -644,17 +644,17 @@ function makeTacticalPin(type, color) {
 // UNIFIED LOCATION SERVICE (Native Bridge + Browser GPS + IP Fallback)
 // ═══════════════════════════════════════════════
 window.onNativeLocationUpdate = function(lat, lon, accuracy, source) {
-    console.log(`[SDARS Mobile] Native Location received: ${lat}, ${lon} (±${accuracy}m, ${source})`);
+    console.log(`[ORION Mobile] Native Location received: ${lat}, ${lon} (±${accuracy}m, ${source})`);
     applyLocationUpdate(lat, lon, accuracy, source || 'Device GPS');
 };
 
 window.onNativeLocationPermissionDenied = function() {
-    console.warn('[SDARS Mobile] Native location permission denied by user');
+    console.warn('[ORION Mobile] Native location permission denied by user');
     fallbackToNetworkLocation('Permission Denied on Device');
 };
 
 window.onNativeLocationError = function(errMsg) {
-    console.warn('[SDARS Mobile] Native location note:', errMsg);
+    console.warn('[ORION Mobile] Native location note:', errMsg);
     if (!hasRealLocation) fallbackToNetworkLocation('Native GPS Error');
 };
 
@@ -1015,7 +1015,7 @@ async function loadHomeGauges() {
                             <div class="capacity-bar" style="margin:6px 0;">
                                 <div class="capacity-fill" style="width:${Math.min(pct,100)}%; background:${danger?'#ef4444':'#00e5ff'};"></div>
                             </div>
-                            <div class="feed-time">Flow: ${g.flow_rate_cumecs || '--'} m³/s • Status: <b>${g.status}</b></div>
+                            <div class="feed-time">Flow: ${g.flow_rate_cumecs || '--'} m³/s • Status: <b>${g.status}</b> • ${g.data_source || 'Hydrology Feed'}</div>
                         </div>
                     </div>
                 `;
@@ -2197,7 +2197,7 @@ async function dispatchAction(type) {
                 latitude: userLat,
                 longitude: userLon,
                 commander_id: 'MOBILE-CMD-01',
-                notes: 'Triggered from SDARS Mobile App'
+                notes: 'Triggered from ORION Mobile App'
             })
         });
         if (res.ok) {

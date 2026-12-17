@@ -1,10 +1,10 @@
 (function () {
     // ================================================
-    // SDARS - CORE System JavaScript (Optimized)
+    // ORION - CORE System JavaScript (Optimized)
     // ================================================
 
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-    window.API_BASE_URL = (isLocal && window.location.port === '5500') ? `http://${window.location.hostname || '127.0.0.1'}:8000/api` : '/api';
+    window.API_BASE_URL = window.location.port === '5500' ? `http://${window.location.hostname || '127.0.0.1'}:8000/api` : (isLocal ? `http://${window.location.hostname || '127.0.0.1'}:8000/api` : '/api');
     const API_BASE_URL = window.API_BASE_URL;
 
     // ===== Theme & UI =====
@@ -133,7 +133,7 @@
                 drop.style.display = 'block';
                 drop.innerHTML = '<div style="padding:10px; color:#6b7a99; font-size:12px;">Scanning...</div>';
                 try {
-                    const r = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=5`, { headers: { 'User-Agent': 'SDARS-System/1.0' } });
+                    const r = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=5`, { headers: { 'User-Agent': 'ORION-System/1.0' } });
                     const res = await r.json();
                     drop.innerHTML = res.map(l => `
                         <div onclick="selectLoc('${l.display_name}', ${l.lat}, ${l.lon})" style="padding:10px; border-bottom:1px solid #333; cursor:pointer; font-size:13px;">
@@ -188,7 +188,7 @@
     Object.assign(window, {
         fetchPrediction: async (lat, lon, name) => {
             const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 6500);
+            const timer = setTimeout(() => controller.abort(), 12000);
             try {
                 const r = await fetch(`${API_BASE_URL}/predict`, {
                     method: 'POST',
@@ -200,7 +200,7 @@
                 return r.ok ? await r.json() : null;
             } catch (err) {
                 clearTimeout(timer);
-                console.warn("[SDARS] Prediction fetch timed out or offline:", err);
+                console.warn("[ORION] Prediction fetch timed out or offline:", err);
                 return null;
             }
         },

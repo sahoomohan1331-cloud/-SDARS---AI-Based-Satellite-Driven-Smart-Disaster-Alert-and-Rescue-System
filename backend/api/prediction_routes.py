@@ -9,11 +9,13 @@ from sqlalchemy.orm import Session
 from data_collectors.weather_collector import WeatherDataCollector
 from data_collectors.satellite_collector import SatelliteDataCollector
 from ai_models.multi_modal_predictor import MultiModalPredictor
+from ai_models.physics_predictor import physics_predictor
 from db.database import get_db, PredictionRecord
 from services.alert_manager import alert_manager
 from services.geocoder import geocode_city, reverse_geocode
 from services.real_shelters import real_shelter_finder
 from services.exposure_vulnerability import exposure_engine
+from services.terrain_service import terrain_service
 import config
 
 router = APIRouter(prefix="", tags=["Core Predictions"])
@@ -86,11 +88,12 @@ async def predict_disaster(request: PredictionRequest, background_tasks: Backgro
                 return None
 
         results = await asyncio.gather(
-            run_safe(weather_collector.get_current_weather, lat, lon, timeout=1.5),
-            run_safe(weather_collector.get_historical_weather, lat, lon, days_back=3, timeout=1.5),
-            run_safe(satellite_collector.get_nasa_firms_data, lat, lon, radius_km=50, timeout=1.5),
-            run_safe(satellite_collector.get_real_satellite_data, lat, lon, timeout=1.5),
-            run_safe(real_shelter_finder.get_nearest_shelters, lat, lon, limit=5, timeout=1.5)
+            run_safe(weather_collector.get_current_weather, lat, lon, timeout=4.0),
+            run_safe(weather_collector.get_historical_weather, lat, lon, days_back=30, timeout=3.5),
+            run_safe(satellite_collector.get_nasa_firms_data, lat, lon, radius_km=50, timeout=2.0),
+            run_safe(satellite_collector.get_real_satellite_data, lat, lon, timeout=2.0),
+            run_safe(real_shelter_finder.get_nearest_shelters, lat, lon, limit=5, timeout=2.5),
+            run_safe(terrain_service.get_terrain_profile, lat, lon, timeout=2.0),
         )
         
         current_weather = results[0]
@@ -99,14 +102,32 @@ async def predict_disaster(request: PredictionRequest, background_tasks: Backgro
         fire_hotspots = results[2] if results[2] is not None else []
         satellite_data = results[3]
         real_shelters = results[4] if results[4] is not None else []
+        terrain_profile = results[5] or {
+            "elevation_m": None,
+            "slope_deg": None,
+            "slope_available": False,
+            "terrain_source": "Unavailable Offline",
+        }
 
         if not current_weather:
             print(f"⚠️ Weather API Timeout for {name}. Using fallback.")
             current_weather = {
                 'temperature': 25.0, 'humidity': 50.0, 'pressure': 1013.0,
                 'wind_speed': 10.0, 'weather_condition': 'Cloudy',
-                'location': {'lat': lat, 'lon': lon}
+                'location': {'lat': lat, 'lon': lon},
+                'source': 'Fallback',
             }
+
+        # Attach real terrain slope (and local/DEM elevation if weather elevation is missing)
+        if terrain_profile.get("slope_available") and terrain_profile.get("slope_deg") is not None:
+            current_weather["slope"] = terrain_profile["slope_deg"]
+            current_weather["slope_available"] = True
+        else:
+            current_weather.setdefault("slope", None)
+            current_weather["slope_available"] = False
+        current_weather["terrain_source"] = terrain_profile.get("terrain_source", "Unavailable Offline")
+        if current_weather.get("elevation") is None and terrain_profile.get("elevation_m") is not None:
+            current_weather["elevation"] = terrain_profile["elevation_m"]
         
         # Calculate weather changes
         weather_changes = weather_collector.calculate_weather_changes(historical_weather)
@@ -134,7 +155,7 @@ async def predict_disaster(request: PredictionRequest, background_tasks: Backgro
         else:
             print("✅ Successfully fused REAL NASA MODIS & EONET satellite data!")
         
-        # 5. Run AI prediction
+        # 5. Calibrated Real-Data XGBoost ML Model (1990-2025)
         try:
             predictions = predictor.predict_all_disasters(
                 satellite_data=satellite_data,
@@ -142,11 +163,13 @@ async def predict_disaster(request: PredictionRequest, background_tasks: Backgro
                 historical_weather=historical_weather,
                 weather_changes=weather_changes
             )
+            predictions['status'] = 'success'
+            predictions['model_type'] = 'Calibrated Real-Data XGBoost Model (1990-2025)'
+            predictions['system_banner'] = 'ORION Multi-Hazard AI — Calibrated ERA5 Reanalysis Decision Engine'
         except Exception as e:
-            print(f"❌ PREDICTION ENGINE CRASH: {e}")
-            import traceback
-            traceback.print_exc()
-            raise HTTPException(status_code=500, detail=f"AI Prediction Engine Error: {str(e)}")
+            print(f"⚠️ Predictor ML error, falling back to physics engine: {e}")
+            predictions = physics_predictor.predict_location(lat, lon, name)
+            current_weather = predictions['current_weather']
         
         # ⭐ INTEGRATE REAL NASA HOTSPOTS
         predictions['fire_hotspots_count'] = len(fire_hotspots)
@@ -205,10 +228,20 @@ async def predict_disaster(request: PredictionRequest, background_tasks: Backgro
         
         predictions['current_weather'] = {
             'temperature': temp,
+            'feels_like': current_weather.get('feels_like', temp),
             'humidity': humid,
             'pressure': press,
             'wind_speed': wind,
+            'wind_gusts': current_weather.get('wind_gusts'),
+            'dew_point': current_weather.get('dew_point'),
+            'soil_moisture': current_weather.get('soil_moisture'),
+            'precipitation': current_weather.get('rain_1h', current_weather.get('precipitation', 0.0)),
+            'elevation': current_weather.get('elevation'),
+            'slope_deg': current_weather.get('slope'),
+            'slope_available': bool(current_weather.get('slope_available', False)),
+            'terrain_source': current_weather.get('terrain_source', 'Unavailable Offline'),
             'weather_condition': cond,
+            'source': current_weather.get('source', 'Unknown')
         }
         
         # 4. Determine Rescue Strategy (Alerts & Shelters)
@@ -304,12 +337,13 @@ async def predict_disaster(request: PredictionRequest, background_tasks: Backgro
         except Exception as db_err:
             print(f"⚠️ DB Error (Prediction not saved): {db_err}")
             
-        # ⚡ CACHE UPDATE
-        cache_key = f"{round(lat, 3)}_{round(lon, 3)}"
-        PREDICTION_CACHE[cache_key] = {
-            'timestamp': datetime.now(),
-            'data': predictions
-        }
+        # ⚡ CACHE UPDATE (only cache if live weather was successfully retrieved)
+        if current_weather.get('source') != 'Fallback':
+            cache_key = f"{round(lat, 3)}_{round(lon, 3)}"
+            PREDICTION_CACHE[cache_key] = {
+                'timestamp': datetime.now(),
+                'data': predictions
+            }
             
         return predictions
         

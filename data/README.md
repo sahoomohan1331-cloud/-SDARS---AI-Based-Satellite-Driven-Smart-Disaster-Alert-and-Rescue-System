@@ -241,3 +241,40 @@ tests/test_data_pipeline.py::test_datasets_md_exists PASSED              [100%]
  10 files changed, 1426 insertions(+)
 ```
 *(Parquet data in `data/raw/` and `data/processed/` is verified gitignored.)*
+
+---
+
+## 10. Global Hybrid ERA5 Dataset (`backend/data_pipeline/build_hybrid_dataset.py`)
+
+### Architecture & Source Justification
+- **Source:** Open-Meteo Historical Weather API (ERA5 Reanalysis archive).
+- **Why not direct ARCO-ERA5 / WeatherBench 2 Zarr:**
+  Both Google Cloud ARCO-ERA5 (`gs://gcp-public-data-arco-era5/`) and WeatherBench 2 (`gs://weatherbench2/datasets/era5/`) format their Zarr stores in time-slice chunks `[1, 721, 1440]` (full globe per hour per variable). Extracting point time-series from home broadband requires downloading ~26 GB of compressed global rasters per year (~950 GB for 36 years) to retain 0.01% of the data. Open-Meteo serves the exact same ECMWF ERA5 reanalysis data pre-indexed as station time-series (~200 KB per point-year).
+- **Cadence:** 6-hourly (`00:00`, `06:00`, `12:00`, `18:00` UTC).
+
+### Variable Inventory & Status
+| Variable | Standard Column Name | Source | Status |
+|---|---|---|---|
+| 2m Temperature | `2m_temperature` | ERA5 (`temperature_2m`) | Verified Active |
+| 2m Dewpoint Temperature | `2m_dewpoint_temperature` | ERA5 (`dew_point_2m`) | Verified Active |
+| Surface Pressure | `surface_pressure` | ERA5 (`surface_pressure`) | Verified Active |
+| 10m Wind Speed | `wind_speed_10m_kmh` | ERA5 (`wind_speed_10m`) | Verified Active |
+| 10m Wind Gust | `instantaneous_10m_wind_gust` | ERA5 (`wind_gusts_10m`) | Verified Active |
+| Total Precipitation | `total_precipitation` | ERA5 (`precipitation`) | Verified Active |
+| Total Cloud Cover | `total_cloud_cover` | ERA5 (`cloud_cover`) | Verified Active |
+| Soil Moisture Level 1 (0-7 cm) | `volumetric_soil_water_layer_1` | ERA5-Land (`soil_moisture_0_to_7cm`) | Verified Active |
+| Soil Moisture Level 2 (7-28 cm) | `volumetric_soil_water_layer_2` | ERA5-Land (`soil_moisture_7_to_28cm`) | Verified Active |
+| Soil Moisture Level 3 (28-100 cm) | `volumetric_soil_water_layer_3` | ERA5-Land (`soil_moisture_28_to_100cm`) | Verified Active |
+| Relative Humidity | `relative_humidity_2m` | Derived (Magnus formula from T and Td) | Verified Active |
+| CAPE | `convective_available_potential_energy` | ARCO/GEE | **Pending (Placeholder NaN)** |
+
+> [!NOTE]
+> The ML model will be trained initially on the 11 active variables (10 extracted + 1 derived), with CAPE pending. Wind gust and cloud cover were originally planned as placeholders but are fully populated from ERA5.
+
+### 2024 Test Run Verification
+- **Output File:** `data/processed/global_hybrid_2024.parquet` and `data/processed/global_hybrid_dataset.parquet`
+- **Execution Time:** 164.9 seconds (~2.75 minutes)
+- **Land Points:** 66 confirmed land points (ocean cells filtered via soil moisture null check)
+- **Total Observations:** 96,624 rows (66 points × 1,464 6-hourly timesteps)
+- **Null Rate:** 0.0% across all 11 active variables; 100% NaN on pending `convective_available_potential_energy`.
+

@@ -36,9 +36,10 @@ class WeatherDataCollector:
             "longitude": lon,
             "current": [
                 "temperature_2m", "relative_humidity_2m", "apparent_temperature", "is_day",
-                "precipitation", "rain", "showers", "weather_code", "pressure_msl",
+                "precipitation", "rain", "showers", "weather_code", "cloud_cover", "pressure_msl",
                 "surface_pressure", "wind_speed_10m", "wind_direction_10m",
-                "wind_gusts_10m", "dew_point_2m", "soil_moisture_0_to_1cm", "soil_temperature_0cm"
+                "wind_gusts_10m", "dew_point_2m", "soil_moisture_0_to_1cm",
+                "soil_moisture_9_to_27cm", "soil_moisture_27_to_81cm", "soil_temperature_0cm"
             ],
             "hourly": ["precipitation", "precipitation_probability", "wind_gusts_10m"],
             "forecast_days": 2,
@@ -76,12 +77,16 @@ class WeatherDataCollector:
                 'wind_gusts': current.get('wind_gusts_10m', current.get('wind_speed_10m', 10.0)),
                 'dew_point': current.get('dew_point_2m', 15.0),
                 'soil_moisture': current.get('soil_moisture_0_to_1cm', 0.25),
+                'soil_moisture_layer_1': current.get('soil_moisture_0_to_1cm', 0.25),
+                'soil_moisture_layer_2': current.get('soil_moisture_9_to_27cm', current.get('soil_moisture_0_to_1cm', 0.25)),
+                'soil_moisture_layer_3': current.get('soil_moisture_27_to_81cm', current.get('soil_moisture_0_to_1cm', 0.25)),
                 'soil_temperature': current.get('soil_temperature_0cm', 22.0),
                 'elevation': elevation_m,
                 'forecast_rain_24h': round(hourly_rain_24h, 1),
                 'forecast_rain_prob_24h': hourly_max_prob_24h,
                 'forecast_max_gust_24h': round(hourly_max_gust_24h, 1),
-                'clouds': 0, # Calculated from weather_code
+                'clouds': current.get('cloud_cover', 0),
+                'cloud_cover': current.get('cloud_cover', 0),
                 'weather_condition': condition,
                 'weather_description': f"Code {wc}",
                 'rain_1h': current.get('rain', 0.0),
@@ -137,55 +142,47 @@ class WeatherDataCollector:
                 'source': "Simulated Fallback"
             }
 
-    def get_historical_weather(self, lat: float, lon: float, days_back: int = 7) -> pd.DataFrame:
-        """Fetch REAL historical data from Open-Meteo Archive"""
-        cache_key = f"hist_{round(lat, 2)}_{round(lon, 2)}"
+    def get_historical_weather(self, lat: float, lon: float, days_back: int = 30) -> pd.DataFrame:
+        """Fetch real trailing weather and soil history from Open-Meteo without random simulation."""
+        past_days = max(1, min(int(days_back), 92))
+        cache_key = f"hist_{round(lat, 2)}_{round(lon, 2)}_{past_days}"
         if cache_key in self.cache:
             data, ts = self.cache[cache_key]
-            if (datetime.now() - ts).total_seconds() < 3600: # Cache historical for 1 hour
+            if (datetime.now() - ts).total_seconds() < 3600:
                 return data
 
-        hist_url = "https://archive-api.open-meteo.com/v1/archive"
-        # Open-Meteo Archive usually has 2 days delay for real data
-        end_dt = datetime.now() - pd.Timedelta(days=2)
-        start_dt = end_dt - pd.Timedelta(days=days_back)
-        end_date = end_dt.date()
-        start_date = start_dt.date()
-        
         params = {
             "latitude": lat,
             "longitude": lon,
-            "start_date": start_date.isoformat(),
-            "end_date": end_date.isoformat(),
-            "hourly": ["temperature_2m", "pressure_msl", "relative_humidity_2m", "wind_speed_10m", "rain"]
+            "past_days": past_days,
+            "forecast_days": 0,
+            "hourly": [
+                "temperature_2m", "pressure_msl", "relative_humidity_2m",
+                "wind_speed_10m", "precipitation",
+                "soil_moisture_0_to_1cm", "soil_moisture_27_to_81cm",
+            ],
+            "timezone": "UTC",
         }
 
         try:
-            response = requests.get(hist_url, params=params, timeout=10)
+            response = requests.get(self.base_url, params=params, timeout=5)
+            response.raise_for_status()
             data = response.json()
-            hourly = data['hourly']
-            
+            hourly = data.get('hourly', {})
             df = pd.DataFrame({
-                'timestamp': pd.to_datetime(hourly['time']),
-                'temperature': hourly['temperature_2m'],
-                'pressure': hourly['pressure_msl'],
-                'humidity': hourly['relative_humidity_2m'],
-                'wind_speed': hourly['wind_speed_10m'],
-                'rainfall': hourly['rain']
+                'timestamp': pd.to_datetime(hourly.get('time', []), utc=True),
+                'temperature': hourly.get('temperature_2m', []),
+                'pressure': hourly.get('pressure_msl', []),
+                'humidity': hourly.get('relative_humidity_2m', []),
+                'wind_speed': hourly.get('wind_speed_10m', []),
+                'rainfall': hourly.get('precipitation', []),
+                'soil_moisture': hourly.get('soil_moisture_0_to_1cm', []),
+                'soil_moisture_3': hourly.get('soil_moisture_27_to_81cm', []),
             })
             self.cache[cache_key] = (df, datetime.now())
             return df
-        except:
-            # Fallback to simulated data if archive fetch fails
-            dates = pd.date_range(end=datetime.now(), periods=days_back*24, freq='H')
-            return pd.DataFrame({
-                'timestamp': dates,
-                'temperature': 25 + np.random.randn(len(dates)),
-                'pressure': 1013 + np.random.randn(len(dates)),
-                'humidity': 60 + np.random.randn(len(dates)),
-                'wind_speed': 10 + np.abs(np.random.randn(len(dates))),
-                'rainfall': np.zeros(len(dates))
-            })
+        except Exception:
+            return pd.DataFrame()
 
     def calculate_weather_changes(self, historical_df: pd.DataFrame) -> Dict:
         """Calculate rate of change for disaster prediction logic"""

@@ -2,7 +2,7 @@ import os
 from sqlalchemy import create_engine, Column, Integer, Float, String, DateTime, JSON, ForeignKey
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
-from datetime import datetime
+from datetime import datetime, timezone
 
 # Database setup
 # Absolute path to repository root based on __file__ so DB location is independent of working directory
@@ -144,6 +144,22 @@ class HistoricalDisaster(Base):
     casualties = Column(Integer, default=0)
     economic_loss_usd_m = Column(Float, default=0.0)
     description = Column(String)
+
+
+class RoadStatus(Base):
+    """Persistent road corridor obstruction & blockage tracking"""
+    __tablename__ = "road_statuses"
+
+    id = Column(Integer, primary_key=True, index=True)
+    road_id = Column(String, unique=True, index=True)
+    name = Column(String)
+    latitude = Column(Float)
+    longitude = Column(Float)
+    status = Column(String, default="OPEN")  # OPEN, BLOCKED, WATERLOGGED, LANDSLIDE
+    reason = Column(String)
+    detour = Column(String, nullable=True)
+    source = Column(String, default="field_report")  # field_report, baseline_corridor
+    timestamp = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 # Create all tables
 def init_db():

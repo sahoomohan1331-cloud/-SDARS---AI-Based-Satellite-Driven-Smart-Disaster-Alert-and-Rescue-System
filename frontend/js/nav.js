@@ -1,8 +1,21 @@
 
+const prototypeBannerHTML = `
+<div id="orionPrototypeBanner" style="background: #0f172a; border-bottom: 1px solid rgba(0, 229, 255, 0.25); color: #f8fafc; padding: 10px 20px; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif; letter-spacing: 0.3px; z-index: 10000; position: relative;">
+    <div style="display: flex; align-items: center; gap: 10px;">
+        <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #00e5ff; box-shadow: 0 0 6px #00e5ff;"></span>
+        <span style="color: #00e5ff; font-weight: 700; letter-spacing: 0.5px;">ORION Global Prototype — Real-Time Decision Support (Beta)</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px;">
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; background: rgba(0, 229, 255, 0.08); border: 1px solid rgba(0, 229, 255, 0.25); color: #00e5ff; padding: 2px 8px; border-radius: 4px;">PHYSICS RULE ENGINE</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #94a3b8;">ERA5 2024 ACTIVE</span>
+    </div>
+</div>
+`;
+
 
 const errorBannerHTML = `
 <div id="globalErrorBanner" style="display: none; background: #ef4444; color: white; text-align: center; padding: 10px; font-weight: bold; position: fixed; top: 0; width: 100%; z-index: 9999; box-shadow: 0 4px 6px rgba(0,0,0,0.3);">
-    [SYSTEM OFFLINE] Unable to reach SDARS Backend Servers. Please check your network connection.
+    [SYSTEM OFFLINE] Unable to reach ORION Backend Servers. Please check your network connection.
 </div>
 `;
 
@@ -12,11 +25,11 @@ document.addEventListener("DOMContentLoaded", () => {
 <nav class="navbar">
     <div class="nav-container">
         <div class="nav-logo">
-            <img src="logo.png?v=2" alt="SDARS Logo" class="logo-image">
+            <img src="logo.png?v=2" alt="ORION Logo" class="logo-image">
             <span class="logo-fallback"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg></span>
             <div class="logo-text">
-                <h1>SDARS</h1>
-                <p>TACTICAL INTELLIGENCE HUB</p>
+                <h1>ORION</h1>
+                <p>GLOBAL DECISION SUPPORT</p>
             </div>
         </div>
         <ul class="nav-menu">
@@ -40,8 +53,8 @@ document.addEventListener("DOMContentLoaded", () => {
 `;
     const footerHTML = `
 <footer class="footer">
-    <p>SDARS - AI-Based Satellite-Driven Smart Disaster Alert and Rescue System</p>
-    <p>Powered by Multi-Modal AI | Real-Time Monitoring Active</p>
+    <p>ORION - Global Real-Time Disaster Decision Support System</p>
+    <p>Transparent Physics-Rule Decision Engine | Real 2024 ERA5 Telemetry</p>
 </footer>
 `;
 
@@ -66,7 +79,7 @@ document.addEventListener("DOMContentLoaded", () => {
     style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 2000; align-items: center; justify-content: center;">
     <div class="auth-card"
         style="background: #0d1117; border: 1px solid rgba(255,255,255,0.1); padding: 30px; border-radius: 12px; width: 350px; text-align: center; position: relative;">
-        <img src="logo.png" alt="SDARS"
+        <img src="logo.png" alt="ORION"
             style="height: 60px; margin-bottom: 20px; filter: drop-shadow(0 0 8px rgba(0, 229, 255, 0.3));">
         <button onclick="closeAuthModal()"
             style="position: absolute; top: 10px; right: 10px; background: none; border: none; color: white; cursor: pointer; font-size: 16px;">&times;</button>
@@ -111,6 +124,9 @@ document.addEventListener("DOMContentLoaded", () => {
     // Insert error banner at the very top
     const bannerContainer = document.createElement('div');
     bannerContainer.innerHTML = errorBannerHTML;
+    const protoBannerContainer = document.createElement('div');
+    protoBannerContainer.innerHTML = prototypeBannerHTML;
+    body.insertBefore(protoBannerContainer.firstElementChild, body.firstChild);
     body.insertBefore(bannerContainer.firstElementChild, body.firstChild);
     
     // Offline listener
@@ -124,7 +140,7 @@ document.addEventListener("DOMContentLoaded", () => {
     
     window.showApiFailure = (message) => {
         const banner = document.getElementById('globalErrorBanner');
-        banner.innerHTML = `[API ERROR] ${message || "Unable to reach SDARS Backend."}`;
+        banner.innerHTML = `[API ERROR] ${message || "Unable to reach ORION Backend."}`;
         banner.style.display = 'block';
         setTimeout(() => {
             banner.style.display = 'none';

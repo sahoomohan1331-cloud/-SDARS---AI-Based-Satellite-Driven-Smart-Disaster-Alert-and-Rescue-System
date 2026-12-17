@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
-<title>SDARS - 3D War Room</title>
+<title>ORION - 3D War Room</title>
 <!-- Cesium -->
 <script src="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Cesium.js"></script>
 <link href="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Widgets/widgets.css" rel="stylesheet"/>
@@ -557,7 +557,7 @@
 <div class="war-room-overlay">
 <div class="control-panel">
 <div class="panel-header">
-<h2 class="panel-title" style="display: flex; align-items: center; gap: 8px;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><span>SDARS THREAT-3D</span></h2>
+<h2 class="panel-title" style="display: flex; align-items: center; gap: 8px;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><span>ORION THREAT-3D</span></h2>
 <p style="color: #6b7a99; font-size: 11px;">Nasa/Sentinel Data Fusion Architecture</p>
 </div>
 <div class="status-indicator">
@@ -703,7 +703,7 @@
 
                 ,
             {
-                text: "AI CORE: NEURAL WEIGHTS SYNCHRONIZED", type: "info"
+                text: "ORION CORE: PHYSICS ENGINE ONLINE", type: "info"
             }
 
                 ,
@@ -761,7 +761,7 @@
                 // Suppress fatal Cesium modal crash and auto-recover render loop
                 if (viewer.cesiumWidget) {
                     viewer.cesiumWidget.showErrorPanel = function (title, message, error) {
-                        console.warn("[SDARS 3D] Intercepted Cesium render exception:", error || title);
+                        console.warn("[ORION 3D] Intercepted Cesium render exception:", error || title);
                         try {
                             if (!viewer.cesiumWidget._renderLoopRunning) {
                                 viewer.cesiumWidget.startRenderLoop();
@@ -772,7 +772,7 @@
 
                 if (viewer.scene && viewer.scene.renderError) {
                     viewer.scene.renderError.addEventListener((scene, error) => {
-                        console.warn("[SDARS 3D] Intercepted transient Cesium render anomaly:", error);
+                        console.warn("[ORION 3D] Intercepted transient Cesium render anomaly:", error);
                         try {
                             if (viewer.cesiumWidget && !viewer.cesiumWidget._renderLoopRunning) {
                                 viewer.cesiumWidget.startRenderLoop();
@@ -833,7 +833,7 @@
 
                                                 // Fetch real name
                                                 const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=14`, {
-                                                    headers: { 'Accept-Language': 'en', 'User-Agent': 'SDARS-System/1.0' }
+                                                    headers: { 'Accept-Language': 'en', 'User-Agent': 'ORION-System/1.0' }
                                                 });
 
                                                 if (response.ok) {
@@ -1570,7 +1570,7 @@
                                 <div style="color:white;font-size:12px;font-weight:700;">${sat.periodMin} min</div>
                             </div>
                         </div>
-                        <div style="font-size:9px;color:#6b7a99;text-align:center;border-top:1px solid rgba(255,255,255,0.05);padding-top:8px;">️ SDARS Orbital Tracking System</div>
+                        <div style="font-size:9px;color:#6b7a99;text-align:center;border-top:1px solid rgba(255,255,255,0.05);padding-top:8px;">ORION Orbital Tracking System</div>
                     </div>`;
 
                 const entity = viewer.entities.add({

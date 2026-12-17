@@ -1,5 +1,5 @@
 /**
- * SDARS Dashboard Controller
+ * ORION Dashboard Controller
  * Handles the Global AI Prediction Feed and Dynamic Locations
  */
 
@@ -203,29 +203,29 @@ function generateHydrographSvg(waterLevel, dangerLevel, status) {
     const maxVal = Math.max(waterLevel, dangerLevel) * 1.05;
     const minVal = Math.min(waterLevel, dangerLevel) * 0.88;
     const range = (maxVal - minVal) || 1;
-    
+
     const isDanger = status === 'DANGER';
     const isAlert = status === 'ALERT';
-    
-    const offsets = isDanger 
+
+    const offsets = isDanger
         ? [-0.18, -0.14, -0.09, -0.04, +0.01, 0]
-        : isAlert 
+        : isAlert
             ? [-0.12, -0.09, -0.06, -0.03, -0.01, 0]
             : [+0.02, -0.01, +0.02, -0.01, +0.01, 0];
-    
+
     const pts = offsets.map((off, idx) => {
         const val = waterLevel * (1 + off);
         const x = Math.round((idx / 5) * (width - 12) + 6);
         const y = Math.round(height - ((val - minVal) / range) * (height - 10) - 5);
         return { x, y };
     });
-    
+
     const pathD = pts.reduce((acc, p, i) => i === 0 ? `M ${p.x} ${p.y}` : `${acc} L ${p.x} ${p.y}`, '');
-    const areaD = `${pathD} L ${pts[pts.length-1].x} ${height} L ${pts[0].x} ${height} Z`;
+    const areaD = `${pathD} L ${pts[pts.length - 1].x} ${height} L ${pts[0].x} ${height} Z`;
     const dangerY = Math.max(3, Math.min(height - 3, Math.round(height - ((dangerLevel - minVal) / range) * (height - 10) - 5)));
     const strokeColor = isDanger ? '#ef4444' : isAlert ? '#eab308' : '#38bdf8';
     const gradId = `hydro-${Math.round(waterLevel * 100)}`;
-    
+
     return `
         <svg width="${width}" height="${height}" style="overflow: visible; display: inline-block;">
             <defs>
@@ -234,10 +234,10 @@ function generateHydrographSvg(waterLevel, dangerLevel, status) {
                     <stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.0"/>
                 </linearGradient>
             </defs>
-            <line x1="2" y1="${dangerY}" x2="${width-2}" y2="${dangerY}" stroke="#ef4444" stroke-dasharray="3,2" stroke-width="1.2" opacity="0.85" />
+            <line x1="2" y1="${dangerY}" x2="${width - 2}" y2="${dangerY}" stroke="#ef4444" stroke-dasharray="3,2" stroke-width="1.2" opacity="0.85" />
             <path d="${areaD}" fill="url(#${gradId})" />
             <path d="${pathD}" fill="none" stroke="${strokeColor}" stroke-width="2" stroke-linecap="round" />
-            <circle cx="${pts[pts.length-1].x}" cy="${pts[pts.length-1].y}" r="3.5" fill="${strokeColor}">
+            <circle cx="${pts[pts.length - 1].x}" cy="${pts[pts.length - 1].y}" r="3.5" fill="${strokeColor}">
                 <animate attributeName="r" values="3;4.5;3" dur="2s" repeatCount="indefinite"/>
             </circle>
         </svg>
@@ -266,6 +266,7 @@ async function loadRiverGaugesDashboard() {
                         </div>
                         <div style="font-size: 10px; color: #94a3b8;">
                             Level: <strong style="color: #fff;">${g.water_level_m}m</strong> | Danger: <span style="color: #f87171;">${g.danger_level_m}m</span>
+                            <div style="font-size: 9px; color: #38bdf8; margin-top: 2px;">${g.data_source || 'Hydrology Feed'} • ${g.flow_rate_cumecs || '--'} m³/s</div>
                         </div>
                     </div>
                     <div style="display: flex; flex-direction: column; align-items: flex-end;">

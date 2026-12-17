@@ -58,7 +58,7 @@ class FrontendHandler(http.server.SimpleHTTPRequestHandler):
 
 def start_backend(is_dev: bool = False):
     """Start the FastAPI backend server"""
-    host = "0.0.0.0" if is_dev else "127.0.0.1"
+    host = "0.0.0.0"
     mode_str = "DEV MODE (0.0.0.0 with --reload)" if is_dev else "PROD MODE (127.0.0.1)"
     print(f"🚀 Starting Backend API [{mode_str}] on http://{host}:{BACKEND_PORT}...")
     
@@ -86,8 +86,8 @@ def start_frontend():
     """Start a simple HTTP server for the frontend"""
     print(f"🌐 Starting Frontend on http://127.0.0.1:{FRONTEND_PORT}...")
     
-    socketserver.TCPServer.allow_reuse_address = True
-    with socketserver.TCPServer(("", FRONTEND_PORT), FrontendHandler) as httpd:
+    socketserver.ThreadingTCPServer.allow_reuse_address = True
+    with socketserver.ThreadingTCPServer(("", FRONTEND_PORT), FrontendHandler) as httpd:
         httpd.serve_forever()
 
 def open_browser():

@@ -1,15 +1,17 @@
 // ================================================
-// SDARS - Enhanced Interactive Map with Popups
+// ORION - Enhanced Interactive Map with Popups
 // 3D Globe-like visualization with weather details
 // ================================================
 
-const API_BASE_URL = window.API_BASE_URL || ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://127.0.0.1:8000/api' : '/api');
+const API_BASE_URL = window.API_BASE_URL || (window.location.port === '5500' ? `http://${window.location.hostname || '127.0.0.1'}:8000/api` : ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://127.0.0.1:8000/api' : '/api'));
 
 let map;
 let markers = {};
 let currentInfoWindow = null;
 let terrainLayers = {};
 let currentLayerName = 'dark';
+let liveDisastersLayer = L.layerGroup();
+let liveDisasterMarkers = [];
 
 // Global monitored locations (diverse worldwide coverage)
 const monitoredLocations = [
@@ -41,6 +43,7 @@ const monitoredLocations = [
 document.addEventListener('DOMContentLoaded', () => {
     initializeMap();
     loadAllLocations();
+    loadLiveDisasters();
 
     // Auto-refresh every 5 minutes
     setInterval(refreshMap, 300000);
@@ -82,6 +85,7 @@ function initializeMap() {
 
     // Add initial dark tactical layer
     terrainLayers.dark.addTo(map);
+    liveDisastersLayer.addTo(map);
 
     // Add scale
     L.control.scale({
@@ -181,7 +185,7 @@ async function loadAllLocations() {
 
     // 2. ⭐ NEW: Fetch ALL historical predictions from the database
     try {
-        const response = await fetch('${API_BASE_URL}/predictions/history');
+        const response = await fetch(`${API_BASE_URL}/predictions/history`);
         if (response.ok) {
             const history = await response.json();
 
@@ -360,8 +364,8 @@ async function getLocationName(lat, lon) {
     try {
         const response = await fetch(
             `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=14`,
-            { 
-                headers: { 'Accept-Language': 'en', 'User-Agent': 'SDARS-System/1.0' },
+            {
+                headers: { 'Accept-Language': 'en', 'User-Agent': 'ORION-System/1.0' },
                 signal: controller.signal
             }
         );
@@ -436,7 +440,7 @@ function createClickPopupContent(location, prediction) {
             
             <div class="popup-telem" style="display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; margin-bottom: 8px;">
                 <span>COORDS: ${location.lat.toFixed(4)}, ${location.lon.toFixed(4)}</span>
-                <span style="color: #38bdf8;">IMPACT-BASED AI</span>
+                <span style="color: #00e5ff; font-weight: 700;">Risk Assessment (Physics-based prototype)</span>
             </div>
 
             <!-- Impact Matrix: Exposure & Vulnerability -->
@@ -458,35 +462,43 @@ function createClickPopupContent(location, prediction) {
             <div class="popup-grid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 8px;">
                 <div class="grid-item" style="padding: 4px 6px;">
                     <span class="item-label" style="font-size: 8px;">TEMP</span>
-                    <span class="item-val" style="font-size: 11px;">${weather.temperature != null ? weather.temperature : '--'}°C</span>
+                    <span class="item-val" style="font-size: 11px; color: #f8fafc; font-weight: 700;">${weather.temperature != null ? weather.temperature : '--'}°C</span>
                 </div>
                 <div class="grid-item" style="padding: 4px 6px;">
-                    <span class="item-label" style="font-size: 8px;">HUMID</span>
-                    <span class="item-val" style="font-size: 11px;">${weather.humidity != null ? weather.humidity : '--'}%</span>
-                </div>
-                <div class="grid-item" style="padding: 4px 6px;">
-                    <span class="item-label" style="font-size: 8px;">GUSTS</span>
-                    <span class="item-val" style="font-size: 11px;">${weather.wind_gusts != null ? Math.round(weather.wind_gusts) : weather.wind_speed || '--'}k/h</span>
+                    <span class="item-label" style="font-size: 8px;">RAIN</span>
+                    <span class="item-val" style="font-size: 11px; color: #38bdf8; font-weight: 700;">${weather.precipitation != null ? weather.precipitation : (weather.rainfall != null ? weather.rainfall : '0.0')}mm</span>
                 </div>
                 <div class="grid-item" style="padding: 4px 6px;">
                     <span class="item-label" style="font-size: 8px;">PRESSURE</span>
-                    <span class="item-val" style="font-size: 11px;">${weather.pressure || 1013}hPa</span>
+                    <span class="item-val" style="font-size: 11px; color: #a78bfa; font-weight: 700;">${weather.pressure || 1013}hPa</span>
+                </div>
+                <div class="grid-item" style="padding: 4px 6px;">
+                    <span class="item-label" style="font-size: 8px;">WIND</span>
+                    <span class="item-val" style="font-size: 11px; color: #00e5ff; font-weight: 700;">${weather.wind_speed != null ? weather.wind_speed : '--'}k/h</span>
+                </div>
+                <div class="grid-item" style="padding: 4px 6px;">
+                    <span class="item-label" style="font-size: 8px;">GUSTS</span>
+                    <span class="item-val" style="font-size: 11px; color: #fbbf24;">${weather.wind_gusts != null ? Math.round(weather.wind_gusts) : '--'}k/h</span>
                 </div>
                 <div class="grid-item" style="padding: 4px 6px;">
                     <span class="item-label" style="font-size: 8px;">SOIL H₂O</span>
-                    <span class="item-val" style="font-size: 11px; color: #38bdf8;">${weather.soil_moisture != null ? weather.soil_moisture.toFixed(2) : '0.25'}</span>
+                    <span class="item-val" style="font-size: 11px; color: #34d399;">${weather.soil_moisture != null ? weather.soil_moisture.toFixed(2) : '0.25'}</span>
                 </div>
                 <div class="grid-item" style="padding: 4px 6px;">
-                    <span class="item-label" style="font-size: 8px;">ELEV</span>
-                    <span class="item-val" style="font-size: 11px; color: #a78bfa;">${weather.elevation != null ? Math.round(weather.elevation) + 'm' : '50m'}</span>
+                    <span class="item-label" style="font-size: 8px;">HUMIDITY</span>
+                    <span class="item-val" style="font-size: 11px; color: #38bdf8;">${weather.humidity != null ? weather.humidity : '--'}%</span>
                 </div>
                 <div class="grid-item" style="padding: 4px 6px;">
                     <span class="item-label" style="font-size: 8px;">DEW PT</span>
-                    <span class="item-val" style="font-size: 11px; color: #fbbf24;">${weather.dew_point != null ? weather.dew_point.toFixed(1) + '°' : '--'}</span>
+                    <span class="item-val" style="font-size: 11px; color: #94a3b8;">${weather.dew_point != null ? weather.dew_point.toFixed(1) + '°' : '--'}</span>
                 </div>
-                <div class="grid-item" style="padding: 4px 6px;">
-                    <span class="item-label" style="font-size: 8px;">24H RAIN</span>
-                    <span class="item-val" style="font-size: 11px; color: #34d399;">${weather.forecast_rain_24h != null ? weather.forecast_rain_24h + 'mm' : '0mm'}</span>
+                <div class="grid-item" style="padding: 4px 6px; grid-column: span 2;">
+                    <span class="item-label" style="font-size: 8px;">SLOPE (${weather.terrain_source || 'DEM'})</span>
+                    <span class="item-val" style="font-size: 11px; color: #10b981;">${weather.slope_available && weather.slope_deg != null ? weather.slope_deg.toFixed(1) + '°' : 'N/A'}</span>
+                </div>
+                <div class="grid-item" style="padding: 4px 6px; grid-column: span 2;">
+                    <span class="item-label" style="font-size: 8px;">ELEVATION</span>
+                    <span class="item-val" style="font-size: 11px; color: #e2e8f0;">${weather.elevation != null ? Math.round(weather.elevation) + ' m' : '--'}</span>
                 </div>
             </div>
 
@@ -505,9 +517,9 @@ function createClickPopupContent(location, prediction) {
                 `).join('')}
             </div>
 
-            <div class="neural-logic-compact" style="margin-top: 8px; font-size: 11px; color: #94a3b8; background: rgba(0,0,0,0.2); padding: 6px; border-radius: 4px;">
-                <div>> PRIMARY THREAT: <strong style="color: #fff;">${prediction.primary_threat?.toUpperCase() || 'LOW RISK'}</strong></div>
-                <div>> AI REASONING: ${prediction.reasons && prediction.reasons[0] ? prediction.reasons[0] : 'Atmospheric & satellite sensors nominal'}</div>
+            <div class="physics-logic-compact" style="margin-top: 8px; font-size: 11px; color: #94a3b8; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(0, 229, 255, 0.2); padding: 8px; border-radius: 6px;">
+                <div style="margin-bottom: 2px;">> THREAT CLASSIFICATION: <strong style="color: #00e5ff;">${(prediction.primary_threat || 'STABLE').toUpperCase()}</strong> (${prediction.overall_risk_level || 'LOW'})</div>
+                <div>> PHYSICS RULE: <span style="color: #f8fafc;">${(prediction[prediction.primary_threat] && prediction[prediction.primary_threat].reasons && prediction[prediction.primary_threat].reasons[0]) || (prediction.reasons && prediction.reasons[0]) || 'Atmospheric parameters within nominal physical limits.'}</span></div>
             </div>
 
             <button onclick="viewDetailedAnalysis('${location.name.replace(/'/g, "\\'")}', ${location.lat}, ${location.lon})" 
@@ -747,6 +759,7 @@ async function refreshMap() {
 
     // Reload locations
     await loadAllLocations();
+    await loadLiveDisasters();
 
     showSuccess('Map data refreshed!');
 }
@@ -1000,10 +1013,10 @@ let roadMarkers = [];
 // Load River Telemetry
 async function loadRiverGauges() {
     try {
-        const res = await fetch('${API_BASE_URL}/gauges');
+        const res = await fetch(`${API_BASE_URL}/gauges`);
         if (!res.ok) return;
         const data = await res.json();
-        
+
         gaugeMarkers.forEach(m => map.removeLayer(m));
         gaugeMarkers = [];
 
@@ -1023,17 +1036,18 @@ async function loadRiverGauges() {
 
             const marker = L.marker([g.latitude, g.longitude], { icon }).addTo(map);
             marker.bindPopup(`
-                <div style="font-family: 'Inter', sans-serif; padding: 12px; min-width: 250px;">
+                <div style="font-family: 'Inter', sans-serif; padding: 12px; min-width: 260px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                        <h4 style="margin: 0; color: #38bdf8;"> RIVER TELEMETRY</h4>
+                        <h4 style="margin: 0; color: #38bdf8; display: flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg> RIVER TELEMETRY</h4>
                         <span style="background: ${statusColor}; color: #000; font-weight: 700; font-size: 10px; padding: 2px 6px; border-radius: 4px;">${g.status}</span>
                     </div>
                     <strong style="color: #fff; font-size: 13px;">${g.station_name}</strong>
+                    <div style="font-size: 10px; color: #38bdf8; font-family: 'JetBrains Mono', monospace; margin-top: 3px;">${g.data_source || 'Hydrology Feed'}</div>
                     <div style="margin-top: 10px; font-size: 12px; color: #cbd5e1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                        <div>Current Level: <strong style="color: #fff;">${g.water_level_m} m</strong></div>
+                        <div>Stage Baseline: <strong style="color: #fff;">${g.water_level_m} m</strong></div>
                         <div>Danger Mark: <strong style="color: #ef4444;">${g.danger_level_m} m</strong></div>
-                        <div>Flow Discharge: <strong style="color: #fff;">${g.flow_rate_cumecs} m³/s</strong></div>
-                        <div>Headroom: <strong style="color: #10b981;">${g.headroom_m} m</strong></div>
+                        <div>GloFAS Flow: <strong style="color: #fff;">${g.flow_rate_cumecs} m³/s</strong></div>
+                        <div>Surge Ratio: <strong style="color: ${statusColor};">${g.flood_ratio ? g.flood_ratio + 'x mean' : g.headroom_m + ' m headroom'}</strong></div>
                     </div>
                 </div>
             `);
@@ -1047,7 +1061,7 @@ async function loadRiverGauges() {
 // Load Citizen Ground-Truth Reports
 async function loadCrowdReports() {
     try {
-        const res = await fetch('${API_BASE_URL}/crowd/reports');
+        const res = await fetch(`${API_BASE_URL}/crowd/reports`);
         if (!res.ok) return;
         const data = await res.json();
 
@@ -1092,8 +1106,8 @@ async function loadCrowdReports() {
 async function loadEmergencyResources() {
     try {
         const [resResp, vehResp] = await Promise.all([
-            fetch('${API_BASE_URL}/resources'),
-            fetch('${API_BASE_URL}/vehicles/live')
+            fetch(`${API_BASE_URL}/resources`),
+            fetch(`${API_BASE_URL}/vehicles/live`)
         ]);
 
         resourceMarkers.forEach(m => map.removeLayer(m));
@@ -1102,7 +1116,11 @@ async function loadEmergencyResources() {
         if (resResp.ok) {
             const data = await resResp.json();
             data.resources.forEach(r => {
-                const typeIcon = r.type === 'shelter' ? '️' : r.type === 'hospital' ? '' : '';
+                const typeIcon = r.type === 'shelter'
+                    ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>'
+                    : r.type === 'hospital'
+                        ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 6v12"/><path d="M6 12h12"/></svg>'
+                        : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/></svg>';
                 const icon = L.divIcon({
                     className: 'custom-marker',
                     html: `
@@ -1163,7 +1181,7 @@ async function loadEmergencyResources() {
 // Load Road Status & Hazard Blockages
 async function loadRoadStatuses() {
     try {
-        const res = await fetch('${API_BASE_URL}/roads/status');
+        const res = await fetch(`${API_BASE_URL}/roads/status`);
         if (!res.ok) return;
         const data = await res.json();
 
@@ -1187,11 +1205,12 @@ async function loadRoadStatuses() {
             const marker = L.marker([rd.latitude, rd.longitude], { icon }).addTo(map);
             marker.bindPopup(`
                 <div style="font-family: 'Inter', sans-serif; padding: 12px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px;">
                         <h4 style="margin: 0; color: #fbbf24; display: flex; align-items: center; gap: 4px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg> ROAD OBSTRUCTION</h4>
                         <span style="background: #ef4444; color: #fff; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px;">${rd.status}</span>
                     </div>
                     <strong style="color: #fff; font-size: 13px;">${rd.name}</strong>
+                    <div style="font-size: 10px; color: #94a3b8; font-family: 'JetBrains Mono', monospace; margin-top: 2px;">Source: ${rd.source || 'verified_corridor'}</div>
                     <div style="font-size: 12px; color: #ef4444; margin-top: 4px;">${rd.reason}</div>
                     <div style="font-size: 11px; color: #38bdf8; margin-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 6px;">
                          Advised Detour: ${rd.detour || 'None available'}
@@ -1275,7 +1294,7 @@ async function submitCrowdReportForm(e) {
     };
 
     try {
-        const res = await fetch('${API_BASE_URL}/crowd/report', {
+        const res = await fetch(`${API_BASE_URL}/crowd/report`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -1354,7 +1373,178 @@ window.addEventListener('load', () => {
     loadCrowdReports();
     loadEmergencyResources();
     loadRoadStatuses();
+    loadLiveDisasters();
     setInterval(loadEmergencyResources, 15000); // Live vehicle movement updates
 });
 
 document.head.appendChild(mapStyles);
+
+// ═══════════════════════════════════════════════════════════════════
+// LIVE DISASTERS OBSERVATIONAL FEED (GDACS / NASA EONET)
+// Points (Epicenters), LineStrings (Cyclone Tracks), Polygons (Cones)
+// ═══════════════════════════════════════════════════════════════════
+
+async function loadLiveDisasters() {
+    try {
+        console.log("[LiveDisasters] Inquiring global live disaster telemetry...");
+        const res = await fetch(`${API_BASE_URL}/live-disasters`);
+        if (!res.ok) {
+            console.warn(`[LiveDisasters] Endpoint responded with status ${res.status}`);
+            return;
+        }
+        const geojson = await res.json();
+        const features = geojson.features || [];
+
+        liveDisastersLayer.clearLayers();
+        liveDisasterMarkers = [];
+
+        const geoJsonLayer = L.geoJSON(geojson, {
+            style: function (feature) {
+                const geomType = feature?.geometry?.type;
+                if (geomType === 'LineString' || geomType === 'MultiLineString') {
+                    return {
+                        color: '#ef4444',
+                        weight: 3,
+                        opacity: 0.8,
+                        lineCap: 'round',
+                        lineJoin: 'round'
+                    };
+                } else if (geomType === 'Polygon' || geomType === 'MultiPolygon') {
+                    return {
+                        color: '#ef4444',
+                        weight: 1.5,
+                        fillColor: '#ef4444',
+                        fillOpacity: 0.2,
+                        opacity: 0.7
+                    };
+                }
+            },
+            pointToLayer: function (feature, latlng) {
+                const props = feature.properties || {};
+                const alertLevel = (props.alert_level || 'Orange').toUpperCase();
+                let themeColor = '#f97316';
+                let badgeBg = 'rgba(249, 115, 22, 0.15)';
+                let pulseColor = '#f97316';
+
+                if (alertLevel === 'RED' || alertLevel === 'CRITICAL') {
+                    themeColor = '#ef4444';
+                    badgeBg = 'rgba(239, 68, 68, 0.15)';
+                    pulseColor = '#ef4444';
+                } else if (alertLevel === 'GREEN' || alertLevel === 'LOW') {
+                    themeColor = '#10b981';
+                    badgeBg = 'rgba(16, 185, 129, 0.15)';
+                    pulseColor = '#10b981';
+                }
+
+                // Clean Lucide-style vector SVG based on hazard type (No emojis!)
+                const eventType = props.event_type || 'Disaster Event';
+                const rawType = (props.raw_event_type || '').toUpperCase();
+                let iconSvg = '';
+
+                if (rawType.includes('TC') || eventType.toLowerCase().includes('cyclone') || eventType.toLowerCase().includes('storm')) {
+                    iconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${themeColor}" stroke-width="2.5"><circle cx="12" cy="12" r="3"/><path d="M12 2a10 10 0 0 1 10 10 3 3 0 0 1-3 3 3 3 0 0 1-3-3 4 4 0 0 0-4-4"/><path d="M12 22a10 10 0 0 1-10-10 3 3 0 0 1 3-3 3 3 0 0 1 3 3 4 4 0 0 0 4 4"/></svg>`;
+                } else if (rawType.includes('FL') || eventType.toLowerCase().includes('flood')) {
+                    iconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${themeColor}" stroke-width="2.5"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg>`;
+                } else if (rawType.includes('WF') || eventType.toLowerCase().includes('fire')) {
+                    iconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${themeColor}" stroke-width="2.5"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`;
+                } else if (rawType.includes('EQ') || eventType.toLowerCase().includes('quake')) {
+                    iconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${themeColor}" stroke-width="2.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`;
+                } else if (rawType.includes('VO') || eventType.toLowerCase().includes('volcano')) {
+                    iconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${themeColor}" stroke-width="2.5"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>`;
+                } else if (rawType.includes('DR') || eventType.toLowerCase().includes('drought')) {
+                    iconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${themeColor}" stroke-width="2.5"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`;
+                } else {
+                    iconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${themeColor}" stroke-width="2.5"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
+                }
+
+                const icon = L.divIcon({
+                    className: 'live-disaster-marker-wrapper',
+                    html: `
+                        <div class="live-disaster-pulse" style="border-color: ${pulseColor};"></div>
+                        <div class="live-disaster-pin" style="border: 1.5px solid ${themeColor};">
+                            ${iconSvg}
+                        </div>
+                    `,
+                    iconSize: [28, 28],
+                    iconAnchor: [14, 14],
+                    popupAnchor: [0, -14]
+                });
+
+                const marker = L.marker(latlng, { icon });
+                liveDisasterMarkers.push(marker);
+                return marker;
+            },
+            onEachFeature: function (feature, layer) {
+                const props = feature.properties || {};
+                const geomType = feature.geometry?.type;
+                const alertLevel = (props.alert_level || 'Orange').toUpperCase();
+                let themeColor = '#ef4444';
+                if (alertLevel === 'ORANGE') themeColor = '#f97316';
+                else if (alertLevel === 'GREEN') themeColor = '#10b981';
+
+                const badgeBg = themeColor === '#ef4444' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(249, 115, 22, 0.15)';
+                const locDisplay = props.country ? `<span style="color: #94a3b8; font-size: 11px;"> • ${props.country}</span>` : '';
+                const dateDisplay = props.from_date ? new Date(props.from_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Active Event';
+                const reportLink = props.url ? `<a href="${props.url}" target="_blank" rel="noopener noreferrer" style="color: #00e5ff; text-decoration: none; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; margin-top: 8px;">Official GDACS Dossier <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>` : '';
+
+                let badgeTitle = `${alertLevel} ALERT`;
+                let subTypeLabel = props.event_type || 'Disaster Event';
+                if (geomType === 'LineString' || geomType === 'MultiLineString') {
+                    badgeTitle = 'CYCLONE TRACK';
+                    subTypeLabel = `${props.event_type || 'Cyclone'} Track Vector`;
+                } else if (geomType === 'Polygon' || geomType === 'MultiPolygon') {
+                    badgeTitle = 'FORECAST CONE';
+                    subTypeLabel = `${props.event_type || 'Cyclone'} Impact Envelope`;
+                }
+
+                layer.bindPopup(`
+                    <div style="font-family: 'Inter', sans-serif; min-width: 250px; max-width: 320px; background: #0b1120; border-radius: 8px; padding: 14px; border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                            <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: ${themeColor}; background: ${badgeBg}; padding: 3px 8px; border-radius: 4px; border: 1px solid ${themeColor}40;">
+                                ${badgeTitle}
+                            </span>
+                            <span style="font-size: 10px; color: #64748b; font-family: 'JetBrains Mono', monospace;">
+                                ${props.source || 'GDACS'}
+                            </span>
+                        </div>
+                        <h4 style="margin: 0 0 4px 0; color: #f8fafc; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 14px; font-weight: 700; line-height: 1.3;">
+                            ${props.name}
+                        </h4>
+                        <div style="font-size: 12px; color: #cbd5e1; margin-bottom: 8px;">
+                            <strong style="color: #38bdf8;">${subTypeLabel}</strong>${locDisplay}
+                        </div>
+                        ${props.description ? `<p style="margin: 0 0 8px 0; font-size: 11px; color: #94a3b8; line-height: 1.4; border-left: 2px solid ${themeColor}; padding-left: 8px;">${props.description}</p>` : ''}
+                        <div style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #64748b; display: flex; justify-content: space-between; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.06);">
+                            <span>${geomType.toUpperCase()} GEOMETRY</span>
+                            <span>${dateDisplay}</span>
+                        </div>
+                        ${reportLink}
+                    </div>
+                `, {
+                    className: 'tact-popup live-disaster-popup',
+                    maxWidth: 340,
+                    closeButton: true
+                });
+            }
+        });
+
+        geoJsonLayer.addTo(liveDisastersLayer);
+        console.log(`[LiveDisasters] Loaded and plotted ${features.length} live features (points, tracks, and cones).`);
+    } catch (err) {
+        console.error('[LiveDisasters] Failed to load live disaster feed:', err);
+    }
+}
+
+function toggleLiveDisastersLayer() {
+    const show = document.getElementById('showLiveDisasters')?.checked ?? true;
+    if (show) {
+        if (!map.hasLayer(liveDisastersLayer)) {
+            liveDisastersLayer.addTo(map);
+        }
+    } else {
+        if (map.hasLayer(liveDisastersLayer)) {
+            map.removeLayer(liveDisastersLayer);
+        }
+    }
+    console.log(`[LiveDisasters] Layer visibility set to: ${show}`);
+}

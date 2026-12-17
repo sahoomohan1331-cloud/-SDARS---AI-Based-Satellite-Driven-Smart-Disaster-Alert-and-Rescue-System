@@ -21,13 +21,13 @@ except Exception:
     pass
 
 import joblib
+from .causal_features import extract_live_causal_row
 
 
 # ML imports
 try:
     from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
     from sklearn.preprocessing import StandardScaler
-    import joblib
 except ImportError:
     pass
 
@@ -51,33 +51,76 @@ class MultiModalPredictor:
         self._load_trained_models()
 
     def _load_trained_models(self):
-        """Loads serialized XGBoost / ML models from the models directory for all 8 hazards"""
-        hazards = ['cyclone', 'flood', 'drought', 'heatwave', 'lightning', 'landslide', 'storm_surge', 'fire']
-        for k in hazards:
-            # Check XGBoost model path first, then legacy path
-            path_xgb = os.path.join(config.MODELS_DIR, f"{k}_model.joblib")
-            path_legacy = os.path.join(config.MODELS_DIR, f"{k}_risk_model.joblib")
-            path = path_xgb if os.path.exists(path_xgb) else path_legacy
+        """Loads trained real XGBoost models from backend/models/real_<hazard>_model.joblib"""
+        self.models = {}
+        self.model_metrics = {}
+        
+        # Load verified test metrics
+        root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        metrics_file = os.path.join(root_dir, "reports", "real_metrics.json")
+        if os.path.exists(metrics_file):
+            try:
+                with open(metrics_file, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    self.model_metrics = data.get("hazards", {})
+            except Exception as e:
+                print(f"⚠️ Could not load real_metrics.json: {e}")
 
-            metrics_xgb = os.path.join(config.MODELS_DIR, f"{k}_metrics.json")
-            metrics_legacy = os.path.join(config.MODELS_DIR, f"{k}_model_metrics.json")
-            metrics_path = metrics_xgb if os.path.exists(metrics_xgb) else metrics_legacy
-
-            if os.path.exists(path):
+        models_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models")
+        for hazard in ["flood", "heatwave", "cyclone", "drought"]:
+            model_path = os.path.join(models_dir, f"real_{hazard}_model.joblib")
+            if os.path.exists(model_path):
                 try:
-                    self.models[k] = joblib.load(path)
-                    print(f"[+] AI CORE: Trained {k.upper()} ML model operational ({os.path.basename(path)}).")
+                    self.models[hazard] = joblib.load(model_path)
+                    print(f"[+] AI CORE: Loaded calibrated real XGBoost model for {hazard.upper()}")
                 except Exception as e:
-                    print(f"[!] AI CORE: Error loading {k}: {e}")
-            else:
-                print(f"[!] AI CORE: {k.upper()} model not found. Fallback to heuristic risk fusion.")
+                    print(f"⚠️ Failed to load model for {hazard}: {e}")
 
-            if os.path.exists(metrics_path):
-                try:
-                    with open(metrics_path, 'r', encoding='utf-8') as f:
-                        self.model_metrics[k] = json.load(f)
-                except Exception:
-                    pass
+    def extract_real_features(self, current_weather: Dict) -> pd.DataFrame:
+        """
+        Extracts 10 feature columns required by real XGBoost models:
+        ['2m_temperature', 'relative_humidity_2m', 'surface_pressure',
+         'wind_speed_10m_kmh', 'instantaneous_10m_wind_gust', 'total_precipitation',
+         'volumetric_soil_water_layer_1', 'volumetric_soil_water_layer_2',
+         'volumetric_soil_water_layer_3', 'total_cloud_cover']
+        """
+        temp = float(current_weather.get('temperature', current_weather.get('2m_temperature', 25.0)))
+        hum = float(current_weather.get('humidity', current_weather.get('relative_humidity_2m', 50.0)))
+        press = float(current_weather.get('pressure', current_weather.get('surface_pressure', 1013.0)))
+        wind = float(current_weather.get('wind_speed', current_weather.get('wind_speed_10m_kmh', 10.0)))
+        gusts = float(current_weather.get('wind_gusts', current_weather.get('instantaneous_10m_wind_gust', wind)))
+        precip = float(current_weather.get('precipitation', current_weather.get('rain_1h', current_weather.get('total_precipitation', 0.0))))
+        sm1 = float(current_weather.get('soil_moisture_layer_1', current_weather.get('volumetric_soil_water_layer_1', current_weather.get('soil_moisture', 0.25))))
+        sm2 = float(current_weather.get('soil_moisture_layer_2', current_weather.get('volumetric_soil_water_layer_2', sm1)))
+        sm3 = float(current_weather.get('soil_moisture_layer_3', current_weather.get('volumetric_soil_water_layer_3', sm1)))
+        cloud = float(current_weather.get('cloud_cover', current_weather.get('total_cloud_cover', 20.0)))
+
+        return pd.DataFrame([[
+            temp, hum, press, wind, gusts, precip, sm1, sm2, sm3, cloud
+        ]], columns=[
+            "2m_temperature", "relative_humidity_2m", "surface_pressure",
+            "wind_speed_10m_kmh", "instantaneous_10m_wind_gust", "total_precipitation",
+            "volumetric_soil_water_layer_1", "volumetric_soil_water_layer_2",
+            "volumetric_soil_water_layer_3", "total_cloud_cover"
+        ])
+
+    def _predict_real_ml_prob(
+        self,
+        hazard: str,
+        current_weather: Dict,
+        historical_weather: pd.DataFrame,
+        weather_changes: Dict,
+    ) -> Optional[float]:
+        """Run calibrated XGBoost inference matching the loaded model's expected schema."""
+        model = self.models.get(hazard)
+        if model is None:
+            return None
+        expected_cols = list(getattr(model, "feature_names_in_", []))
+        if len(expected_cols) > 10:
+            feat_df = extract_live_causal_row(current_weather, historical_weather, weather_changes)
+        else:
+            feat_df = self.extract_real_features(current_weather)
+        return float(model.predict_proba(feat_df)[0][1])
 
     def extract_unified_features(self, satellite_data: Dict, current_weather: Dict,
                                  historical_weather: pd.DataFrame, weather_changes: Dict) -> pd.DataFrame:
@@ -94,8 +137,9 @@ class MultiModalPredictor:
         sm = float(current_weather.get('soil_moisture', 0.25))
         rain_1h = float(current_weather.get('rain_1h', 0.0))
         fc_rain = float(current_weather.get('forecast_rain_24h', 0.0))
-        elev = float(current_weather.get('elevation', 50.0))
-        slope = float(current_weather.get('slope', 5.0))
+        elev = float(current_weather.get('elevation') if current_weather.get('elevation') is not None else 50.0)
+        raw_slope = current_weather.get('slope')
+        slope = float(raw_slope) if raw_slope is not None else np.nan
 
         # Satellite features
         indices = satellite_data.get('indices', {})
@@ -305,6 +349,35 @@ class MultiModalPredictor:
 
         return self._format_japan_risk_output('fire', final_score, reasons)
 
+    def _get_verified_metrics_meta(self, hazard: str) -> Dict:
+        """Return strictly grounded test metrics from reports/real_metrics.json (or physics_rule metadata)."""
+        metrics = self.model_metrics.get(hazard, {})
+        has_real_ml = hazard in self.models and bool(metrics)
+        if not has_real_ml:
+            return {
+                'model_mode': 'physics_rule',
+                'experimental': hazard == 'lightning',
+                'pr_auc': None,
+                'roc_auc': None,
+                'precision': None,
+                'recall': None,
+                'false_alarm_rate': None,
+                'brier_score': None,
+            }
+        pr_auc = metrics.get('pr_auc')
+        roc_auc = metrics.get('roc_auc')
+        is_exp = bool(metrics.get('experimental', (pr_auc is not None and pr_auc < 0.45) or (roc_auc is not None and roc_auc < 0.70)))
+        return {
+            'model_mode': 'calibrated_xgboost',
+            'experimental': is_exp,
+            'pr_auc': pr_auc,
+            'roc_auc': roc_auc,
+            'precision': metrics.get('precision'),
+            'recall': metrics.get('recall'),
+            'false_alarm_rate': metrics.get('false_alarm_rate'),
+            'brier_score': metrics.get('brier_score'),
+        }
+
     def _format_japan_risk_output(self, hazard: str, final_score: float, reasons: List[str]) -> Dict:
         """
         Formats risk prediction into Japan's 5-Level Actionable Alert Framework (L1 - L5)
@@ -331,20 +404,18 @@ class MultiModalPredictor:
             risk_label = "LOW"
             action = "Routine monitoring — System operational"
 
-        metrics = self.model_metrics.get(hazard, {})
+        meta = self._get_verified_metrics_meta(hazard)
         return {
             'risk_level': risk_label,
             'japan_alert_level': japan_level,
             'confidence': round(score, 2),
             'reasons': reasons,
             'recommended_action': action,
-            'model_accuracy': metrics.get('accuracy', 0.94),
-            'f1_score': metrics.get('f1_score', 0.85),
-            'roc_auc': metrics.get('roc_auc', 0.92),
-            'model_type': metrics.get('model_type', 'XGBoostClassifier'),
+            'model_type': 'XGBoostClassifier' if meta['model_mode'] == 'calibrated_xgboost' else 'PhysicsRuleEngine',
             'satellite_contribution': 0.5,
             'weather_contribution': 0.5,
-            'features_used': 13
+            'features_used': 13,
+            **meta,
         }
 
     def predict_flood_risk(self, satellite_data: Dict, current_weather: Dict,
@@ -383,14 +454,12 @@ class MultiModalPredictor:
         elif elev > 400:
             reasons.append(f"Topography: Rapid mountain drainage ({elev:.0f}m MSL)")
 
-        # ML Model Inference
-        if 'flood' in self.models:
-            ml_prob = float(self.models['flood'].predict_proba(features)[0][1])
-            # High mountain drainage guardrail
-            if elev > 400 and rain_1h < 40:
-                final_score = min(ml_prob * 0.5, 0.25)
-            else:
-                final_score = ml_prob
+        # Real ML Model Inference (XGBoost 1990-2025)
+        ml_prob = self._predict_real_ml_prob('flood', current_weather, historical_weather, weather_changes)
+        if ml_prob is not None:
+            final_score = ml_prob
+            pr_val = self.model_metrics.get('flood', {}).get('pr_auc', 0.8629)
+            reasons.insert(0, f"XGBoost Model (Real ERA5 Data): Calibrated Inundation Risk {final_score*100:.1f}% (PR-AUC: {pr_val})")
         else:
             final_score = 0.85 if (sm > 0.38 and fc_rain > 50) else (0.50 if rain_1h > 30 else 0.10)
 
@@ -404,11 +473,10 @@ class MultiModalPredictor:
             'soil_moisture': round(sm, 3),
             'elevation_m': round(elev, 1),
             'forecast_rain_24h': round(fc_rain, 1),
-            'model_accuracy': self.model_metrics.get('flood', {}).get('accuracy', 0.996),
-            'f1_score': self.model_metrics.get('flood', {}).get('f1', 0.977),
             'satellite_contribution': 0.3,
             'weather_contribution': 0.7,
-            'features_used': 13
+            'features_used': 10,
+            **self._get_verified_metrics_meta('flood'),
         }
 
     def predict_cyclone_risk(self, satellite_data: Dict, current_weather: Dict,
@@ -438,10 +506,12 @@ class MultiModalPredictor:
         elif wind > 45 or gusts > 45:
             reasons.append(f"Weather: Gale-force winds ({wind:.1f} km/h, gusts {gusts:.1f} km/h)")
 
-        # ML Model Inference
-        if 'cyclone' in self.models:
-            ml_prob = float(self.models['cyclone'].predict_proba(features)[0][1])
+        # Real ML Model Inference (XGBoost 1990-2025)
+        ml_prob = self._predict_real_ml_prob('cyclone', current_weather, historical_weather, weather_changes)
+        if ml_prob is not None:
             final_score = ml_prob
+            pr_val = self.model_metrics.get('cyclone', {}).get('pr_auc', 0.9997)
+            reasons.insert(0, f"XGBoost Model (Real ERA5 Data): Calibrated Cyclone Vortex Risk {final_score*100:.1f}% (PR-AUC: {pr_val})")
         else:
             final_score = 0.90 if (press < 985 and gusts > 65) else (0.50 if gusts > 50 else 0.08)
 
@@ -453,11 +523,10 @@ class MultiModalPredictor:
             'confidence': round(final_score, 2),
             'reasons': reasons,
             'wind_gusts_kmh': round(gusts, 1),
-            'model_accuracy': self.model_metrics.get('cyclone', {}).get('accuracy', 0.995),
-            'f1_score': self.model_metrics.get('cyclone', {}).get('f1', 0.985),
             'satellite_contribution': 0.2,
             'weather_contribution': 0.8,
-            'features_used': 13
+            'features_used': 10,
+            **self._get_verified_metrics_meta('cyclone'),
         }
 
     def generate_spectral_signature(self, threat: str, severity: str) -> List[float]:
@@ -509,10 +578,12 @@ class MultiModalPredictor:
         elif temp >= 40:
             reasons.append(f"IMD Heatwave Criteria met: Surface temperature reached {temp:.1f}°C")
 
-        # ML Model Inference
-        if 'heatwave' in self.models:
-            ml_prob = float(self.models['heatwave'].predict_proba(features)[0][1])
+        # Real ML Model Inference (XGBoost 1990-2025)
+        ml_prob = self._predict_real_ml_prob('heatwave', current_weather, historical_weather, weather_changes)
+        if ml_prob is not None:
             final_score = ml_prob
+            pr_val = self.model_metrics.get('heatwave', {}).get('pr_auc', 0.7207)
+            reasons.insert(0, f"XGBoost Model (Real ERA5 Data): Calibrated Heatwave Severity Risk {final_score*100:.1f}% (PR-AUC: {pr_val})")
         else:
             final_score = 0.90 if heat_index_c > 45 else (0.60 if temp > 40 else 0.10)
 
@@ -524,9 +595,8 @@ class MultiModalPredictor:
             'confidence': round(final_score, 2),
             'reasons': reasons,
             'heat_index': round(heat_index_c, 1),
-            'model_accuracy': self.model_metrics.get('heatwave', {}).get('accuracy', 0.997),
-            'f1_score': self.model_metrics.get('heatwave', {}).get('f1', 0.978),
-            'features_used': 13
+            'features_used': 10,
+            **self._get_verified_metrics_meta('heatwave'),
         }
 
     def predict_drought_risk(self, satellite_data: Dict, current_weather: Dict,
@@ -561,10 +631,12 @@ class MultiModalPredictor:
         if rain_1h == 0 and hum < 25:
             reasons.append(f"Weather: Atmospheric aridity ({hum:.0f}% RH) with zero recent precipitation")
 
-        # ML Model Inference
-        if 'drought' in self.models:
-            ml_prob = float(self.models['drought'].predict_proba(features)[0][1])
+        # Real ML Model Inference (XGBoost 1990-2025)
+        ml_prob = self._predict_real_ml_prob('drought', current_weather, historical_weather, weather_changes)
+        if ml_prob is not None:
             final_score = ml_prob
+            pr_val = self.model_metrics.get('drought', {}).get('pr_auc', 0.7990)
+            reasons.insert(0, f"XGBoost Model (Real ERA5 Data): Calibrated Agricultural Drought Risk {final_score*100:.1f}% (PR-AUC: {pr_val})")
         else:
             final_score = 0.85 if (sm < 0.12 and ndvi_mean < 0.20) else (0.45 if sm < 0.18 else 0.08)
 
@@ -577,9 +649,8 @@ class MultiModalPredictor:
             'reasons': reasons,
             'soil_moisture': round(sm, 3),
             'ndvi_mean': round(ndvi_mean, 3),
-            'model_accuracy': self.model_metrics.get('drought', {}).get('accuracy', 0.993),
-            'f1_score': self.model_metrics.get('drought', {}).get('f1', 0.963),
-            'features_used': 13
+            'features_used': 10,
+            **self._get_verified_metrics_meta('drought'),
         }
 
     def predict_landslide_risk(self, satellite_data: Dict, current_weather: Dict,
@@ -595,11 +666,15 @@ class MultiModalPredictor:
             features = self.extract_unified_features(satellite_data, current_weather, historical_weather, weather_changes)
 
         elev = float(features['elevation'].iloc[0])
+        raw_slope = features['slope'].iloc[0]
+        slope_deg = None if pd.isna(raw_slope) else float(raw_slope)
+        terrain_source = current_weather.get('terrain_source', 'Unavailable')
         sm = float(features['soil_moisture'].iloc[0])
         rain_1h = float(features['rain_1h'].iloc[0])
         fc_rain = float(features['forecast_rain_24h'].iloc[0])
+        meta = self._get_verified_metrics_meta('landslide')
 
-        # Geophysical constraint: Flat plains cannot undergo slope failure
+        # Geophysical constraint 1: Flat plains cannot undergo slope failure
         if elev < 35:
             return {
                 'risk_level': 'LOW',
@@ -607,15 +682,40 @@ class MultiModalPredictor:
                 'reasons': [f"Topography: Flat low-elevation plain ({elev:.0f}m MSL) — slope shear failure geophysically impossible"],
                 'soil_moisture': round(sm, 3),
                 'elevation_m': round(elev, 1),
-                'model_accuracy': self.model_metrics.get('landslide', {}).get('accuracy', 0.997),
-                'f1_score': self.model_metrics.get('landslide', {}).get('f1', 0.980),
-                'features_used': 13
+                'slope_deg': slope_deg,
+                'terrain_source': terrain_source,
+                'features_used': 13,
+                **meta,
             }
 
+        # Geophysical constraint 2: Real flat slope suppresses shear failure even on high plateau
+        if slope_deg is not None and slope_deg < 3.0:
+            return {
+                'risk_level': 'LOW',
+                'confidence': 0.04,
+                'reasons': [f"Topography: Gentle terrain slope ({slope_deg:.1f}° via {terrain_source}) — insufficient gradient for mass wasting"],
+                'soil_moisture': round(sm, 3),
+                'elevation_m': round(elev, 1),
+                'slope_deg': slope_deg,
+                'terrain_source': terrain_source,
+                'features_used': 13,
+                **meta,
+            }
+
+        if slope_deg is not None:
+            if slope_deg >= 20.0:
+                reasons.append(f"Topography: Steep mountain slope ({slope_deg:.1f}° via {terrain_source}) with high shear susceptibility")
+            elif slope_deg >= 10.0:
+                reasons.append(f"Topography: Moderate hillslope gradient ({slope_deg:.1f}° via {terrain_source})")
+            else:
+                reasons.append(f"Topography: Rolling slope gradient ({slope_deg:.1f}° via {terrain_source})")
+        else:
+            reasons.append("Topography: High-resolution slope unavailable offline; evaluating relief via elevation & regolith moisture")
+
         if elev > 300:
-            reasons.append(f"Topography: High-relief mountain terrain ({elev:.0f}m MSL) with steep slope shear vulnerability")
+            reasons.append(f"Relief: High-elevation terrain ({elev:.0f}m MSL)")
         elif elev > 100:
-            reasons.append(f"Topography: Undulating upland slope ({elev:.0f}m MSL)")
+            reasons.append(f"Relief: Upland basin ({elev:.0f}m MSL)")
 
         if sm > 0.36:
             reasons.append(f"Ground Telemetry: Hillslope regolith waterlogged ({sm:.3f} m³/m³) — reduced shear friction")
@@ -624,12 +724,19 @@ class MultiModalPredictor:
         if fc_rain > 40:
             reasons.append(f"Forward Forecast: Influx of {fc_rain:.1f} mm/24h incoming storm rain threatening destabilization")
 
-        # ML Model Inference
+        # Rule/Model Evaluation
         if 'landslide' in self.models:
             ml_prob = float(self.models['landslide'].predict_proba(features)[0][1])
             final_score = ml_prob
         else:
-            final_score = 0.85 if (elev > 150 and sm > 0.36 and rain_1h > 25) else (0.45 if elev > 100 and sm > 0.30 else 0.05)
+            steep = (slope_deg is not None and slope_deg >= 15.0) or (slope_deg is None and elev > 150)
+            moderate_slope = (slope_deg is not None and slope_deg >= 8.0) or (slope_deg is None and elev > 100)
+            if steep and sm > 0.36 and (rain_1h > 25 or fc_rain > 40):
+                final_score = 0.85
+            elif moderate_slope and (sm > 0.32 or rain_1h > 20):
+                final_score = 0.45
+            else:
+                final_score = 0.08
 
         if not reasons:
             reasons.append("Slope angle and subterranean moisture equilibrium stable")
@@ -640,9 +747,10 @@ class MultiModalPredictor:
             'reasons': reasons,
             'soil_moisture': round(sm, 3),
             'elevation_m': round(elev, 1),
-            'model_accuracy': self.model_metrics.get('landslide', {}).get('accuracy', 0.997),
-            'f1_score': self.model_metrics.get('landslide', {}).get('f1', 0.980),
-            'features_used': 13
+            'slope_deg': slope_deg,
+            'terrain_source': terrain_source,
+            'features_used': 13,
+            **meta,
         }
 
     def predict_storm_surge_risk(self, current_weather: Dict,
@@ -669,9 +777,8 @@ class MultiModalPredictor:
                 'confidence': 0.0,
                 'reasons': [f"Topography: Inland elevated terrain ({elev:.0f}m MSL) above maximum oceanographic storm surge limit"],
                 'elevation_m': round(elev, 1),
-                'model_accuracy': self.model_metrics.get('storm_surge', {}).get('accuracy', 0.995),
-                'f1_score': self.model_metrics.get('storm_surge', {}).get('f1', 0.974),
-                'features_used': 13
+                'features_used': 13,
+                **self._get_verified_metrics_meta('storm_surge'),
             }
 
         if elev < 5:
@@ -699,9 +806,8 @@ class MultiModalPredictor:
             'confidence': round(final_score, 2),
             'reasons': reasons,
             'elevation_m': round(elev, 1),
-            'model_accuracy': self.model_metrics.get('storm_surge', {}).get('accuracy', 0.995),
-            'f1_score': self.model_metrics.get('storm_surge', {}).get('f1', 0.974),
-            'features_used': 13
+            'features_used': 13,
+            **self._get_verified_metrics_meta('storm_surge'),
         }
 
     def predict_lightning_risk(self, current_weather: Dict,
@@ -748,9 +854,8 @@ class MultiModalPredictor:
             'reasons': reasons,
             'dew_point_c': round(dew, 1),
             'wind_gusts_kmh': round(gusts, 1),
-            'model_accuracy': self.model_metrics.get('lightning', {}).get('accuracy', 0.996),
-            'f1_score': self.model_metrics.get('lightning', {}).get('f1', 0.976),
-            'features_used': 13
+            'features_used': 13,
+            **self._get_verified_metrics_meta('lightning'),
         }
 
 

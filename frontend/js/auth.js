@@ -1,5 +1,5 @@
 
-// Authentication Logic for SDARS
+// Authentication Logic for ORION
 
 let currentUser = null;
 

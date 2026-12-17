@@ -1014,3 +1014,83 @@
     font-size: 8px;
     color: #484f58;
 }
+
+/* ==========================================================================
+   ⭐ LIVE DISASTERS OBSERVATIONAL FEED STYLES
+   ========================================================================== */
+.live-disaster-marker-wrapper {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.live-disaster-pin {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0b1120;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+    position: relative;
+    z-index: 2;
+    cursor: pointer;
+    pointer-events: none;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease;
+}
+
+.live-disaster-marker-wrapper:hover .live-disaster-pin {
+    transform: scale(1.2);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.85);
+}
+
+.live-disaster-pulse {
+    position: absolute;
+    top: -5px;
+    left: -5px;
+    right: -5px;
+    bottom: -5px;
+    border-radius: 50%;
+    border-width: 2px;
+    border-style: solid;
+    pointer-events: none;
+    z-index: 1;
+    animation: liveDisasterPulse 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes liveDisasterPulse {
+    0% {
+        transform: scale(0.85);
+        opacity: 0.9;
+    }
+    70% {
+        transform: scale(1.9);
+        opacity: 0;
+    }
+    100% {
+        transform: scale(2.0);
+        opacity: 0;
+    }
+}
+
+.live-disaster-popup .leaflet-popup-content-wrapper {
+    background: #0b1120 !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6) !important;
+    padding: 0 !important;
+}
+
+.live-disaster-popup .leaflet-popup-content {
+    margin: 0 !important;
+    line-height: normal;
+}
+
+.live-disaster-popup .leaflet-popup-tip {
+    background: #0b1120 !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
