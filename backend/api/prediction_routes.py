@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
 from api.rate_limit import limiter
 from api.error_logging import _log_and_raise
 from pydantic import BaseModel
-from typing import Optional
+from typing import Any, Dict, List, Optional
 from datetime import datetime
 import asyncio
 import logging
@@ -21,6 +21,7 @@ from services.geocoder import geocode_city
 from services.real_shelters import real_shelter_finder
 from services.exposure_vulnerability import exposure_engine
 from services.terrain_service import terrain_service
+from services.gdacs_service import get_cyclone_summary_for_location, _haversine_km
 
 router = APIRouter(prefix="", tags=["Core Predictions"])
 
@@ -35,6 +36,163 @@ class PredictionRequest(BaseModel):
 
 PREDICTION_CACHE = {}
 CACHE_DURATION_MINUTES = 15
+
+
+def _cyclone_confidence(summary: Dict[str, Any]) -> str:
+    if not summary.get("active_nearby"):
+        return "low"
+    cat = summary.get("category")
+    alert = summary.get("alert_level")
+    dist = summary.get("distance_km")
+    in_cone = bool(summary.get("cone_includes_location"))
+    if ((isinstance(cat, int) and cat >= 3) or alert == "Red") and (
+        (dist is not None and dist <= 500) or in_cone
+    ):
+        return "high"
+    if (
+        (dist is not None and dist <= 500)
+        or in_cone
+        or (isinstance(cat, int) and cat in (1, 2))
+        or alert == "Orange"
+    ):
+        return "medium"
+    return "low"
+
+
+def _surge_confidence(summary: Dict[str, Any], coastal_elev: Optional[float]) -> str:
+    if not summary.get("active_nearby"):
+        return "low"
+    if coastal_elev is not None and coastal_elev > 25:
+        return "low"
+    cat = summary.get("category")
+    alert = summary.get("alert_level")
+    dist = summary.get("distance_km")
+    in_cone = bool(summary.get("cone_includes_location"))
+    if in_cone or (
+        dist is not None
+        and dist <= 300
+        and ((isinstance(cat, int) and cat >= 2) or alert == "Red")
+    ):
+        return "high"
+    return "medium"
+
+
+def _build_primary_predictor(
+    gdacs_summary: Optional[Dict[str, Any]],
+    flood_result: Dict[str, Any],
+    raw_fire_hotspots: Optional[List[Dict[str, Any]]],
+    lat: float,
+    lon: float,
+    coastal_elev: Optional[float],
+) -> Dict[str, Dict[str, Any]]:
+    """Surface validated external feed predictions (GDACS, GloFAS, NASA FIRMS)."""
+    if gdacs_summary is None:
+        cyclone_entry: Dict[str, Any] = {
+            "source": "GDACS",
+            "confidence": "unavailable",
+            "data": None,
+        }
+        surge_entry: Dict[str, Any] = {
+            "source": "GDACS",
+            "confidence": "unavailable",
+            "data": None,
+        }
+    else:
+        cyclone_entry = {
+            "source": "GDACS",
+            "confidence": _cyclone_confidence(gdacs_summary),
+            "data": {
+                "nearest_storm_name": gdacs_summary.get("nearest_storm_name"),
+                "category": gdacs_summary.get("category"),
+                "max_wind_kmh": gdacs_summary.get("max_wind_kmh"),
+                "alert_level": gdacs_summary.get("alert_level"),
+                "distance_km": gdacs_summary.get("distance_km"),
+                "landfall_eta_hours": gdacs_summary.get("landfall_eta_hours"),
+                "cone_includes_location": bool(gdacs_summary.get("cone_includes_location")),
+                "raw_source_url": gdacs_summary.get("raw_source_url"),
+            },
+        }
+        elev_rounded = round(float(coastal_elev), 1) if coastal_elev is not None else None
+        surge_entry = {
+            "source": "GDACS",
+            "confidence": _surge_confidence(gdacs_summary, elev_rounded),
+            "data": {
+                "nearest_storm_name": gdacs_summary.get("nearest_storm_name"),
+                "distance_km": gdacs_summary.get("distance_km"),
+                "coastal_elevation_m": elev_rounded,
+                "in_cone": bool(gdacs_summary.get("cone_includes_location")),
+            },
+        }
+
+    glofas_status = flood_result.get("glofas_status")
+    if glofas_status is None:
+        flood_entry: Dict[str, Any] = {
+            "source": "GloFAS",
+            "confidence": "unavailable",
+            "data": None,
+        }
+    else:
+        flood_conf = (
+            "high"
+            if glofas_status == "DANGER"
+            else ("medium" if glofas_status == "ALERT" else "low")
+        )
+        flood_entry = {
+            "source": "GloFAS",
+            "confidence": flood_conf,
+            "data": {
+                "glofas_status": glofas_status,
+                "discharge_cumecs": flood_result.get("glofas_discharge_cumecs"),
+                "ratio_vs_baseline": flood_result.get("glofas_ratio"),
+                "data_source": flood_result.get("glofas_data_source")
+                or "Open-Meteo GloFAS Live Hydrology",
+            },
+        }
+
+    if raw_fire_hotspots is None:
+        fire_entry: Dict[str, Any] = {
+            "source": "NASA FIRMS",
+            "confidence": "unavailable",
+            "data": None,
+        }
+    elif len(raw_fire_hotspots) == 0:
+        fire_entry = {
+            "source": "NASA FIRMS",
+            "confidence": "low",
+            "data": {
+                "hotspot_count": 0,
+                "nearest_hotspot_km": None,
+                "radius_km": 50,
+            },
+        }
+    else:
+        distances = []
+        for hs in raw_fire_hotspots:
+            hlat = hs.get("latitude")
+            hlon = hs.get("longitude")
+            if hlat is not None and hlon is not None:
+                try:
+                    distances.append(round(_haversine_km(lat, lon, float(hlat), float(hlon)), 1))
+                except (TypeError, ValueError):
+                    continue
+        nearest_km = min(distances) if distances else None
+        fire_conf = "high" if (nearest_km is not None and nearest_km <= 10.0) else "medium"
+        fire_entry = {
+            "source": "NASA FIRMS",
+            "confidence": fire_conf,
+            "data": {
+                "hotspot_count": len(raw_fire_hotspots),
+                "nearest_hotspot_km": nearest_km,
+                "radius_km": 50,
+            },
+        }
+
+    return {
+        "cyclone": cyclone_entry,
+        "flood": flood_entry,
+        "fire": fire_entry,
+        "storm_surge": surge_entry,
+    }
 
 @router.post("/api/predict")
 @limiter.limit("30/minute")
@@ -92,6 +250,13 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                 logger.warning("ERROR: %s failed: %s", func.__name__, e)
                 return None
 
+        async def run_safe_async(coro, label):
+            try:
+                return await coro
+            except Exception as exc:
+                logger.warning("ERROR: %s failed: %s", label, exc)
+                return None
+
         results = await asyncio.gather(
             run_safe(weather_collector.get_current_weather, lat, lon, timeout=4.0),
             run_safe(weather_collector.get_historical_weather, lat, lon, days_back=30, timeout=3.5),
@@ -99,12 +264,17 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
             run_safe(satellite_collector.get_real_satellite_data, lat, lon, timeout=2.0),
             run_safe(real_shelter_finder.get_nearest_shelters, lat, lon, limit=5, timeout=2.5),
             run_safe(terrain_service.get_terrain_profile, lat, lon, timeout=2.0),
+            run_safe_async(
+                get_cyclone_summary_for_location(lat, lon, max_distance_km=1000.0, timeout=3.0),
+                "gdacs_cyclone_summary",
+            ),
         )
         
         current_weather = results[0]
         import pandas as pd
         historical_weather = results[1] if results[1] is not None else pd.DataFrame()
-        fire_hotspots = results[2] if results[2] is not None else []
+        raw_fire_hotspots = results[2]
+        fire_hotspots = raw_fire_hotspots if raw_fire_hotspots is not None else []
         satellite_data = results[3]
         real_shelters = results[4] if results[4] is not None else []
         terrain_profile = results[5] or {
@@ -113,6 +283,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
             "slope_available": False,
             "terrain_source": "Unavailable Offline",
         }
+        gdacs_summary = results[6]
 
         if not current_weather:
             logger.warning("Weather API timeout for %s. Using fallback.", name)
@@ -205,6 +376,20 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                     predictions[_h]['experimental'] = True
                 else:
                     predictions[_h]['method'] = 'rule'
+
+        coastal_elev = (
+            current_weather.get('elevation')
+            if current_weather.get('elevation') is not None
+            else (predictions.get('storm_surge') or {}).get('elevation_m')
+        )
+        predictions['primary_predictor'] = _build_primary_predictor(
+            gdacs_summary=gdacs_summary,
+            flood_result=predictions.get('flood') or {},
+            raw_fire_hotspots=raw_fire_hotspots,
+            lat=lat,
+            lon=lon,
+            coastal_elev=coastal_elev,
+        )
 
         # ═══════════════════════════════════════════════════════════════
         # IMPACT-BASED RISK: Hazard x Exposure x Vulnerability

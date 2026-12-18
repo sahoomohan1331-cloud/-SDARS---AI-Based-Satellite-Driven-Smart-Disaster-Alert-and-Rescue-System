@@ -14,196 +14,25 @@ import asyncio
 import logging
 import httpx
 
+from services.gdacs_service import get_cached_gdacs_events
+
 logger = logging.getLogger("orion.events")
 
 router = APIRouter(prefix="", tags=["Live Disasters"])
 
-# In-memory cache for live events to avoid hammering upstream APIs
+# Combined GDACS + EONET GeoJSON cache (5-minute TTL) for the map endpoint.
 _CACHE: Dict[str, Any] = {
     "data": None,
     "last_fetched": 0
 }
 CACHE_TTL_SECONDS = 300  # 5 minutes
-
-GDACS_URL = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?format=geojson"
 NASA_EONET_URL = "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=14"
-
-GDACS_TYPE_MAP = {
-    "TC": "Tropical Cyclone",
-    "FL": "Flood",
-    "WF": "Wildfire",
-    "EQ": "Earthquake",
-    "VO": "Volcano",
-    "DR": "Drought",
-    "TS": "Tsunami"
-}
-
-
-async def _fetch_single_cyclone_geometry(
-    client: httpx.AsyncClient,
-    geom_url: str,
-    storm_name: str,
-    storm_id: Any,
-    alert_level: str,
-    alert_score: float,
-    country: str,
-    report_url: str
-) -> List[Dict[str, Any]]:
-    """Fetch track LineStrings and forecast cone Polygons for a single cyclone."""
-    geom_features = []
-    try:
-        resp = await client.get(geom_url, timeout=4.0)
-        if resp.status_code == 200:
-            data = resp.json()
-            raw_feats = data.get("features", [])
-            for i, feat in enumerate(raw_feats):
-                g = feat.get("geometry")
-                p = feat.get("properties", {})
-                if not g or not g.get("type"):
-                    continue
-
-                gtype = g.get("type")
-                cls = str(p.get("Class", ""))
-                label = str(p.get("polygonlabel", ""))
-
-                # Keep all LineStrings (track segments)
-                is_line = gtype in ("LineString", "MultiLineString")
-                # Keep Uncertainty Cones and primary impact polygons
-                is_cone = gtype in ("Polygon", "MultiPolygon") and (
-                    "cone" in cls.lower() or "cone" in label.lower() or
-                    cls.startswith("Poly_")
-                )
-
-                if is_line or is_cone:
-                    sub_type = "track" if is_line else "cone"
-                    display_label = label if label else ("Track Vector" if is_line else "Forecast Cone")
-                    feature_name = f"{storm_name} - {display_label}"
-                    
-                    norm_feature = {
-                        "type": "Feature",
-                        "id": f"GDACS_TC_{storm_id}_{sub_type}_{i}",
-                        "geometry": g,
-                        "properties": {
-                            "event_id": storm_id,
-                            "name": feature_name,
-                            "event_name": storm_name,
-                            "event_type": "Tropical Cyclone",
-                            "raw_event_type": "TC",
-                            "geometry_sub_type": sub_type,
-                            "alert_level": alert_level,
-                            "alert_score": alert_score,
-                            "country": country,
-                            "description": p.get("description") or f"GDACS {sub_type.capitalize()} for {storm_name} ({display_label})",
-                            "from_date": p.get("fromdate") or p.get("polygondate") or "",
-                            "to_date": p.get("todate") or "",
-                            "source": "GDACS (Forecast Track & Cone)",
-                            "url": report_url
-                        }
-                    }
-                    geom_features.append(norm_feature)
-    except Exception as e:
-        logger.debug(f"Failed to fetch cyclone geometry from {geom_url}: {e}")
-    return geom_features
 
 
 async def _fetch_gdacs_events(client: httpx.AsyncClient) -> List[Dict[str, Any]]:
-    """Fetch and normalize events from GDACS API including cyclone tracks and cones."""
-    features = []
-    tc_geom_tasks = []
-
-    try:
-        resp = await client.get(
-            GDACS_URL,
-            headers={"User-Agent": "ORION-Disaster-Monitor/2.0"},
-            timeout=7.0
-        )
-        if resp.status_code == 200:
-            data = resp.json()
-            raw_features = data.get("features", [])
-
-            for rf in raw_features:
-                geom = rf.get("geometry")
-                props = rf.get("properties", {})
-                if not geom or not geom.get("coordinates"):
-                    continue
-
-                raw_type = props.get("eventtype", "Unknown")
-                event_type = GDACS_TYPE_MAP.get(raw_type, raw_type)
-                alert_level = (props.get("alertlevel") or "Green").capitalize()
-                event_id = props.get("eventid", "")
-                storm_name = props.get("name") or props.get("eventname") or f"{event_type} Event"
-                country = props.get("country", "")
-                alert_score = float(props.get("alertscore") or 0.0)
-
-                # Extract severity description
-                severity_data = props.get("severitydata", {})
-                severity_text = ""
-                if isinstance(severity_data, dict):
-                    severity_text = severity_data.get("severitytext") or ""
-                if not severity_text:
-                    severity_text = props.get("htmldescription") or props.get("description") or ""
-
-                # Report URL
-                url_data = props.get("url")
-                report_url = ""
-                geom_url = ""
-                if isinstance(url_data, dict):
-                    report_url = url_data.get("report") or url_data.get("details") or ""
-                    geom_url = url_data.get("geometry") or ""
-                elif isinstance(url_data, str):
-                    report_url = url_data
-
-                geom_type = geom.get("type", "Point")
-                sub_type = "epicenter" if geom_type == "Point" else ("track" if "Line" in geom_type else "cone")
-
-                feature = {
-                    "type": "Feature",
-                    "id": f"GDACS_{raw_type}_{event_id}_{sub_type}",
-                    "geometry": geom,
-                    "properties": {
-                        "event_id": event_id,
-                        "name": storm_name,
-                        "event_type": event_type,
-                        "raw_event_type": raw_type,
-                        "geometry_sub_type": sub_type,
-                        "alert_level": alert_level,
-                        "alert_score": alert_score,
-                        "country": country,
-                        "description": severity_text,
-                        "from_date": props.get("fromdate", ""),
-                        "to_date": props.get("todate", ""),
-                        "source": "GDACS",
-                        "url": report_url
-                    }
-                }
-                features.append(feature)
-
-                # Queue geometry track & cone fetch for active Tropical Cyclones
-                if raw_type == "TC" and geom_url:
-                    tc_geom_tasks.append(
-                        _fetch_single_cyclone_geometry(
-                            client=client,
-                            geom_url=geom_url,
-                            storm_name=storm_name,
-                            storm_id=event_id,
-                            alert_level=alert_level,
-                            alert_score=alert_score,
-                            country=country,
-                            report_url=report_url
-                        )
-                    )
-
-            # Concurrently resolve track and cone geometries (top active storms)
-            if tc_geom_tasks:
-                tc_results = await asyncio.gather(*tc_geom_tasks[:10], return_exceptions=True)
-                for res in tc_results:
-                    if isinstance(res, list):
-                        features.extend(res)
-
-            logger.info(f"Retrieved {len(features)} GDACS live features (points, tracks, and cones)")
-    except Exception as e:
-        logger.warning(f"GDACS fetch skipped or failed: {e}")
-    return features
+    """Fetch normalized GDACS events via shared cached service (empty list if offline)."""
+    features = await get_cached_gdacs_events(client=client, timeout=7.0)
+    return list(features) if features else []
 
 
 async def _fetch_nasa_eonet_events(client: httpx.AsyncClient) -> List[Dict[str, Any]]:

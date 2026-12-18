@@ -589,3 +589,53 @@ def test_fire_rule_ndvi_missing_defaults_to_allow():
     assert result["confidence"] == 0.65, (
         f"Missing NDVI should default-to-allow — got {result['confidence']}"
     )
+
+
+
+def test_primary_predictor_present():
+    """Plan A-1: /api/predict returns primary_predictor for feed-backed hazards."""
+    resp = client.post(
+        "/api/predict",
+        json={"lat": 18.5, "lon": 107.75, "name": "Test"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "primary_predictor" in data
+    pp = data["primary_predictor"]
+    for h in ("cyclone", "flood", "fire", "storm_surge"):
+        assert h in pp, f"{h} must be present in primary_predictor"
+        entry = pp[h]
+        assert entry["source"] in ("GDACS", "GloFAS", "NASA FIRMS")
+        assert entry["confidence"] in (
+            "high", "medium", "low", "unavailable"
+        )
+    for non_feed in ("heatwave", "drought", "landslide", "lightning"):
+        assert non_feed not in pp, f"{non_feed} should not be in primary_predictor"
+    assert data["cyclone"]["method"] == "rule"
+    assert data["cyclone"]["experimental"] is True
+
+
+def test_primary_predictor_flood_glofas_source():
+    """Plan A-1: flood primary_predictor identifies GloFAS as the source."""
+    resp = client.post(
+        "/api/predict",
+        json={"lat": 20.2961, "lon": 85.8245, "name": "Bhubaneswar"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    pp = data.get("primary_predictor", {})
+    assert "flood" in pp
+    assert pp["flood"]["source"] == "GloFAS"
+
+
+def test_primary_predictor_fire_firms_source():
+    """Plan A-1: fire primary_predictor identifies NASA FIRMS as the source."""
+    resp = client.post(
+        "/api/predict",
+        json={"lat": 18.5, "lon": 107.75, "name": "Test"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    pp = data.get("primary_predictor", {})
+    assert "fire" in pp
+    assert pp["fire"]["source"] == "NASA FIRMS"

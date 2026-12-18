@@ -536,6 +536,7 @@ class MultiModalPredictor:
         glofas_status = glofas_info.get('glofas_status') if glofas_info else None
         glofas_flow = glofas_info.get('flow_rate_cumecs') if glofas_info else None
         glofas_ratio = glofas_info.get('flood_ratio') if glofas_info else None
+        glofas_data_source = glofas_info.get('data_source') if glofas_info else None
 
         glofas_score = 0.0
         if glofas_status == "DANGER":
@@ -575,6 +576,8 @@ class MultiModalPredictor:
             'forecast_rain_24h': round(fc_rain, 1),
             'glofas_status': glofas_status,
             'glofas_discharge_cumecs': glofas_flow,
+            'glofas_ratio': glofas_ratio,
+            'glofas_data_source': glofas_data_source,
             'satellite_contribution': 0.3,
             'weather_contribution': 0.7,
             'features_used': 10,
