@@ -262,6 +262,9 @@ function renderDetailedResults(data, name) {
     // 2. Primary Threat Banner
     renderThreatBanner(data);
 
+    // 2b. Validated External Feed Headline (Plan A-2)
+    renderPrimaryPrediction(data);
+
     // 3. Risk Cards - ALL 8 HAZARDS
     const allHazards = ['cyclone', 'flood', 'drought', 'heatwave', 'lightning', 'landslide', 'storm_surge', 'fire'];
     allHazards.forEach(hazard => {
@@ -302,6 +305,190 @@ function renderThreatBanner(data) {
             ${overrideNote}
         </div>
     `;
+}
+
+function _escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function _primaryIconSvg(kind) {
+    const common = 'viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+    if (kind === 'cyclone') {
+        return `<svg ${common}><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg>`;
+    }
+    if (kind === 'flood' || kind === 'storm_surge') {
+        return `<svg ${common}><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg>`;
+    }
+    if (kind === 'fire') {
+        return `<svg ${common}><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`;
+    }
+    return `<svg ${common}><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>`;
+}
+
+function _formatStormCategory(category) {
+    if (typeof category === 'number') return `Category ${category} `;
+    if (category === 'TD' || category === 'TS') return `${category} `;
+    return '';
+}
+
+function _formatFeedHeadline(hazard, entry, cycloneData) {
+    const src = entry.source || 'FEED';
+    const conf = entry.confidence || 'unavailable';
+    const d = entry.data;
+
+    if (conf === 'unavailable' || !d) {
+        return `${src}: feed unavailable — rule check only`;
+    }
+
+    if (hazard === 'cyclone') {
+        if (!d.nearest_storm_name) {
+            return 'GDACS: No active tropical storms within 1000 km';
+        }
+        const cat = _formatStormCategory(d.category);
+        const dist = d.distance_km != null ? ` — ${d.distance_km} km` : '';
+        const wind = d.max_wind_kmh != null ? `, wind ${d.max_wind_kmh} km/h` : '';
+        const alert = d.alert_level ? `, alert ${d.alert_level}` : '';
+        const cone = d.cone_includes_location ? ' — your location is in the forecast cone' : '';
+        return `GDACS: ${cat}${d.nearest_storm_name}${dist}${wind}${alert}${cone}`;
+    }
+
+    if (hazard === 'flood') {
+        const st = d.glofas_status || 'NORMAL';
+        const flow = d.discharge_cumecs != null ? ` — river discharge ${Number(d.discharge_cumecs).toFixed(1)} m³/s` : '';
+        const ratio = (st === 'DANGER' || st === 'ALERT') && d.ratio_vs_baseline != null
+            ? ` (${d.ratio_vs_baseline}x baseline)`
+            : '';
+        return `GloFAS: ${st}${flow}${ratio}`;
+    }
+
+    if (hazard === 'fire') {
+        const count = Number(d.hotspot_count || 0);
+        const radius = d.radius_km != null ? d.radius_km : 50;
+        if (count > 0) {
+            const noun = count === 1 ? 'hotspot' : 'hotspots';
+            const nearest = d.nearest_hotspot_km != null ? ` (nearest ${d.nearest_hotspot_km} km)` : '';
+            return `NASA FIRMS: ${count} ${noun} within ${radius} km${nearest}`;
+        }
+        return `NASA FIRMS: 0 hotspots within ${radius} km`;
+    }
+
+    if (hazard === 'storm_surge') {
+        const elev = d.coastal_elevation_m != null ? `, coastal elevation ${d.coastal_elevation_m} m` : '';
+        if (!d.nearest_storm_name) {
+            return `GDACS: No active tropical storms within 1000 km${elev}`;
+        }
+        const cat = _formatStormCategory(cycloneData && cycloneData.category);
+        const dist = d.distance_km != null ? ` — ${d.distance_km} km` : '';
+        const cone = d.in_cone ? ' — in forecast cone' : '';
+        return `GDACS: ${cat}${d.nearest_storm_name}${dist}${elev}${cone}`;
+    }
+
+    return `${src}: ${conf}`;
+}
+
+function _formatSupportingRuleLine(hazard, ruleData, feedConf) {
+    const score = ruleData && typeof ruleData.confidence === 'number'
+        ? ruleData.confidence.toFixed(2)
+        : '0.00';
+    if (feedConf === 'unavailable') {
+        return `Local rule check: no feed data — rule score is the sole signal (confidence ${score})`;
+    }
+    const reasons = ruleData && Array.isArray(ruleData.reasons) && ruleData.reasons.length > 0
+        ? ruleData.reasons[0]
+        : 'nominal local thresholds';
+    return `Local rule check: ${reasons} (supporting confidence ${score})`;
+}
+
+function renderPrimaryPrediction(data) {
+    let panel = document.getElementById('primaryPredictionPanel');
+    if (!panel) {
+        const grid = document.querySelector('#results .risk-grid') || document.querySelector('.risk-grid');
+        if (!grid || !grid.parentNode) return;
+        panel = document.createElement('section');
+        panel.id = 'primaryPredictionPanel';
+        panel.className = 'primary-prediction-panel';
+        panel.setAttribute('style', 'display:none;margin:0 0 20px 0;');
+        grid.parentNode.insertBefore(panel, grid);
+    }
+
+    const pp = data && data.primary_predictor;
+    if (!pp || typeof pp !== 'object') {
+        panel.style.display = 'none';
+        panel.innerHTML = '';
+        return;
+    }
+
+    const confStyles = {
+        high: { color: '#10B981', border: 'rgba(16, 185, 129, 0.40)', bg: 'rgba(16, 185, 129, 0.12)', label: 'high' },
+        medium: { color: '#F59E0B', border: 'rgba(245, 158, 11, 0.40)', bg: 'rgba(245, 158, 11, 0.12)', label: 'medium' },
+        low: { color: '#94A3B8', border: '#334155', bg: 'rgba(148, 163, 184, 0.10)', label: 'low' },
+        unavailable: { color: '#EF4444', border: 'rgba(239, 68, 68, 0.40)', bg: 'rgba(239, 68, 68, 0.10)', label: 'unavailable' },
+    };
+
+    const labels = {
+        cyclone: 'Cyclone',
+        flood: 'Flood',
+        fire: 'Wildfire',
+        storm_surge: 'Storm Surge',
+    };
+
+    const cycloneData = pp.cyclone && pp.cyclone.data ? pp.cyclone.data : null;
+    const rowsHtml = ['cyclone', 'flood', 'fire', 'storm_surge']
+        .filter(h => pp[h])
+        .map(h => {
+            const entry = pp[h];
+            const conf = entry.confidence || 'unavailable';
+            const st = confStyles[conf] || confStyles.unavailable;
+            const src = _escapeHtml(entry.source || 'FEED');
+            const headline = _escapeHtml(_formatFeedHeadline(h, entry, cycloneData));
+            const ruleLine = _escapeHtml(_formatSupportingRuleLine(h, data[h], conf));
+
+            return `
+                <div class="primary-feed-row" data-hazard="${h}" style="padding:12px 14px;border:1px solid #334155;border-radius:6px;background:#0F172A;transition:border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);">
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <span style="color:#00E5FF;display:inline-flex;align-items:center;">${_primaryIconSvg(h)}</span>
+                            <span style="font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;color:#F8FAFC;">${labels[h]}</span>
+                            <span class="primary-feed-source" style="font-family:'JetBrains Mono',monospace;font-variant:small-caps;text-transform:uppercase;font-size:11px;letter-spacing:0.06em;color:#00E5FF;border:1px solid #334155;padding:1px 6px;border-radius:3px;">${src}</span>
+                            <span class="primary-feed-badge" style="font-family:'JetBrains Mono',monospace;text-transform:uppercase;font-size:10px;letter-spacing:0.05em;color:#00E5FF;border:1px solid #00E5FF;padding:1px 5px;border-radius:3px;">primary</span>
+                        </div>
+                        <span class="primary-confidence-tag" style="font-family:'JetBrains Mono',monospace;font-size:11px;text-transform:uppercase;color:${st.color};background:${st.bg};border:1px solid ${st.border};padding:2px 8px;border-radius:3px;">${st.label}</span>
+                    </div>
+                    <div class="primary-feed-headline" style="font-family:'Inter',sans-serif;font-size:14px;font-weight:500;color:#F8FAFC;line-height:1.45;">${headline}</div>
+                    <div class="supporting-rule-line" style="font-family:'Inter',sans-serif;font-size:12px;color:#94A3B8;margin-top:4px;line-height:1.4;">${ruleLine}</div>
+                </div>
+            `;
+        })
+        .join('');
+
+    if (!rowsHtml) {
+        panel.style.display = 'none';
+        panel.innerHTML = '';
+        return;
+    }
+
+    panel.innerHTML = `
+        <div style="background:#0F172A;border:1px solid #334155;border-radius:8px;padding:16px 20px;">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                <div>
+                    <div style="display:flex;align-items:center;gap:8px;color:#00E5FF;">
+                        ${_primaryIconSvg('header')}
+                        <h3 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;letter-spacing:0.02em;color:#F8FAFC;text-align:left;">PRIMARY PREDICTION — VALIDATED EXTERNAL FEEDS</h3>
+                    </div>
+                    <p style="margin:4px 0 0 0;font-family:'Inter',sans-serif;font-size:12px;color:#94A3B8;text-align:left;">Headline forecast signals from GDACS, Open-Meteo GloFAS, and NASA FIRMS; experimental local rule checks appear below as supporting evidence.</p>
+                </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr;gap:10px;">
+                ${rowsHtml}
+            </div>
+        </div>
+    `;
+    panel.style.display = 'block';
 }
 
 function updateRiskCard(type, riskData) {

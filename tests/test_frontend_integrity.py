@@ -51,3 +51,22 @@ def test_frontend_wires_real_metrics_and_terrain():
     assert "/analytics/summary" in analytics_js
     assert "data_source" in map_js
     assert "slope_available" in map_js
+
+
+
+def test_prediction_js_renders_primary_predictor():
+    """Plan A-2: prediction.js renders the primary_predictor field."""
+    pred_js = (FRONTEND_DIR / "js" / "prediction.js").read_text(encoding="utf-8")
+    assert "primary_predictor" in pred_js, (
+        "prediction.js must reference primary_predictor"
+    )
+    assert "GDACS" in pred_js or "GloFAS" in pred_js or "FIRMS" in pred_js, (
+        "prediction.js must reference at least one feed source name"
+    )
+
+
+def test_readme_documents_prediction_architecture():
+    """Plan A-2: README documents prediction via integration."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "primary_predictor" in readme or "validated feed predictions" in readme.lower()
+    assert "GDACS" in readme and "GloFAS" in readme and "FIRMS" in readme

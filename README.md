@@ -10,6 +10,17 @@ ORION is a multi-hazard disaster monitoring and decision-support platform combin
 - Exposure and vulnerability weighting in [`backend/services/exposure_vulnerability.py`](backend/services/exposure_vulnerability.py) may adjust the final `overall_risk_level`; `/api/predict` returns `pre_override_risk_level`, `override_applied`, `model_source`, and `raw_hazard_confidence`.
 - Grounded system audit findings and known gaps are documented in [`AUDIT.md`](AUDIT.md) and [`BLOCKERS.md`](BLOCKERS.md).
 
+## Prediction architecture
+
+ORION predicts all 8 disasters via two layers:
+
+- **Validated feed predictions (primary)** — 4 hazards use authoritative external forecasts integrated as the headline prediction: cyclone and storm surge via GDACS, flood via GloFAS, fire via NASA FIRMS. Surfaced in `/api/predict` as `primary_predictor` (source, confidence, data) and rendered as the headline in the prediction UI.
+- **Rule-based local checks (supporting)** — all 8 hazards have deterministic rule scores that confirm the feed prediction locally or provide a fallback when the feed is unavailable. Marked `experimental: true` (see [`AUDIT.md`](AUDIT.md) Sections `1.a–1.e`).
+
+When a feed is unavailable, `primary_predictor.<hazard>.confidence` is `"unavailable"` — the rule score becomes the sole signal.
+
+See [`AUDIT.md`](AUDIT.md) Section 2 for the full "prediction via integration" architecture.
+
 ## Stack
 
 - **Backend:** FastAPI 0.141.1, Uvicorn 0.51.0, SQLAlchemy 2.0.54, SQLite ([`sdars_database.db`](backend/db/database.py))

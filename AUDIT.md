@@ -315,7 +315,107 @@ exposure/routing/alerting layer**.
 
 ---
 
-## 2. Contradictions Between Documentation and Code
+## 2. Prediction architecture — "Prediction via integration"
+
+ORION predicts all 8 hazards. The prediction architecture has two
+layers:
+
+### 2.a — Validated feed predictions (primary)
+
+For the 4 hazards where an authoritative external forecast exists,
+the platform integrates the validated agency prediction as the
+primary predictor. These are the same predictions FEMA, Google
+Crisis Response, and national disaster systems use.
+
+| Hazard | Primary predictor | What the feed provides |
+|---|---|---|
+| Cyclone | **GDACS** | Track positions, intensity, cone of uncertainty, alert level |
+| Flood | **GloFAS** | River discharge forecast, ratio vs baseline, DANGER/ALERT/NORMAL |
+| Fire | **NASA FIRMS** | Active hotspot detections within 50 km |
+| Storm surge | **GDACS** | Cyclone track + intensity + coastal elevation |
+
+The platform surfaces these via `/api/predict`'s `primary_predictor`
+field (commit `295d75a`) and renders them as the headline in the
+prediction UI (Plan A-2).
+
+GDACS fetch details: `backend/services/gdacs_service.py` — 900s TTL
+cache, per-event-loop `asyncio.Lock` stampede guard, 3s non-blocking
+timeout inside `/api/predict`, `iscurrent` filter (only currently-active
+tropical cyclones are surfaced), Saffir-Simpson category derivation
+from max wind, ray-casting point-in-polygon cone check.
+
+When a feed is unavailable: `primary_predictor.<hazard>.confidence =
+"unavailable"` and `data = null` — the UI shows `"feed unavailable —
+rule check only"`, and the rule score becomes the sole signal.
+
+### 2.b — Rule-based local checks (supporting)
+
+For all 8 hazards, the deterministic rule engine provides supporting
+local evidence — confirming the feed prediction matches local
+conditions, or providing a fallback when the feed is unavailable.
+
+| Hazard | Rule | Validated? |
+|---|---|---|
+| Cyclone | pressure/gust + tropical band (`\|lat\| < 40`) + elevation (`< 500m`) filters | experimental (AUDIT.md 1.a) |
+| Flood | GloFAS + precip thresholds + soil moisture gate | experimental (1.b) |
+| Fire | NDVI-gated (`> 0.25`) temp/RH rule + FIRMS hotspot | experimental (1.e) |
+| Heatwave | NWS Heat Index (Rothfusz/Steadman) + sustained-anomaly gate | experimental (1.c) |
+| Drought | soil + 30d precip + anomaly gate | experimental (1.d) |
+| Landslide | slope + soil moisture + rain thresholds | experimental (1.e) |
+| Storm surge | pressure + elevation thresholds | experimental (1.e) |
+| Lightning | dew point + wind gusts + precip storm thresholds (untested in EM-DAT) | experimental (1.e) |
+
+All 8 rules remain `experimental: true` — per Sections 1.a-1.e, no
+rule has been validated against historical events (EM-DAT validation
+failed for fire/landslide/storm_surge; ML relabels failed for
+cyclone/flood/heatwave/drought).
+
+### 2.c — What the platform's value is
+
+The platform's value is the **last mile**, not the forecast:
+
+- **Integration** — 4 validated external predictions + 4 rule checks
+  + exposure/vulnerability weighting + geofenced alerting + evacuation
+  routing + shelter lookup in one API and UI
+- **Exposure weighting** — population density, infrastructure,
+  historical disaster frequency combined with hazard score into an
+  impact risk level (`pre_override_risk_level` / `override_applied`
+  fields surface the override transparently)
+- **Alerting** — geofenced SMTP dispatch based on zone polygons
+- **Routing** — OSRM pathfinding penalized by road obstructions and
+  crowd reports
+- **Shelters** — Overpass emergency shelter lookup
+
+The platform does not attempt to beat meteorological agencies at
+their own forecast. It integrates their validated predictions and
+applies them locally — which is how operational disaster systems
+work.
+
+### 2.d — The complete picture
+
+Every hazard prediction has a clear, honest source:
+
+- **4 feed-backed hazards** (cyclone, flood, fire, storm_surge):
+  validated agency prediction surfaced as `primary_predictor` +
+  rule check as supporting evidence
+- **4 rule-only hazards** (heatwave, drought, landslide, lightning):
+  deterministic rule score, marked `experimental: true`, no
+  external feed
+
+The platform's honest claim: *"ORION predicts all 8 disasters —
+4 via validated agency feeds (GDACS, GloFAS, NASA FIRMS), 4 via
+experimental rule checks — combined with exposure weighting,
+geofenced alerting, evacuation routing, and shelter lookup."*
+
+This is the "prediction via integration" architecture. Own ML was
+tested for 3 hazards with independent labels (cyclone/flood/heatwave)
+and retired after structural failures (Sections 1.a-1.c); drought
+retired preemptively (1.d); rule validation failed for 3 more
+hazards (1.e). The feed-based prediction is the validated layer.
+
+---
+
+## 3. Contradictions Between Documentation and Code
 
 1. **Neural Network vs. Decision Trees / Random Forests / Keras .h5**
    - *Documentation:* `SDARS_Architecture_Overview.md:14` states: *"Hazard Prediction Model: A multi-layered neural network that calculates risk levels..."*
@@ -360,7 +460,7 @@ exposure/routing/alerting layer**.
 
 ---
 
-## 3. Analysis of the 13 Multi-Modal Model Features
+## 4. Analysis of the 13 Multi-Modal Model Features
 
 The unified feature extraction schema in `backend/ai_models/multi_modal_predictor.py:82-118` builds a 13-feature vector:
 `['temp', 'hum', 'wind', 'wind_gusts', 'pressure', 'soil_moisture', 'rain_1h', 'forecast_rain_24h', 'elevation', 'slope', 'ndvi', 'ndwi', 'hotspots']`
@@ -383,7 +483,7 @@ The unified feature extraction schema in `backend/ai_models/multi_modal_predicto
 
 ---
 
-## 4. External API Catalog, Timeouts, and Failure Behavior
+## 5. External API Catalog, Timeouts, and Failure Behavior
 
 | API Endpoint | Where Called (File:Line) | Purpose | Timeout | Failure & Error Handling Behavior |
 |---|---|---|---|---|
@@ -404,7 +504,7 @@ The unified feature extraction schema in `backend/ai_models/multi_modal_predicto
 
 ---
 
-## 5. Database Audit: `sdars_database.db` (Seed vs. Live Data)
+## 6. Database Audit: `sdars_database.db` (Seed vs. Live Data)
 
 The system maintains two SQLite database files: `sdars_database.db` (root) and `backend/sdars_database.db`. Both share identical schemas managed by SQLAlchemy in `backend/db/database.py`.
 
