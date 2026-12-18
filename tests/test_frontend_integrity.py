@@ -27,6 +27,18 @@ def test_frontend_no_fabricated_metrics():
         for pat in banned_patterns:
             assert not pat.search(content), f"Found banned pattern {pat.pattern!r} in {path.name}"
 
+    prediction_banned = [
+        re.compile(r"XGBoost \+ Physics Active"),
+        re.compile(r"Evaluating Calibrated XGBoost"),
+        re.compile(r"Neural Link Error"),
+        re.compile(r"CAPE / Humidity Proxy"),
+        re.compile(r"Calibrated XGBoost • Loading"),
+    ]
+    for path in (FRONTEND_DIR / "prediction.html", FRONTEND_DIR / "js" / "prediction.js"):
+        content = path.read_text(encoding="utf-8")
+        for pat in prediction_banned:
+            assert not pat.search(content), f"Found banned pattern {pat.pattern!r} in {path.name}"
+
 
 def test_frontend_orion_branding():
     """Ensure visible HTML titles and headings use ORION rather than legacy SDARS branding."""
@@ -70,3 +82,9 @@ def test_readme_documents_prediction_architecture():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "primary_predictor" in readme or "validated feed predictions" in readme.lower()
     assert "GDACS" in readme and "GloFAS" in readme and "FIRMS" in readme
+
+
+def test_prediction_js_renders_retired_ml_label():
+    """UI-honesty A: prediction.js renders Rule-Based (ML Retired) for retired ML hazards."""
+    pred_js = (FRONTEND_DIR / "js" / "prediction.js").read_text(encoding="utf-8")
+    assert "Rule-Based (ML Retired)" in pred_js

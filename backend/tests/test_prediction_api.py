@@ -45,7 +45,7 @@ def test_prediction_response_has_provenance_fields():
 
     # Top-level provenance fields
     assert "model_source" in data
-    assert data["model_source"] in ("standard_ml_and_rules", "physics_fallback")
+    assert data["model_source"] in ("feeds_and_rules", "physics_fallback")
     assert "pre_override_risk_level" in data
     assert "override_applied" in data
     assert isinstance(data["override_applied"], bool)

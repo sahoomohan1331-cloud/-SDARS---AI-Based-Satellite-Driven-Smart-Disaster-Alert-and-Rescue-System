@@ -1088,9 +1088,9 @@ class MultiModalPredictor:
         gusts = float(features['wind_gusts'].iloc[0])
         press_change = weather_changes.get('pressure_change_12h', 0)
 
-        # CAPE Thermodynamic Instability
+        # Thermodynamic temperature / dew-point proxy (CAPE is unavailable in Open-Meteo ERA5)
         if temp > 29 and dew > 21:
-            reasons.append(f"Thermodynamics: Severe CAPE instability (Temp: {temp:.1f}°C, Dew Point: {dew:.1f}°C) — high lightning discharge potential")
+            reasons.append(f"Thermodynamics: High temperature & dew point proxy (Temp: {temp:.1f}°C, Dew Point: {dew:.1f}°C; CAPE unavailable) — high lightning discharge potential")
         elif temp > 27 and dew > 19:
             reasons.append(f"Thermodynamics: Elevated convective potential (Dew Point: {dew:.1f}°C)")
 

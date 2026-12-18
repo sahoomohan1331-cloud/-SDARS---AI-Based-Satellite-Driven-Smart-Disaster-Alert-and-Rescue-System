@@ -973,7 +973,7 @@ body::before {
 }
 
 .neural-reasoning::before {
-    content: 'NEURAL LOG >';
+    content: 'TELEMETRY LOG >';
     position: absolute;
     top: -10px;
     left: 10px;

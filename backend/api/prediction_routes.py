@@ -331,7 +331,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
         else:
             print("✅ Successfully fused REAL NASA MODIS & EONET satellite data!")
         
-        # 5. Calibrated Real-Data XGBoost ML Model (1990-2025)
+        # 5. Rule-Based Hazard Scoring (all ML models retired; external feeds merged below)
         _fallback_used = False
         try:
             predictions = predictor.predict_all_disasters(
@@ -341,8 +341,8 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                 weather_changes=weather_changes
             )
             predictions['status'] = 'success'
-            predictions['model_type'] = 'Calibrated Real-Data XGBoost Model (1990-2025)'
-            predictions['system_banner'] = 'ORION Multi-Hazard AI — Calibrated ERA5 Reanalysis Decision Engine'
+            predictions['model_type'] = 'Rule-Based Engine + External Feeds (ML Retired)'
+            predictions['system_banner'] = 'ORION Decision Support — Live Feeds & Experimental Physics Rules'
         except Exception as e:
             _fallback_used = True
             logger.exception("Predictor ML error, falling back to physics engine: %s", e)
@@ -363,7 +363,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
         predictions['location_name'] = name
         predictions['current_weather'] = current_weather
         predictions['model_source'] = (
-            'physics_fallback' if _fallback_used else 'standard_ml_and_rules'
+            'physics_fallback' if _fallback_used else 'feeds_and_rules'
         )
 
         # Per-hazard method: "ml" for trained models, "rule" for rule-based,

@@ -1,6 +1,6 @@
 /**
- * ORION Prediction Tool - Advanced Analysis Engine
- * Handles Multi-Modal AI inference and Satellite Spectral visualization
+ * ORION Prediction Tool - External Feed & Rule Evaluation Client
+ * Handles feed-backed hazard headlines, rule-based checks, and metric provenance
  */
 
 // Initialize Chart.js defaults
@@ -15,7 +15,7 @@ console.log(" API Connection Point:", API_BASE_URL);
 window.onerror = function (message, source, lineno, colno, error) {
     console.error("ORION JS Error:", message, "at", source, ":", lineno);
     if (window.showError) {
-        showError(`Neural Link Error: ${message.split(':').pop()}`);
+        showError(`Analysis Error: ${message.split(':').pop()}`);
     }
     return false;
 };
@@ -25,8 +25,6 @@ function toggleManualInput(e) {
     const zone = document.getElementById('manualInput');
     if (zone) zone.classList.toggle('hidden');
 }
-
-let spectralChart = null;
 
 // New: History loading with safe data attributes (XSS Fix)
 async function loadHistorySidebar() {
@@ -157,18 +155,16 @@ async function runPrediction() {
             throw new Error("Invalid AI Response Structure");
         }
 
-        // Show Neural Log Evidence
         const logLines = [
-            `INITIATING MULTI-MODAL FUSION ENGINE...`,
+            `QUERYING LIVE FEEDS & WEATHER API...`,
             `TARGET: ${name} [${lat}, ${lon}]`,
             `CONNECTING TO NASA VIIRS SATELLITE...`,
             `SATELLITE DATA RECEIVED: ${(data.fire && data.fire.reasons) ? (data.fire.reasons[0] || 'No thermal alerts') : 'Data link stable'}`,
             `FETCHING OPEN-METEO ATMOSPHERIC DATA...`,
             `WEATHER VECTOR: Temp=${data.current_weather?.temperature || '??'}C, Humid=${data.current_weather?.humidity || '??'}%`,
-            `RUNNING CALIBRATED XGBOOST & PHYSICS ENGINE...`,
+            `EVALUATING EXPERIMENTAL PHYSICS RULES...`,
             `INFERENCE COMPLETE: Primary Threat = ${data.primary_threat.toUpperCase()}`,
-            `CONFIDENCE SCORE: ${Math.round((data[data.primary_threat]?.confidence || 0) * 100)}%`,
-            `GENERATING SPECTRAL SIGNATURE...`
+            `CONFIDENCE SCORE: ${Math.round((data[data.primary_threat]?.confidence || 0) * 100)}%`
         ];
         writeToNeuralLog(logLines);
 
@@ -275,9 +271,6 @@ function renderDetailedResults(data, name) {
 
     // 4. Weather Conditions
     renderWeatherGrid(data.current_weather);
-
-    // 5. NEW: Satellite Spectral Analysis Chart (The "Wow" Factor)
-    renderSpectralAnalysis(data);
 
     // Scroll to results
     document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
@@ -587,7 +580,24 @@ async function loadVerifiedModelMetrics() {
 
         Object.entries(hazards).forEach(([hazard, m]) => {
             const metaEl = document.getElementById(`${hazard}ModelMeta`);
-            if (!metaEl || typeof m.pr_auc !== 'number') return;
+            if (!metaEl) return;
+
+            if (m.pr_auc === null || m.method === 'rule' || typeof m.pr_auc !== 'number') {
+                let text = 'Rule-Based (ML Retired)';
+                const ret = m.ml_retirement || {};
+                if (typeof ret.pr_auc === 'number' && !ret.structural_assumption) {
+                    text += ` • Honest test AP ${(ret.pr_auc * 100).toFixed(1)}% (retired)`;
+                } else if (ret.structural_assumption) {
+                    text += ' • Preemptively retired';
+                }
+                if (m.experimental) {
+                    text += ' • [EXPERIMENTAL]';
+                }
+                metaEl.textContent = text;
+                metaEl.style.color = '#94A3B8';
+                return;
+            }
+
             const prPct = (m.pr_auc * 100).toFixed(1);
             const recPct = (m.recall * 100).toFixed(1);
             const brier = typeof m.brier_score === 'number' ? m.brier_score.toFixed(3) : '--';
@@ -596,17 +606,20 @@ async function loadVerifiedModelMetrics() {
             metaEl.style.color = m.experimental ? '#f59e0b' : '#00e5ff';
         });
 
-        const bannerDesc = document.getElementById('provenanceBannerDesc');
-        if (bannerDesc && metrics.test_period) {
-            bannerDesc.textContent = `Temporal holdout (${metrics.test_period}, ${(metrics.test_samples || 0).toLocaleString()} observations) over ${metrics.train_period || 'historical'} ERA5 training data`;
-        }
-        const statCount = document.getElementById('provenanceStationCount');
-        const statSub = document.getElementById('provenanceStationSub');
-        if (statCount && metrics.feature_count) {
-            statCount.textContent = `${metrics.feature_count} Features`;
-        }
-        if (statSub && metrics.train_samples) {
-            statSub.textContent = `${metrics.train_samples.toLocaleString()} Train Rows`;
+        const hasActiveMl = Object.values(hazards).some(m => typeof m.pr_auc === 'number' && m.method !== 'rule');
+        if (hasActiveMl) {
+            const bannerDesc = document.getElementById('provenanceBannerDesc');
+            if (bannerDesc && metrics.test_period) {
+                bannerDesc.textContent = `Temporal holdout (${metrics.test_period}, ${(metrics.test_samples || 0).toLocaleString()} observations) over ${metrics.train_period || 'historical'} ERA5 training data`;
+            }
+            const statCount = document.getElementById('provenanceStationCount');
+            const statSub = document.getElementById('provenanceStationSub');
+            if (statCount && metrics.feature_count) {
+                statCount.textContent = `${metrics.feature_count} Features`;
+            }
+            if (statSub && metrics.train_samples) {
+                statSub.textContent = `${metrics.train_samples.toLocaleString()} Train Rows`;
+            }
         }
     } catch (err) {
         console.warn('[ORION] Unable to load verified model metrics:', err);
@@ -650,60 +663,6 @@ function renderWeatherGrid(w) {
             </div>
         </div>
     `).join('');
-}
-
-function renderSpectralAnalysis(data) {
-    // Add a canvas if it doesn't exist
-    let container = document.querySelector('.weather-details');
-    if (!container) return; // Silent return if container is missing
-    let chartContainer = document.getElementById('spectralContainer');
-
-    if (!chartContainer) {
-        chartContainer = document.createElement('div');
-        chartContainer.id = 'spectralContainer';
-        chartContainer.className = 'spectral-analysis-card';
-        chartContainer.innerHTML = `
-            <h3>Multispectral Satellite Signature</h3>
-            <p style="color: #6b7a99; font-size: 12px; margin-bottom: 20px;">AI analysis of Sentinel-2 and VIIRS spectral bands</p>
-            <div style="height: 300px;"><canvas id="spectralChart"></canvas></div>
-        `;
-        container.appendChild(chartContainer);
-    }
-
-    const ctx = document.getElementById('spectralChart').getContext('2d');
-
-    if (spectralChart) spectralChart.destroy();
-
-    // Generate pseudo-spectral data based on risks
-    const isFire = data.primary_threat === 'fire';
-    const isFlood = data.primary_threat === 'flood';
-
-    spectralChart = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: ['Blue (B2)', 'Green (B3)', 'Red (B4)', 'NIR (B8)', 'SWIR1 (B11)', 'SWIR2 (B12)', 'Thermal (T1)'],
-            datasets: [{
-                label: 'AI-Derived Spectral Profile',
-                data: data.spectral_signature || [0.1, 0.2, 0.15, 0.4, 0.2, 0.1, 0.3],
-                borderColor: '#00f2ff',
-                backgroundColor: 'rgba(102, 126, 234, 0.2)',
-                borderWidth: 3,
-                tension: 0.4,
-                fill: true,
-                pointBackgroundColor: '#fff',
-                pointRadius: 5
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                y: { beginAtZero: true, max: 1.0, grid: { color: 'rgba(255,255,255,0.05)' } },
-                x: { grid: { display: false } }
-            },
-            plugins: { legend: { display: false } }
-        }
-    });
 }
 
 function exportResults() {
