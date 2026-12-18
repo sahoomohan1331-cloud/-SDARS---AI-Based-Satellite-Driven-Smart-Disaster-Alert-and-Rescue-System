@@ -413,6 +413,81 @@ and retired after structural failures (Sections 1.a-1.c); drought
 retired preemptively (1.d); rule validation failed for 3 more
 hazards (1.e). The feed-based prediction is the validated layer.
 
+### 2.e — Plan B (own ML) data availability check — blocked
+
+After Plan A completed the feed-based prediction architecture
+(Section 2), a data exploration was run for the most tractable
+own-ML candidate: heatwave with coordinate-level impact-based labels.
+**The exploration found no viable path — Plan B is blocked by data
+availability.**
+
+**The 3.3a failure was country-level aliasing.** EM-DAT heatwave
+events (`344` globally; `44` in our 17 mapped countries, `1990–2024`)
+have `0` latitude/longitude coordinates (`0/344`). `6/12` (`50%`) of
+`2019–2024` test-window heatwaves lack any `Location` text, and
+geocoding the `Location`/`Admin Units` text yields only **1/12 test
+events** (`2023-0364-USA`, Texas multi-state) overlapping our 66 grid
+points — the remaining test events fall outside our sparse
+Alpine/Siberian/northern-Quebec/rural points.
+
+**Every alternative label source fails on one of three dimensions:**
+
+| Candidate | Coordinate-level? | Impact-based? | Test coverage | Verdict |
+|---|---|---|---|---|
+| EM-DAT `Location`/`Admin Units` | text only (`0` lat/lon) | Yes | `1/12` events | **Blocked** (`50%` missing test text) |
+| `GDIS` / `SHEDIS-Temperature` (`doi:10.7910/DVN/WNOTTC`) | polygons | Yes | `0` test rows (ends `2018`) | **Blocked** (no test coverage) |
+| `LLM-GeoDis` (`doi:10.5281/zenodo.24011551`, `46 GB`) | Admin1–2 + Wikidata | Yes | `1/12` events | **Blocked** (inherits EM-DAT gaps) |
+| `Wikimpacts 1.0` (`doi:10.17043/li-2025-wikimpacts-1.0.final`) | GeoJSON admin areas | Yes (NLP) | sparse post-1990 heatwaves | **Blocked** (insufficient events) |
+| `PKL2020` / `WEXA` / `Dheed` / `ERA5-HEAT` | gridded | **No** (temp-threshold) | full | **Blocked** (circular labels) |
+| Attribution studies (`NatVarCausal`) | analogue domains | No | `27` events | **Blocked** (too sparse) |
+| `MCC` / Zhao et al. mortality | city / `0.5°` grid | restricted / modeled | — | **Blocked** (not public / modeled) |
+
+**Finding:** No open, global, coordinate-level, impact-based
+heatwave catalog exists for `1990–2025` at 66-point coverage.
+Training on temperature-derived gridded labels would recreate the
+circular-label problem documented in Section 1.c (heatwave ML
+PR-AUC `0.7207 -> 0.0578` after honest relabeling).
+
+**This closes Plan B for all 4 own-ML candidates** (heatwave was
+the most tractable — point-local physics, 58k positives originally,
+clear failure diagnosis from `3.3a`). Fire needs a coordinate-level
+impact-based fire catalog (EM-DAT fire events share the same
+country-aliasing problem); drought needs coordinate-level drought
+impact events (SPEI is temperature/precip-derived -> circular);
+landslide needs DEM slope coverage (`1/66` points >= 15 deg) and
+rainfall intensity-duration data. All are structurally blocked at
+this data scale.
+
+**The complete project state:**
+
+- **Plan A (prediction via integration)** — **complete.** All 8
+  hazards evaluated: 4 via validated agency feeds (GDACS, GloFAS,
+  NASA FIRMS), 4 via experimental rule checks, plus exposure
+  weighting, geofenced alerting, evacuation routing, and shelter
+  lookup. Documented in Section 2.
+- **Plan B (own ML)** — **closed.** 3 hazards tested with independent
+  labels -> all failed structurally (Sections 1.a–1.c); 1 retired
+  preemptively (1.d); 3 rule validations failed (1.e); the last
+  remaining own-ML candidate (heatwave at coordinate resolution) is
+  blocked by data availability (this section).
+- **No validated own-ML hazard exists.** All 8 remain
+  `experimental: true` in `EXPERIMENTAL_HAZARDS`.
+
+**What would be needed to make own ML viable:**
+1. A coordinate-level, impact-based catalog for each hazard (does
+   not exist in the public domain at this coverage)
+2. Denser grid coverage (`>66` points — likely `500–2,000`) to
+   coincide with where impact events actually occur
+3. Hazard-specific structural features (spatial gradients for
+   cyclone, watershed integration for flood, fuel indices for fire,
+   DEM slope for landslide)
+
+**The honest platform identity:** trusted-feed integrator (GDACS,
+GloFAS, FIRMS, EONET) + rule engine (experimental, unvalidated) +
+exposure/routing/alerting layer. Own ML is not used for prediction
+at 66-point / 25km coverage — the failures are structural, not
+tuning problems, and the last viable data path is blocked.
+
 ---
 
 ## 3. Contradictions Between Documentation and Code

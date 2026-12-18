@@ -34,3 +34,27 @@ Open-Meteo Historical Weather API (`/v1/archive`) queries for variable `cape` re
 
 ### Resolution
 In strict accordance with project rules against proxy or estimated substitutions, CAPE is omitted from the historical weather feature schema in `weather_6h.parquet` rather than substituting an arbitrary proxy. If thermodynamic soundings or regional mesoscale reanalysis (e.g. IMD NCUM reanalysis) become programmatically accessible, convective instability metrics will be incorporated.
+
+
+---
+
+## 3. Plan B (own ML) — blocked by data availability (2026-12-18)
+
+**Status:** BLOCKED / CLOSED  
+**Impacted Hazard:** Heatwave & Own-ML Track (`fire`, `flood`, `cyclone`, `drought`, `heatwave`, `landslide`)  
+**Date Logged:** 2026-12-18  
+
+Own ML for heatwave (the most tractable candidate) is blocked by
+data availability. No open, global, coordinate-level, impact-based
+heatwave catalog exists for 1990–2025 at 66-point coverage:
+
+- EM-DAT heatwave events: `0/344` have lat/lon (`0/44` in-country), `50%` (`6/12`) of `2019–2024` test events have no `Location` text; geocoding gives only `1/12` test events (`2023-0364-USA`, Texas multi-state) overlapping a grid point
+- `GDIS` / `SHEDIS-Temperature` (`doi:10.7910/DVN/WNOTTC`): subnational impact-based but end in `2018` (`0` test rows)
+- `LLM-GeoDis` (`doi:10.5281/zenodo.24011551`, `46 GB`): inherits EM-DAT's missing-text problem (`1/12` test overlap)
+- `PKL2020` / `WEXA` / `Dheed` / `ERA5-HEAT`: temperature-threshold derived -> circular labels
+- Attribution studies (`NatVarCausal`): `27` events, too sparse
+
+Fire, drought, and landslide face the same or worse data availability and coverage constraints. See `AUDIT.md` Section 2.e for the full exploration.
+
+### What Would Be Needed
+Coordinate-level, impact-based catalogs for each hazard (unavailable in the public domain across 1990–2025 at global coverage), denser grid coverage (500+ points coinciding with impact footprints), and hazard-specific structural features.
