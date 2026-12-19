@@ -324,3 +324,61 @@ def test_subscribe_blocks_other_users_email(operator_headers):
         headers=operator_headers,
     )
     assert resp.status_code == 403
+
+
+def test_get_settings_requires_auth():
+    resp = client.get("/api/settings")
+    assert resp.status_code == 401
+
+
+def test_get_settings_redacts_smtp_password(admin_headers, operator_headers):
+    sentinel = "SECRET_SMTP_PASSWORD_SENTINEL_XYZ"
+    r = client.post(
+        "/api/settings/update",
+        json={"smtp_server": "smtp.gmail.com", "smtp_password": sentinel},
+        headers=admin_headers,
+    )
+    assert r.status_code == 200
+
+    # Operator GET -> 200, secret redacted + configured flag
+    r2 = client.get("/api/settings", headers=operator_headers)
+    assert r2.status_code == 200
+    assert sentinel not in r2.text, "smtp_password leaked to operator"
+    data = r2.json()
+    assert data.get("smtp_password") == "***"
+    assert data.get("smtp_password_configured") is True
+    assert data.get("smtp_server") == "smtp.gmail.com"
+
+    # Admin GET -> still redacted (write-only secret)
+    r3 = client.get("/api/settings", headers=admin_headers)
+    assert r3.status_code == 200
+    assert sentinel not in r3.text, "smtp_password leaked to admin"
+    assert r3.json().get("smtp_password") == "***"
+    assert r3.json().get("smtp_password_configured") is True
+
+    # Clean up (isolated test DB)
+    client.post(
+        "/api/settings/update",
+        json={"smtp_password": ""},
+        headers=admin_headers,
+    )
+
+
+def test_get_settings_redacts_alert_email_to_for_operator(admin_headers, operator_headers):
+    sentinel_email = "sentinel_recipient@example.invalid"
+    r_put = client.post(
+        "/api/settings/update",
+        json={"alert_email_to": sentinel_email},
+        headers=admin_headers,
+    )
+    assert r_put.status_code == 200
+
+    r = client.get("/api/settings", headers=operator_headers)
+    assert r.status_code == 200
+    assert sentinel_email not in r.text
+    assert r.json().get("alert_email_to") == "***"
+    assert r.json().get("alert_email_to_configured") is True
+
+    r2 = client.get("/api/settings", headers=admin_headers)
+    assert r2.status_code == 200
+    assert r2.json().get("alert_email_to") == sentinel_email

@@ -713,13 +713,15 @@ async function openSettingsModal() {
 
     // Fetch current settings
     try {
-        const response = await fetch(`${API_BASE_URL}/settings`);
+        const token = localStorage.getItem('orion_token');
+        const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+        const response = await fetch(`${API_BASE_URL}/settings`, { headers });
         if (response.ok) {
             const settings = await response.json();
-            // Fill form
+            // Fill form (skip redacted placeholders so saving never overwrites real values)
             const fields = ['smtp_server', 'smtp_port', 'smtp_user', 'smtp_password', 'alert_email_to'];
             fields.forEach(field => {
-                if (settings[field]) {
+                if (settings[field] && settings[field] !== '***') {
                     document.getElementById(field).value = settings[field];
                 }
             });

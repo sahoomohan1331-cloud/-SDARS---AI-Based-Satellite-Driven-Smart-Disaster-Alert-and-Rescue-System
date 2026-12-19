@@ -134,11 +134,28 @@ class SettingsUpdate(BaseModel):
 # ... existing code ...
 
 @app.get("/api/settings")
-async def get_settings(db: Session = Depends(get_db)):
-    """Fetch current system configuration"""
+async def get_settings(
+    db: Session = Depends(get_db),
+    _user=Depends(require_operator),
+):
+    """Fetch current system configuration with secrets redacted (operator or admin)."""
     from db.database import SystemSettings
     settings = db.query(SystemSettings).all()
-    return {s.key: s.value for s in settings}
+    is_admin = _user.get("role") == "admin"
+    out = {}
+    for s in settings:
+        k = str(s.key)
+        k_low = k.lower()
+        is_secret = any(tok in k_low for tok in ("password", "secret", "token", "key"))
+        if is_secret:
+            out[k] = "***"
+            out[f"{k}_configured"] = bool(s.value)
+        elif k == "alert_email_to" and not is_admin:
+            out[k] = "***"
+            out[f"{k}_configured"] = bool(s.value)
+        else:
+            out[k] = s.value
+    return out
 
 @app.post("/api/settings/update")
 async def update_settings(
