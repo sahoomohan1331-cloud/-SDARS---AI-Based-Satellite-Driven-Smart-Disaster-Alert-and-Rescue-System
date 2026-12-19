@@ -738,3 +738,136 @@ def test_firms_log_does_not_leak_map_key(monkeypatch, caplog):
     assert result_exc is None
     assert fake_key not in caplog.text
     assert "<REDACTED>" in caplog.text
+
+
+def test_modis_imagery_does_not_fabricate_indices_or_temperature(monkeypatch):
+    """Phase 2.1: rendered 8-bit MODIS PNGs must not yield fake NDVI/NDWI or °C values."""
+    from io import BytesIO
+    from unittest.mock import MagicMock
+
+    import numpy as np
+    from PIL import Image
+    from data_collectors.satellite_collector import SatelliteDataCollector
+
+    # Build a synthetic 16x16 grayscale PNG with one bright anomaly pixel
+    pixels = np.full((16, 16), 80, dtype=np.uint8)
+    pixels[0, 0] = 250
+    buf = BytesIO()
+    Image.fromarray(pixels, mode="L").save(buf, format="PNG")
+
+    fake_resp = MagicMock()
+    fake_resp.status_code = 200
+    fake_resp.headers = {"content-type": "image/png"}
+    fake_resp.content = buf.getvalue()
+
+    monkeypatch.setattr(
+        "data_collectors.satellite_collector.requests.get",
+        lambda *args, **kwargs: fake_resp,
+    )
+
+    collector = SatelliteDataCollector()
+    result = collector.get_modis_imagery_analysis(20.3, 85.8)
+
+    assert result is not None
+    assert result["source"] == "NASA MODIS (REAL)"
+    assert result["indices"]["ndvi"] is None
+    assert result["indices"]["ndwi"] is None
+    thermal = result["analysis"]["thermal"]
+    assert thermal["mean_temperature"] is None
+    assert thermal["max_temperature"] is None
+    assert thermal["std_temperature"] is None
+    assert thermal["hotspot_count"] == 1
+    assert result["metadata"]["indices_available"] is False
+
+
+def test_predictor_handles_missing_satellite_indices_honestly():
+    """Phase 2.1: predictor emits NaN/None (not fake 0.45/0.0) and stays JSON-safe."""
+    import json
+    from unittest.mock import patch
+
+    import numpy as np
+    import pandas as pd
+    from ai_models.multi_modal_predictor import MultiModalPredictor
+
+    predictor = MultiModalPredictor()
+    hist = pd.DataFrame()
+    weather = {
+        "lat": 20.3,
+        "lon": 85.8,
+        "temperature": 40.0,
+        "humidity": 15.0,
+        "wind_speed": 10.0,
+        "wind_gusts": 18.0,
+        "pressure": 1008.0,
+        "soil_moisture": 0.12,
+        "rain_1h": 0.0,
+        "forecast_rain_24h": 0.0,
+        "elevation": 50.0,
+        "slope": 2.0,
+    }
+
+    for sat in (
+        {},
+        {"indices": {"ndvi": None, "ndwi": None}},
+        {"indices": {"ndvi": [None], "ndwi": []}},
+    ):
+        feats = predictor.extract_unified_features(sat, weather, hist, {})
+        assert np.isnan(feats["ndvi"].iloc[0])
+        assert np.isnan(feats["ndwi"].iloc[0])
+
+    sat_missing = {
+        "analysis": {
+            "thermal": {
+                "mean_temperature": None,
+                "max_temperature": None,
+                "std_temperature": None,
+                "hotspot_count": 0,
+                "hotspot_percentage": 0.0,
+            }
+        },
+        "indices": {"ndvi": None, "ndwi": None},
+    }
+    sat_vec = predictor.extract_satellite_features(sat_missing)
+    assert sat_vec.shape == (16,)
+    assert np.all(np.isfinite(sat_vec))
+
+    with patch("services.river_gauge_service.RiverGaugeService.fetch_glofas_discharge", return_value={}):
+        fire = predictor.predict_fire_risk(sat_missing, weather, hist, {})
+        flood = predictor.predict_flood_risk(sat_missing, weather, hist, {})
+        drought = predictor.predict_drought_risk(sat_missing, weather, hist, {})
+
+    assert drought["ndvi_mean"] is None
+    assert not any("NDVI:" in r for r in fire["reasons"])
+    assert not any("NDWI:" in r for r in flood["reasons"])
+    assert not any("NDVI:" in r for r in drought["reasons"])
+    for payload in (fire, flood, drought):
+        json.dumps(payload, allow_nan=False)
+
+
+def test_predict_degraded_satellite_does_not_fabricate_ndvi(monkeypatch):
+    """Phase 2.1: degraded fallback in /api/predict must not derive NDVI from humidity."""
+    from api import prediction_routes
+
+    monkeypatch.setattr(
+        prediction_routes.satellite_collector,
+        "get_real_satellite_data",
+        lambda *args, **kwargs: {
+            "source": "NASA ARCHIVE",
+            "status": "BLACKOUT",
+            "data_quality": "STALE_OR_ZERO",
+        },
+    )
+    monkeypatch.setattr(
+        prediction_routes.satellite_collector,
+        "get_nasa_firms_data",
+        lambda *args, **kwargs: None,
+    )
+    prediction_routes.PREDICTION_CACHE.clear()
+
+    resp = client.post(
+        "/api/predict",
+        json={"lat": 20.2961, "lon": 85.8245, "name": "Bhubaneswar"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["drought"]["ndvi_mean"] is None

@@ -158,12 +158,16 @@ class MultiModalPredictor:
         raw_slope = current_weather.get('slope')
         slope = float(raw_slope) if raw_slope is not None else np.nan
 
-        # Satellite features
-        indices = satellite_data.get('indices', {})
-        ndvi_arr = indices.get('ndvi', [0.45])
-        ndwi_arr = indices.get('ndwi', [0.0])
-        ndvi_mean = float(np.mean(ndvi_arr))
-        ndwi_mean = float(np.mean(ndwi_arr))
+        # Satellite features (return NaN rather than fabricated defaults when indices are unavailable)
+        def _safe_index_mean(raw) -> float:
+            if raw is None or np.size(raw) == 0:
+                return float(np.nan)
+            arr = np.asarray(raw, dtype=float)
+            return float(np.nanmean(arr)) if np.any(np.isfinite(arr)) else float(np.nan)
+
+        indices = satellite_data.get('indices', {}) if isinstance(satellite_data, dict) else {}
+        ndvi_mean = _safe_index_mean(indices.get('ndvi') if isinstance(indices, dict) else None)
+        ndwi_mean = _safe_index_mean(indices.get('ndwi') if isinstance(indices, dict) else None)
 
         hotspots = 0
         if 'analysis' in satellite_data and 'thermal' in satellite_data['analysis']:
@@ -191,10 +195,13 @@ class MultiModalPredictor:
         # Thermal features
         if 'analysis' in satellite_data and 'thermal' in satellite_data['analysis']:
             thermal = satellite_data['analysis']['thermal']
+            raw_mean_t = thermal.get('mean_temperature')
+            raw_max_t = thermal.get('max_temperature')
+            raw_std_t = thermal.get('std_temperature')
             features.extend([
-                thermal.get('mean_temperature', 0),
-                thermal.get('max_temperature', 0),
-                thermal.get('std_temperature', 0),
+                0 if raw_mean_t is None else raw_mean_t,
+                0 if raw_max_t is None else raw_max_t,
+                0 if raw_std_t is None else raw_std_t,
                 thermal.get('hotspot_count', 0),
                 thermal.get('hotspot_percentage', 0),
             ])
@@ -202,29 +209,38 @@ class MultiModalPredictor:
             features.extend([0, 0, 0, 0, 0])
         
         # NDVI features (vegetation health)
-        if 'indices' in satellite_data and 'ndvi' in satellite_data['indices']:
-            ndvi = np.array(satellite_data['indices']['ndvi'])
-            features.extend([
-                float(np.mean(ndvi)),
-                float(np.std(ndvi)),
-                float(np.min(ndvi)),
-                float(np.max(ndvi)),
-                float(np.percentile(ndvi, 25)),
-                float(np.percentile(ndvi, 75)),
-            ])
+        raw_indices = satellite_data.get('indices', {}) if isinstance(satellite_data, dict) else {}
+        raw_ndvi = raw_indices.get('ndvi') if isinstance(raw_indices, dict) else None
+        if raw_ndvi is not None and np.size(raw_ndvi) > 0:
+            ndvi = np.asarray(raw_ndvi, dtype=float)
+            if np.any(np.isfinite(ndvi)):
+                features.extend([
+                    float(np.nanmean(ndvi)),
+                    float(np.nanstd(ndvi)),
+                    float(np.nanmin(ndvi)),
+                    float(np.nanmax(ndvi)),
+                    float(np.nanpercentile(ndvi, 25)),
+                    float(np.nanpercentile(ndvi, 75)),
+                ])
+            else:
+                features.extend([0, 0, 0, 0, 0, 0])
         else:
             features.extend([0, 0, 0, 0, 0, 0])
         
         # NDWI features (water detection)
-        if 'indices' in satellite_data and 'ndwi' in satellite_data['indices']:
-            ndwi = np.array(satellite_data['indices']['ndwi'])
-            features.extend([
-                float(np.mean(ndwi)),
-                float(np.std(ndwi)),
-                float(np.min(ndwi)),
-                float(np.max(ndwi)),
-                float(np.sum(ndwi > 0.3)),  # Water pixel count
-            ])
+        raw_ndwi = raw_indices.get('ndwi') if isinstance(raw_indices, dict) else None
+        if raw_ndwi is not None and np.size(raw_ndwi) > 0:
+            ndwi = np.asarray(raw_ndwi, dtype=float)
+            if np.any(np.isfinite(ndwi)):
+                features.extend([
+                    float(np.nanmean(ndwi)),
+                    float(np.nanstd(ndwi)),
+                    float(np.nanmin(ndwi)),
+                    float(np.nanmax(ndwi)),
+                    float(np.nansum(ndwi > 0.3)),  # Water pixel count
+                ])
+            else:
+                features.extend([0, 0, 0, 0, 0])
         else:
             features.extend([0, 0, 0, 0, 0])
         
@@ -329,8 +345,8 @@ class MultiModalPredictor:
                          weather_changes: Dict,
                          features: Optional[pd.DataFrame] = None) -> Dict:
         """
-        HIGH-ACCURACY: Multi-Modal Wildfire Risk Assessment
-        Combines NASA Thermal Hotspots + Dry Fuel NDVI + Bone-dry Topsoil + Wind Squalls + Trained ML Model
+        Multi-Modal Wildfire Risk Assessment (Rule-Based + NASA FIRMS)
+        Combines NASA Thermal Hotspots, optional NDVI fuel gating, topsoil moisture, and wind gusts
         """
         reasons = []
         raw_indices = satellite_data.get('indices', {}) if isinstance(satellite_data, dict) else {}
@@ -497,7 +513,8 @@ class MultiModalPredictor:
         fc_rain = float(features['forecast_rain_24h'].iloc[0])
         sm = float(features['soil_moisture'].iloc[0])
         elev = float(features['elevation'].iloc[0])
-        ndwi_mean = float(features['ndwi'].iloc[0])
+        raw_ndwi = features['ndwi'].iloc[0]
+        ndwi_mean = float(raw_ndwi) if pd.notna(raw_ndwi) else None
 
         causal_row = extract_live_causal_row(current_weather, historical_weather, weather_changes)
         precip_obs = float(causal_row['total_precipitation'].iloc[0])
@@ -505,7 +522,7 @@ class MultiModalPredictor:
         precip_7d = float(causal_row['precip_sum_7d'].iloc[0])
         precip_30d = float(causal_row['precip_sum_30d'].iloc[0])
 
-        if ndwi_mean > 0.30:
+        if ndwi_mean is not None and ndwi_mean > 0.30:
             reasons.append(f"Satellite: High surface water reflectance (NDWI: {ndwi_mean:.2f})")
         if rain_1h > 35:
             reasons.append(f"Weather: Torrential hourly rainfall burst ({rain_1h:.1f} mm/h)")
@@ -557,7 +574,7 @@ class MultiModalPredictor:
             precip_score = 0.65
         elif precip_24h > 20 or precip_7d > 50 or precip_30d > 150:
             precip_score = 0.40
-        elif sm > 0.38 and (precip_24h > 5 or rain_1h > 2 or ndwi_mean > 0.30):
+        elif sm > 0.38 and (precip_24h > 5 or rain_1h > 2 or (ndwi_mean is not None and ndwi_mean > 0.30)):
             precip_score = 0.30
         else:
             precip_score = 0.08
@@ -799,7 +816,8 @@ class MultiModalPredictor:
         if features is None:
             features = self.extract_unified_features(satellite_data, current_weather, historical_weather, weather_changes)
 
-        ndvi_mean = float(features['ndvi'].iloc[0])
+        raw_ndvi = features['ndvi'].iloc[0]
+        ndvi_mean = float(raw_ndvi) if pd.notna(raw_ndvi) else None
         hum = float(features['hum'].iloc[0])
         rain_1h = float(features['rain_1h'].iloc[0])
 
@@ -850,10 +868,11 @@ class MultiModalPredictor:
         if precip_30d is not None and precip_30d < 20.0:
             reasons.append(f"Precipitation Deficit: Low 30-day cumulative rainfall ({precip_30d:.1f} mm/30d)")
 
-        if ndvi_mean < 0.18:
-            reasons.append(f"Satellite: Severe vegetation canopy degradation (NDVI: {ndvi_mean:.2f})")
-        elif ndvi_mean < 0.25:
-            reasons.append(f"Satellite: Moderate vegetation water stress (NDVI: {ndvi_mean:.2f})")
+        if ndvi_mean is not None:
+            if ndvi_mean < 0.18:
+                reasons.append(f"Satellite: Severe vegetation canopy degradation (NDVI: {ndvi_mean:.2f})")
+            elif ndvi_mean < 0.25:
+                reasons.append(f"Satellite: Moderate vegetation water stress (NDVI: {ndvi_mean:.2f})")
 
         if rain_1h == 0 and hum < 25:
             reasons.append(f"Weather: Atmospheric aridity ({hum:.0f}% RH) with zero recent precipitation")
@@ -866,15 +885,15 @@ class MultiModalPredictor:
                 final_score = 0.55
             elif sm < 0.25 and precip_30d < 20.0:
                 final_score = 0.25
-            elif sm < 0.15 and ndvi_mean < 0.20:
+            elif sm < 0.15 and ndvi_mean is not None and ndvi_mean < 0.20:
                 final_score = 0.55
             else:
                 final_score = 0.05
         elif sm is not None:
             if sm < 0.15:
-                final_score = 0.85 if ndvi_mean < 0.25 else 0.55
+                final_score = 0.85 if (ndvi_mean is not None and ndvi_mean < 0.25) else 0.55
             elif sm < 0.20:
-                final_score = 0.55 if ndvi_mean < 0.30 else 0.25
+                final_score = 0.55 if (ndvi_mean is not None and ndvi_mean < 0.30) else 0.25
             elif sm < 0.25:
                 final_score = 0.25
             else:
@@ -887,7 +906,7 @@ class MultiModalPredictor:
             else:
                 final_score = 0.05
         else:
-            final_score = 0.45 if ndvi_mean < 0.18 else 0.05
+            final_score = 0.45 if (ndvi_mean is not None and ndvi_mean < 0.18) else 0.05
 
         is_already_dry = (
             (sm is not None and sm < 0.25)
@@ -910,7 +929,7 @@ class MultiModalPredictor:
             'reasons': reasons,
             'soil_moisture': round(sm_out, 3),
             'precip_sum_30d': round(precip_30d, 1) if precip_30d is not None else None,
-            'ndvi_mean': round(ndvi_mean, 3),
+            'ndvi_mean': round(ndvi_mean, 3) if ndvi_mean is not None else None,
             'features_used': 10,
             **self._get_verified_metrics_meta('drought'),
         }

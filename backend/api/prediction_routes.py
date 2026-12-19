@@ -6,7 +6,6 @@ from typing import Any, Dict, List, Optional
 from datetime import datetime
 import asyncio
 import logging
-import numpy as np
 
 logger = logging.getLogger(__name__)
 from sqlalchemy.orm import Session
@@ -336,17 +335,21 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                 'data_quality': 'LIVE_TELEMETRY',
                 'analysis': {
                     'thermal': {
-                        'mean_temperature': current_weather.get('temperature', 25.0),
-                        'max_temperature': current_weather.get('temperature', 25.0) + 3.0,
-                        'std_temperature': 1.5,
+                        'mean_temperature': None,
+                        'max_temperature': None,
+                        'std_temperature': None,
                         'hotspot_count': len(fire_hotspots),
                         'hotspot_percentage': 5.0 if len(fire_hotspots) > 0 else 0.0,
                         'fire_risk': 'HIGH' if len(fire_hotspots) > 0 else 'LOW'
                     }
                 },
                 'indices': {
-                    'ndvi': np.full((16, 16), max(-0.2, min(0.8, (current_weather.get('humidity', 50.0) / 100.0) - 0.1))),
-                    'ndwi': np.full((16, 16), 0.4 if current_weather.get('weather_condition') in ['Rain', 'Thunderstorm'] else 0.0)
+                    'ndvi': None,
+                    'ndwi': None
+                },
+                'metadata': {
+                    'indices_available': False,
+                    'indices_note': 'Satellite imagery unavailable; NDVI/NDWI and brightness temperatures omitted.'
                 }
             }
         else:

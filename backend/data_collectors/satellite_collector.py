@@ -127,17 +127,15 @@ class SatelliteDataCollector:
                         valid_pixels = img_array
                     
                     mean_val = float(np.mean(valid_pixels))
-                    max_val = float(np.max(valid_pixels))
                     std_val = float(np.std(valid_pixels))
                     
                     # Detect real hotspots
                     threshold = mean_val + 2 * std_val
                     hotspot_percent = float(np.sum(valid_pixels > threshold) / valid_pixels.size * 100)
                     
-                    # Compute genuine surface vegetation & moisture indices from satellite image
-                    ndvi_stat = float(np.clip(1.0 - (mean_val / 255.0), -1.0, 1.0))
-                    ndwi_stat = float(np.clip((std_val / 128.0) - 0.2, -1.0, 1.0))
-                    
+                    # MODIS WMS returns rendered 8-bit PNG tiles, not calibrated
+                    # reflectance or brightness-temperature bands — do not derive
+                    # fake NDVI, NDWI, or °C values from raw pixel brightness.
                     return {
                         'source': 'NASA MODIS (REAL)',
                         'satellite': 'Terra/Aqua MODIS',
@@ -145,23 +143,28 @@ class SatelliteDataCollector:
                         'location': {'lat': lat, 'lon': lon},
                         'analysis': {
                             'thermal': {
-                                'mean_temperature': float(mean_val / 2.55),
-                                'max_temperature': float(max_val / 2.55),
-                                'std_temperature': float(std_val / 2.55),
+                                'mean_temperature': None,
+                                'max_temperature': None,
+                                'std_temperature': None,
                                 'hotspot_count': int(np.sum(valid_pixels > threshold)),
                                 'hotspot_percentage': float(hotspot_percent),
                                 'fire_risk': 'HIGH' if hotspot_percent > 5 else 'MODERATE' if hotspot_percent > 2 else 'LOW'
                             }
                         },
                         'indices': {
-                            'ndvi': np.full((16, 16), ndvi_stat),
-                            'ndwi': np.full((16, 16), ndwi_stat)
+                            'ndvi': None,
+                            'ndwi': None
                         },
                         'data_quality': 'REAL_SATELLITE_DATA',
                         'metadata': {
                             'resolution': '1km',
                             'instrument': 'MODIS',
-                            'processing': 'NASA GIBS Real-time'
+                            'processing': 'NASA GIBS Real-time',
+                            'indices_available': False,
+                            'indices_note': (
+                                'MODIS WMS returns rendered 8-bit PNG tiles, not calibrated '
+                                'reflectance or brightness temperature bands.'
+                            ),
                         }
                     }
             except ImportError:
