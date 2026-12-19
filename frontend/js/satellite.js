@@ -86,10 +86,10 @@ async function loadLayerOptions() {
                 }
 
                 btn.innerHTML = `
-                    <span class="icon">${layer.icon}</span>
+                    <span class="icon">${escapeHtml(layer.icon)}</span>
                     <div>
-                        <strong>${layer.name}</strong><br>
-                        <small style="opacity: 0.7">${layer.description}</small>
+                        <strong>${escapeHtml(layer.name)}</strong><br>
+                        <small style="opacity: 0.7">${escapeHtml(layer.description)}</small>
                     </div>
                 `;
 
@@ -238,9 +238,9 @@ function displayNDVIResult(ndviData) {
     const display = document.getElementById('ndviDisplay');
 
     display.innerHTML = `
-        <div style="background: ${ndviData.color}; padding: 20px; border-radius: 12px; text-align: center; margin-bottom: 16px;">
+        <div style="background: ${escapeHtml(ndviData.color)}; padding: 20px; border-radius: 12px; text-align: center; margin-bottom: 16px;">
             <div style="font-size: 48px; font-weight: 800; color: white; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">
-                ${ndviData.ndvi_value}
+                ${escapeHtml(ndviData.ndvi_value)}
             </div>
             <div style="font-size: 14px; color: white; opacity: 0.9; margin-top: 8px;">
                 NDVI Value
@@ -249,7 +249,7 @@ function displayNDVIResult(ndviData) {
         
         <div style="background: rgba(255,255,255,0.05); padding: 16px; border-radius: 10px; margin-bottom: 12px;">
             <div style="color: #8b949e; font-size: 12px; margin-bottom: 6px;">CLASSIFICATION</div>
-            <div style="color: white; font-size: 16px; font-weight: 600;">${ndviData.classification}</div>
+            <div style="color: white; font-size: 16px; font-weight: 600;">${escapeHtml(ndviData.classification)}</div>
         </div>
         
         <div style="background: rgba(255,255,255,0.05); padding: 16px; border-radius: 10px; margin-bottom: 12px;">
@@ -322,19 +322,19 @@ function displayThermalData(thermalData) {
 
     display.innerHTML = `
         <div style="background: rgba(239, 68, 68, 0.1); padding: 16px; border-radius: 10px; border: 1px solid rgba(239, 68, 68, 0.3); margin-bottom: 12px;">
-            <div style="font-size: 32px; font-weight: 800; color: #ef4444;">${thermalData.count}</div>
+            <div style="font-size: 32px; font-weight: 800; color: #ef4444;">${escapeHtml(thermalData.count)}</div>
             <div style="color: #8b949e; font-size: 12px; margin-top: 4px;">HOTSPOTS DETECTED</div>
         </div>
         
         ${thermalData.max_brightness > 0 ? `
         <div style="background: rgba(255,255,255,0.05); padding: 12px; border-radius: 8px; margin-bottom: 8px;">
             <div style="color: #8b949e; font-size: 11px;">MAX BRIGHTNESS</div>
-            <div style="color: white; font-size: 16px; font-weight: 600;">${thermalData.max_brightness.toFixed(1)}K</div>
+            <div style="color: white; font-size: 16px; font-weight: 600;">${escapeHtml(thermalData.max_brightness.toFixed(1))}K</div>
         </div>
         
         <div style="background: rgba(255,255,255,0.05); padding: 12px; border-radius: 8px;">
             <div style="color: #8b949e; font-size: 11px;">AVG BRIGHTNESS</div>
-            <div style="color: white; font-size: 16px; font-weight: 600;">${thermalData.avg_brightness.toFixed(1)}K</div>
+            <div style="color: white; font-size: 16px; font-weight: 600;">${escapeHtml(thermalData.avg_brightness.toFixed(1))}K</div>
         </div>
         ` : '<div style="color: #8b949e; padding: 16px; text-align: center;">No hotspots detected</div>'}
     `;
@@ -468,19 +468,19 @@ function displayTimeSeriesChart(tsData) {
     statsDiv.innerHTML = `
         <div class="stat-item">
             <div class="label">Mean</div>
-            <div class="value">${tsData.statistics.mean}</div>
+            <div class="value">${escapeHtml(tsData.statistics.mean)}</div>
         </div>
         <div class="stat-item">
             <div class="label">Max</div>
-            <div class="value">${tsData.statistics.max}</div>
+            <div class="value">${escapeHtml(tsData.statistics.max)}</div>
         </div>
         <div class="stat-item">
             <div class="label">Min</div>
-            <div class="value">${tsData.statistics.min}</div>
+            <div class="value">${escapeHtml(tsData.statistics.min)}</div>
         </div>
         <div class="stat-item">
             <div class="label">Std Dev</div>
-            <div class="value">${tsData.statistics.std}</div>
+            <div class="value">${escapeHtml(tsData.statistics.std)}</div>
         </div>
     `;
 }
@@ -545,17 +545,17 @@ function displayComparison(compData) {
 
     // Display images
     document.getElementById('beforeImage').innerHTML = `
-        <img src="${compData.before.image.image_data}" alt="Before" style="width: 100%; border-radius: 8px;">
+        <img src="${escapeHtml(compData.before.image.image_data)}" alt="Before" style="width: 100%; border-radius: 8px;">
     `;
     document.getElementById('beforeDate').innerHTML = `
-        <div style="color: #8b949e; font-size: 12px; margin-top: 8px;">Date: ${compData.before.date}</div>
+        <div style="color: #8b949e; font-size: 12px; margin-top: 8px;">Date: ${escapeHtml(compData.before.date)}</div>
     `;
 
     document.getElementById('afterImage').innerHTML = `
-        <img src="${compData.after.image.image_data}" alt="After" style="width: 100%; border-radius: 8px;">
+        <img src="${escapeHtml(compData.after.image.image_data)}" alt="After" style="width: 100%; border-radius: 8px;">
     `;
     document.getElementById('afterDate').innerHTML = `
-        <div style="color: #8b949e; font-size: 12px; margin-top: 8px;">Date: ${compData.after.date}</div>
+        <div style="color: #8b949e; font-size: 12px; margin-top: 8px;">Date: ${escapeHtml(compData.after.date)}</div>
     `;
 
     // Display change detection
@@ -563,13 +563,13 @@ function displayComparison(compData) {
     document.getElementById('changeDetection').innerHTML = `
         <h4 style="margin: 0 0 12px 0;">Change Detection Results</h4>
         <div style="background: rgba(255,255,255,0.1); padding: 12px; border-radius: 8px; margin-bottom: 8px;">
-            <strong>Significant Change:</strong> ${changes.significant_change ? 'Yes' : 'No'}
+            <strong>Significant Change:</strong> ${escapeHtml(changes.significant_change ? 'Yes' : 'No')}
         </div>
         <div style="background: rgba(255,255,255,0.1); padding: 12px; border-radius: 8px; margin-bottom: 8px;">
-            <strong>Change Percentage:</strong> ${changes.change_percentage}%
+            <strong>Change Percentage:</strong> ${escapeHtml(changes.change_percentage)}%
         </div>
         <div style="background: rgba(255,255,255,0.1); padding: 12px; border-radius: 8px;">
-            <strong>Type:</strong> ${changes.change_type.replace('_', ' ').toUpperCase()}
+            <strong>Type:</strong> ${escapeHtml(changes.change_type.replace('_', ' ').toUpperCase())}
         </div>
     `;
 }

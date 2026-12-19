@@ -209,10 +209,10 @@ function createAlertCard(alert) {
                 <span style="display: flex; align-items: center;">${severityIcons[alert.severity] || severityIcons.MEDIUM}</span>
                 <div>
                     <div style="font-weight: 700; color: ${getSeverityColor(alert.severity)}; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;">
-                        ${alert.severity} ALERT
+                        ${escapeHtml(alert.severity)} ALERT
                     </div>
                     <div style="color: white; font-weight: 600; font-size: 14px; margin-top: 2px;">
-                        ${alert.disaster_type.toUpperCase()} Risk Detected
+                        ${escapeHtml((alert.disaster_type || '').toUpperCase())} Risk Detected
                     </div>
                 </div>
             </div>
@@ -236,12 +236,12 @@ function createAlertCard(alert) {
         </div>
         
         <div style="color: #e2e8f0; font-size: 13px; line-height: 1.5; margin-bottom: 12px;">
-            <strong>${alert.location.name}</strong><br>
-            <span style="color: #94a3b8;">${formatAlertTime(alert.created_at)}</span>
+            <strong>${escapeHtml(alert.location.name)}</strong><br>
+            <span style="color: #94a3b8;">${escapeHtml(formatAlertTime(alert.created_at))}</span>
         </div>
         
         <div style="color: #cbd5e1; font-size: 12px; line-height: 1.6; margin-bottom: 16px; max-height: 100px; overflow-y: auto;">
-            ${alert.message.substring(0, 200).replace(/\n/g, '<br>')}${alert.message.length > 200 ? '...' : ''}
+            ${escapeHtml((alert.message || '').substring(0, 200)).replace(/\n/g, '<br>')}${(alert.message || '').length > 200 ? '...' : ''}
         </div>
         
         <div style="display: flex; gap: 8px;">
@@ -463,7 +463,7 @@ function showAlertModal(alert) {
             <div style="padding: 24px; border-bottom: 1px solid rgba(255,255,255,0.1);">
                 <div style="display: flex; justify-content: space-between; align-items: start;">
                     <h2 style="margin: 0; color: white; font-size: 24px;">
-                        ${alert.title}
+                        ${escapeHtml(alert.title)}
                     </h2>
                     <button onclick="document.getElementById('alertModal').remove()" style="
                         background: rgba(255,255,255,0.1);
@@ -477,13 +477,13 @@ function showAlertModal(alert) {
                     ">×</button>
                 </div>
                 <div style="color: #94a3b8; margin-top: 8px;">
-                    ${formatAlertTime(alert.created_at)} • ${alert.location.name}
+                    ${escapeHtml(formatAlertTime(alert.created_at))} • ${escapeHtml(alert.location.name)}
                 </div>
             </div>
             
             <div style="padding: 24px;">
                 <pre style="white-space: pre-wrap; font-family: inherit; color: #e2e8f0; line-height: 1.8; margin: 0;">
-${alert.message}
+${escapeHtml(alert.message)}
                 </pre>
                 
                 <div style="margin-top: 24px; padding: 16px; background: rgba(255,255,255,0.03); border-radius: 12px;">
@@ -493,11 +493,11 @@ ${alert.message}
                     <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; color: white;">
                         <div>
                             <div style="color: #64748b; font-size: 12px;">Severity</div>
-                            <div style="color: ${getSeverityColor(alert.severity)}; font-weight: 700;">${alert.severity}</div>
+                            <div style="color: ${getSeverityColor(alert.severity)}; font-weight: 700;">${escapeHtml(alert.severity)}</div>
                         </div>
                         <div>
                             <div style="color: #64748b; font-size: 12px;">Disaster Type</div>
-                            <div style="font-weight: 600; text-transform: uppercase;">${alert.disaster_type}</div>
+                            <div style="font-weight: 600; text-transform: uppercase;">${escapeHtml(alert.disaster_type)}</div>
                         </div>
                         <div>
                             <div style="color: #64748b; font-size: 12px;">Confidence</div>
@@ -505,7 +505,7 @@ ${alert.message}
                         </div>
                         <div>
                             <div style="color: #64748b; font-size: 12px;">Alert ID</div>
-                            <div style="font-family: monospace; font-size: 11px;">${alert.alert_id}</div>
+                            <div style="font-family: monospace; font-size: 11px;">${escapeHtml(alert.alert_id)}</div>
                         </div>
                     </div>
                 </div>

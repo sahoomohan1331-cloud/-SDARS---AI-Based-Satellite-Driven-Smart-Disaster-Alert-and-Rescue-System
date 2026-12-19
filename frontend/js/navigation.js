@@ -271,9 +271,9 @@ function displaySafetyDetails(data) {
                 </div>
                 ${data.blocked_roads.map(b => `
                     <div style="background: rgba(0,0,0,0.25); border-left: 3px solid #ef4444; padding: 6px 8px; margin-bottom: 6px; border-radius: 4px;">
-                        <strong style="color: #fff;">${b.name} (${b.status})</strong>: <span style="color: #cbd5e1;">${b.reason}</span>
+                        <strong style="color: #fff;">${escapeHtml(b.name)} (${escapeHtml(b.status)})</strong>: <span style="color: #cbd5e1;">${escapeHtml(b.reason)}</span>
                         <div style="color: #38bdf8; font-weight: 600; margin-top: 4px; font-size: 11px;">
-                            ↪ Recommended Detour: ${b.detour}
+                            ↪ Recommended Detour: ${escapeHtml(b.detour)}
                         </div>
                     </div>
                 `).join('')}
@@ -326,10 +326,10 @@ async function toggleRoadStatuses(show) {
 
             const m = L.marker([r.latitude, r.longitude], { icon }).addTo(map).bindPopup(`
                 <div style="font-family: 'Inter', sans-serif; min-width: 220px; color: #fff;">
-                    <div style="color: ${color}; font-size: 13px; font-weight: 700; margin-bottom: 4px;">${r.status} CORRIDOR</div>
-                    <strong style="color: #fff; font-size: 13px;">${r.name}</strong><br>
-                    <div style="color: #94a3b8; font-size: 11px; margin-top: 4px;">${r.reason}</div>
-                    ${r.detour ? `<div style="margin-top: 8px; padding: 6px 8px; background: rgba(56,189,248,0.12); border-left: 3px solid #38bdf8; border-radius: 4px; font-size: 11px; color: #38bdf8;"><strong>Tactical Detour:</strong> ${r.detour}</div>` : ''}
+                    <div style="color: ${color}; font-size: 13px; font-weight: 700; margin-bottom: 4px;">${escapeHtml(r.status)} CORRIDOR</div>
+                    <strong style="color: #fff; font-size: 13px;">${escapeHtml(r.name)}</strong><br>
+                    <div style="color: #94a3b8; font-size: 11px; margin-top: 4px;">${escapeHtml(r.reason)}</div>
+                    ${r.detour ? `<div style="margin-top: 8px; padding: 6px 8px; background: rgba(56,189,248,0.12); border-left: 3px solid #38bdf8; border-radius: 4px; font-size: 11px; color: #38bdf8;"><strong>Tactical Detour:</strong> ${escapeHtml(r.detour)}</div>` : ''}
                 </div>
             `);
             roadMarkers.push(m);
@@ -399,7 +399,7 @@ function clearHazardMarkers() { hazardMarkers.forEach(m => map.removeLayer(m)); 
 
 function updateMapStatus(msg, type) {
     const el = document.getElementById('mapStatus');
-    if (el) el.innerHTML = `<span style="color: var(--accent-${type})">●</span> <span>${msg}</span>`;
+    if (el) el.innerHTML = `<span style="color: var(--accent-${escapeHtml(type)})">●</span> <span>${escapeHtml(msg)}</span>`;
 }
 
 async function resolveLocation(text) {

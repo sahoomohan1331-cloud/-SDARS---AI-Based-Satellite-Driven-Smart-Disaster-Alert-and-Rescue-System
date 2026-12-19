@@ -95,7 +95,7 @@
             const colors = { success: '#10b981', error: '#ef4444', warning: '#f59e0b', info: '#00f2ff', fire: '#ff4d00' };
             const el = document.createElement('div');
             el.style.cssText = `background:rgba(19,24,37,0.95); backdrop-filter:blur(20px); border:1px solid rgba(255,255,255,0.1); border-left:4px solid ${colors[t] || '#00f2ff'}; border-radius:12px; padding:16px; color:white; box-shadow:0 8px 32px rgba(0,0,0,0.5); transition:all 0.3s ease; display:flex; gap:12px; align-items:center;`;
-            el.innerHTML = `<div style="display:flex; align-items:center;">${icons[t] || icons.info}</div><div style="flex:1; font-size:14px;">${m}</div><button onclick="this.parentElement.remove()" style="background:none; border:none; color:#6b7a99; cursor:pointer; font-size:16px;">&times;</button>`;
+            el.innerHTML = `<div style="display:flex; align-items:center;">${icons[t] || icons.info}</div><div style="flex:1; font-size:14px;">${escapeHtml(m)}</div><button onclick="this.parentElement.remove()" style="background:none; border:none; color:#6b7a99; cursor:pointer; font-size:16px;">&times;</button>`;
             document.getElementById('notifC').appendChild(el);
             setTimeout(() => el.style.transform = 'translateX(0)', 10);
             setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 5000);
@@ -137,8 +137,8 @@
                     const res = await r.json();
                     drop.innerHTML = res.map(l => `
                         <div onclick="selectLoc('${l.display_name}', ${l.lat}, ${l.lon})" style="padding:10px; border-bottom:1px solid #333; cursor:pointer; font-size:13px;">
-                            <strong>${l.display_name.split(',')[0]}</strong><br>
-                            <small style="color:#6b7a99;">${l.display_name}</small>
+                            <strong>${escapeHtml(l.display_name.split(',')[0])}</strong><br>
+                            <small style="color:#6b7a99;">${escapeHtml(l.display_name)}</small>
                         </div>`).join('') || '<div style="padding:10px;">No results</div>';
                 } catch (e) { }
             };

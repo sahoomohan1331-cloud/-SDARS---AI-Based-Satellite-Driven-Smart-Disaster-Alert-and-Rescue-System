@@ -688,9 +688,9 @@ function showLocationDetails(location, prediction) {
     content.innerHTML = `
         <div class="detail-section">
             <h4>Primary Threat</h4>
-            <div class="threat-badge ${prediction.overall_risk_level.toLowerCase()}">
-                ${getDisasterIcon(prediction)} ${prediction.primary_threat.toUpperCase()}
-                <span class="threat-level">${prediction.overall_risk_level}</span>
+            <div class="threat-badge ${escapeHtml(prediction.overall_risk_level.toLowerCase())}">
+                ${getDisasterIcon(prediction)} ${escapeHtml(prediction.primary_threat.toUpperCase())}
+                <span class="threat-level">${escapeHtml(prediction.overall_risk_level)}</span>
             </div>
         </div>
 
@@ -699,8 +699,8 @@ function showLocationDetails(location, prediction) {
             <div class="conditions-grid">
                 ${Object.entries(prediction.current_weather || {}).map(([key, value]) => `
                     <div class="condition-item">
-                        <span class="key">${key.replace('_', ' ')}:</span>
-                        <span class="value">${value}</span>
+                        <span class="key">${escapeHtml(key.replace('_', ' '))}:</span>
+                        <span class="value">${escapeHtml(value)}</span>
                     </div>
                 `).join('')}
             </div>
@@ -728,7 +728,7 @@ function createRiskBreakdown(prediction) {
                     <span class="risk-confidence">${Math.round((data.confidence || 0) * 100)}%</span>
                 </div>
                 <div class="risk-reasons">
-                    ${(data.reasons || []).map(reason => `<li>${reason}</li>`).join('')}
+                    ${(data.reasons || []).map(reason => `<li>${escapeHtml(reason)}</li>`).join('')}
                 </div>
             </div>
         `;

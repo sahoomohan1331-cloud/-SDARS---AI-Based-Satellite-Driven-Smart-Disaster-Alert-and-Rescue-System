@@ -187,11 +187,11 @@ function renderActivityRows(items) {
 
     const rows = items.map(item => `
         <div class="table-row">
-            <div>${item.timestamp}</div>
-            <div>${item.location}</div>
-            <div>${item.event}</div>
-            <div><span class="badge ${(item.risk || 'low').toLowerCase()}">${item.risk || 'LOW'}</span></div>
-            <div>${item.confidence || '--'}</div>
+            <div>${escapeHtml(item.timestamp)}</div>
+            <div>${escapeHtml(item.location)}</div>
+            <div>${escapeHtml(item.event)}</div>
+            <div><span class="badge ${escapeHtml((item.risk || 'low').toLowerCase())}">${escapeHtml(item.risk || 'LOW')}</span></div>
+            <div>${escapeHtml(item.confidence || '--')}</div>
         </div>
     `).join('');
 
@@ -227,7 +227,7 @@ function renderModelPerformanceCards(metrics) {
                 bodyHtml = `
                     <div class="metric-row"><span>Method:</span><strong>Rule-Based (ML Retired)</strong></div>
                     <div class="metric-row"><span>Retirement Status:</span><strong>Preemptively retired</strong></div>
-                    <div style="font-size:11px; color:#94a3b8; margin-top:6px;">${m.label_method || 'Deterministic rule check (untested with independent labels).'}</div>
+                    <div style="font-size:11px; color:#94a3b8; margin-top:6px;">${escapeHtml(m.label_method || 'Deterministic rule check (untested with independent labels).')}</div>
                 `;
             } else if (typeof ret.pr_auc === 'number') {
                 const prPct = (ret.pr_auc * 100).toFixed(2);

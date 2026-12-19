@@ -72,7 +72,7 @@ async function loadHistorySidebar() {
 
             const hMeta = document.createElement('div');
             hMeta.className = 'h-meta';
-            hMeta.innerHTML = `<span class="risk-badge ${badgeClass}" style="font-size: 10px; padding: 2px 6px;">${japanLabel}</span> ${(item.primary_threat || 'General').toUpperCase()}`;
+            hMeta.innerHTML = `<span class="risk-badge ${escapeHtml(badgeClass)}" style="font-size: 10px; padding: 2px 6px;">${escapeHtml(japanLabel)}</span> ${escapeHtml((item.primary_threat || 'General').toUpperCase())}`;
 
             const hTime = document.createElement('div');
             hTime.className = 'h-time';
@@ -109,9 +109,9 @@ function writeToNeuralLog(lines) {
             line.className = 'log-line';
             // First line gets the typing-text effect for extra impact
             if (i === 0) {
-                line.innerHTML = `<span class="prompt">></span> <span class="typing-text">${lines[i]}</span>`;
+                line.innerHTML = `<span class="prompt">></span> <span class="typing-text">${escapeHtml(lines[i])}</span>`;
             } else {
-                line.innerHTML = `<span class="prompt">></span> ${lines[i]}`;
+                line.innerHTML = `<span class="prompt">></span> ${escapeHtml(lines[i])}`;
             }
             log.appendChild(line);
             log.scrollTop = log.scrollHeight;
@@ -287,26 +287,17 @@ function renderThreatBanner(data) {
     const bannerColor = colors[risk] || colors['LOW'];
 
     const overrideNote = data.override_applied === true
-        ? `<span class="override-note" style="font-size: 12px; color: #94A3B8;">Risk level adjusted from ${data.pre_override_risk_level} to ${data.overall_risk_level} by exposure/vulnerability weighting.</span>`
+        ? `<span class="override-note" style="font-size: 12px; color: #94A3B8;">Risk level adjusted from ${escapeHtml(data.pre_override_risk_level)} to ${escapeHtml(data.overall_risk_level)} by exposure/vulnerability weighting.</span>`
         : '';
 
     banner.style.borderLeft = `8px solid ${bannerColor}`;
     banner.innerHTML = `
         <div class="banner-content" style="display: flex; flex-direction: column; gap: 5px;">
-            <span class="banner-main" style="font-size: 18px; font-weight: 800;">PRIMARY THREAT DETECTED: <strong style="color: ${bannerColor}; text-shadow: 0 0 10px ${bannerColor}44;">${threat}</strong></span>
-            <span class="banner-sub" style="font-size: 13px; color: #a8b3cf;">Strategic Confidence Level: <strong>${risk} ALERT</strong></span>
+            <span class="banner-main" style="font-size: 18px; font-weight: 800;">PRIMARY THREAT DETECTED: <strong style="color: ${bannerColor}; text-shadow: 0 0 10px ${bannerColor}44;">${escapeHtml(threat)}</strong></span>
+            <span class="banner-sub" style="font-size: 13px; color: #a8b3cf;">Strategic Confidence Level: <strong>${escapeHtml(risk)} ALERT</strong></span>
             ${overrideNote}
         </div>
     `;
-}
-
-function _escapeHtml(value) {
-    return String(value ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
 }
 
 function _primaryIconSvg(kind) {
@@ -437,9 +428,9 @@ function renderPrimaryPrediction(data) {
             const entry = pp[h];
             const conf = entry.confidence || 'unavailable';
             const st = confStyles[conf] || confStyles.unavailable;
-            const src = _escapeHtml(entry.source || 'FEED');
-            const headline = _escapeHtml(_formatFeedHeadline(h, entry, cycloneData));
-            const ruleLine = _escapeHtml(_formatSupportingRuleLine(h, data[h], conf));
+            const src = escapeHtml(entry.source || 'FEED');
+            const headline = escapeHtml(_formatFeedHeadline(h, entry, cycloneData));
+            const ruleLine = escapeHtml(_formatSupportingRuleLine(h, data[h], conf));
 
             return `
                 <div class="primary-feed-row" data-hazard="${h}" style="padding:12px 14px;border:1px solid #334155;border-radius:6px;background:#0F172A;transition:border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);">
@@ -721,7 +712,7 @@ async function fetchPredictionSuggestions(query) {
         if (results.length === 0) {
             suggestionsBox.innerHTML = `
                 <div style="padding: 15px; text-align: center; color: #6b7a99;">
-                    No location found for "${query}"
+                    No location found for "${escapeHtml(query)}"
                 </div>
             `;
             return;
@@ -738,8 +729,8 @@ async function fetchPredictionSuggestions(query) {
                     <div style="display: flex; align-items: center; gap: 10px;">
                         <span style="font-size: 18px;"></span>
                         <div>
-                            <div style="color: white; font-weight: 600;">${name}</div>
-                            <div style="color: #6b7a99; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 350px;">${r.display_name}</div>
+                            <div style="color: white; font-weight: 600;">${escapeHtml(name)}</div>
+                            <div style="color: #6b7a99; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 350px;">${escapeHtml(r.display_name)}</div>
                         </div>
                     </div>
                 </div>

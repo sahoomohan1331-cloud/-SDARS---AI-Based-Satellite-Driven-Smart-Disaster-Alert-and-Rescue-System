@@ -140,7 +140,7 @@ document.addEventListener("DOMContentLoaded", () => {
     
     window.showApiFailure = (message) => {
         const banner = document.getElementById('globalErrorBanner');
-        banner.innerHTML = `[API ERROR] ${message || "Unable to reach ORION Backend."}`;
+        banner.textContent = `[API ERROR] ${message || "Unable to reach ORION Backend."}`;
         banner.style.display = 'block';
         setTimeout(() => {
             banner.style.display = 'none';

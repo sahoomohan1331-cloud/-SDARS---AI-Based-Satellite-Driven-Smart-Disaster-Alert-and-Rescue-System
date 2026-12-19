@@ -147,7 +147,7 @@ async function loadAlerts(showLoader = true) {
                 // Auto-switch tab and update title
                 switchView('zones');
                 const title = document.querySelector('.page-title');
-                if (title) title.innerHTML = ` <span class="gradient-text">${targetZoneName}</span> Alerts`;
+                if (title) title.innerHTML = ` <span class="gradient-text">${escapeHtml(targetZoneName)}</span> Alerts`;
 
             } else {
                 // ⭐ ALL ZONES VIEW — show alerts from ANY created zone
@@ -257,13 +257,13 @@ function displayPredictions() {
     }
 
     container.innerHTML = alertsPageState.predictions.map((pred, index) => {
-        const riskClass = pred.overall_risk.toLowerCase();
+        const riskClass = escapeHtml((pred.overall_risk || '').toLowerCase());
         return `
         <div class="alert-card ${riskClass}" style="opacity: 0.9;">
             <div class="alert-header">
                 <div>
-                    <span class="alert-severity ${riskClass}">${pred.overall_risk}</span>
-                    <h3 class="alert-title">${pred.name} - ${pred.primary_threat.toUpperCase()} Analysis</h3>
+                    <span class="alert-severity ${riskClass}">${escapeHtml(pred.overall_risk)}</span>
+                    <h3 class="alert-title">${escapeHtml(pred.name)} - ${escapeHtml((pred.primary_threat || '').toUpperCase())} Analysis</h3>
                 </div>
             </div>
             <div class="alert-meta">
@@ -272,7 +272,7 @@ function displayPredictions() {
             </div>
             <div class="alert-message">
                 <strong>AI Confidence:</strong> ${(pred.risk_scores[pred.primary_threat] * 100).toFixed(1)}%<br>
-                Temp: ${pred.weather.temperature}°C | Wind: ${pred.weather.wind_speed} km/h
+                Temp: ${escapeHtml(pred.weather.temperature)}°C | Wind: ${escapeHtml(pred.weather.wind_speed)} km/h
             </div>
             <div class="alert-actions" style="margin-top: 15px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 10px;">
                  <button class="alert-btn ack" onclick="createAlertFromPrediction(${index})" style="width: 100%;">
@@ -414,34 +414,34 @@ function createAlertCard(alert, isActive) {
         : null;
     const zoneBadge = zoneName
         ? `<div style="margin: 8px 0 4px; padding: 4px 10px; background: rgba(0,242,255,0.1); border: 1px solid rgba(0,242,255,0.3); border-radius: 20px; display: inline-block; font-size: 11px; color: #00f2ff; font-weight: 600;">
-                Zone: ${zoneName}
+                Zone: ${escapeHtml(zoneName)}
            </div>`
         : '';
 
     return `
-        <div class="alert-card ${alert.severity.toLowerCase()}" data-alert-id="${alert.alert_id}">
+        <div class="alert-card ${escapeHtml(alert.severity.toLowerCase())}" data-alert-id="${escapeHtml(alert.alert_id)}">
             <div class="alert-header">
                 <div class="alert-title-section">
-                    <span class="alert-severity ${alert.severity.toLowerCase()}">${alert.severity}</span>
-                    <h3 class="alert-title">${alert.title}</h3>
+                    <span class="alert-severity ${escapeHtml(alert.severity.toLowerCase())}">${escapeHtml(alert.severity)}</span>
+                    <h3 class="alert-title">${escapeHtml(alert.title)}</h3>
                 </div>
                 <div class="alert-emoji" style="display:flex; align-items:center;">${icon}</div>
             </div>
 
             <div class="alert-meta">
-                <div class="alert-meta-item"><span></span><span>${location}</span></div>
-                <div class="alert-meta-item"><span></span><span>${timeAgo}</span></div>
-                <div class="alert-meta-item"><span></span><span>SIG-INT: ${alert.alert_id.substring(0, 8)}</span></div>
+                <div class="alert-meta-item"><span></span><span>${escapeHtml(location)}</span></div>
+                <div class="alert-meta-item"><span></span><span>${escapeHtml(timeAgo)}</span></div>
+                <div class="alert-meta-item"><span></span><span>SIG-INT: ${escapeHtml(alert.alert_id.substring(0, 8))}</span></div>
             </div>
 
             ${zoneBadge}
 
             <div class="alert-message" style="margin-top: 10px;">
-                ${alert.message.substring(0, 180)}...
+                ${escapeHtml(alert.message.substring(0, 180))}...
             </div>
 
             <div class="neural-log">
-                <div class="neural-line ready">● TYPE: ${(alert.disaster_type || 'UNKNOWN').toUpperCase()} • SEVERITY: ${(alert.severity || 'UNKNOWN').toUpperCase()}</div>
+                <div class="neural-line ready">● TYPE: ${escapeHtml((alert.disaster_type || 'UNKNOWN').toUpperCase())} • SEVERITY: ${escapeHtml((alert.severity || 'UNKNOWN').toUpperCase())}</div>
             </div>
 
             <div class="alert-actions" style="margin-top: 15px;">
@@ -479,7 +479,7 @@ function viewAlertDetail(alertId) {
     const modalTitle = document.getElementById('modalTitle');
     const modalBody = document.getElementById('modalBody');
 
-    modalTitle.innerHTML = `<span style="color: #ff4d4d">REPORT-ID:</span> ${alert.alert_id.substring(0, 12)}...`;
+    modalTitle.innerHTML = `<span style="color: #ff4d4d">REPORT-ID:</span> ${escapeHtml(alert.alert_id.substring(0, 12))}...`;
 
     // Render real alert metadata instead of simulated Sentinel-2 thought stream
     const confVal = typeof alert.metadata?.confidence === 'number'
@@ -510,13 +510,13 @@ function viewAlertDetail(alertId) {
         <div style="background: #05080f; padding: 20px; border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; margin-bottom: 20px;">
             <div style="color: #6b7a99; font-size: 10px; margin-bottom: 12px; font-family: 'JetBrains Mono';">ALERT METADATA</div>
             <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #00f2ff; line-height: 1.6;">
-                ${alertSummaryLines.map(t => `<div style="margin-bottom: 4px;">> ${t}</div>`).join('')}
+                ${alertSummaryLines.map(t => `<div style="margin-bottom: 4px;">> ${escapeHtml(t)}</div>`).join('')}
             </div>
         </div>
 
         <div style="background: rgba(255,255,255,0.03); padding: 20px; border-radius: 4px; margin-bottom: 20px;">
             <div style="color: #6b7a99; font-size: 10px; margin-bottom: 12px; font-family: 'JetBrains Mono';">SITREP DESCRIPTION</div>
-            <div style="color: white; line-height: 1.8; font-size: 14px;">${alert.message}</div>
+            <div style="color: white; line-height: 1.8; font-size: 14px;">${escapeHtml(alert.message)}</div>
         </div>
         
         <div style="display: flex; gap: 12px;">
@@ -658,7 +658,7 @@ function showSuccess(message) {
     toast.className = 'toast-notification success';
     toast.innerHTML = `
         <div class="toast-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
-        <div class="toast-message">${message}</div>
+        <div class="toast-message">${escapeHtml(message)}</div>
     `;
 
     document.body.appendChild(toast);
@@ -684,7 +684,7 @@ function showError(message) {
     toast.className = 'toast-notification error';
     toast.innerHTML = `
         <div class="toast-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></div>
-        <div class="toast-message">${message}</div>
+        <div class="toast-message">${escapeHtml(message)}</div>
     `;
 
     document.body.appendChild(toast);

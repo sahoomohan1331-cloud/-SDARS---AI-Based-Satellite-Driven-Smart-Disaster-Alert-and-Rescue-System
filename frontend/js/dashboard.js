@@ -50,15 +50,15 @@ async function loadGlobalFeed() {
             return `
                 <div class="feed-item" onclick="viewDetailed('${item.name}', ${item.lat}, ${item.lon})" 
                      style="display: grid; grid-template-columns: 100px 1fr 120px 100px; gap: 20px; padding: 15px; border-bottom: 1px solid rgba(255,255,255,0.03); cursor: pointer; transition: background 0.2s;">
-                    <div style="color: #6b7a99; font-size: 11px;">${time.split(',')[1]}</div>
-                    <div style="font-weight: 600;"> ${item.name}</div>
+                    <div style="color: #6b7a99; font-size: 11px;">${escapeHtml(time.split(',')[1])}</div>
+                    <div style="font-weight: 600;"> ${escapeHtml(item.name)}</div>
                     <div>
-                        <span class="risk-badge ${riskClass}" style="font-size: 10px; padding: 2px 8px;">
-                            ${item.primary_threat.toUpperCase()}
+                        <span class="risk-badge ${escapeHtml(riskClass)}" style="font-size: 10px; padding: 2px 8px;">
+                            ${escapeHtml(item.primary_threat.toUpperCase())}
                         </span>
                     </div>
                     <div style="text-align: right; color: ${riskClass === 'high' ? '#ff5252' : '#a8b3cf'}; font-weight: bold;">
-                        ${item.overall_risk}
+                        ${escapeHtml(item.overall_risk)}
                     </div>
                 </div>
             `;
@@ -96,15 +96,15 @@ async function loadMonitoredRegions() {
 
             card.innerHTML = `
                 <div class="location-header">
-                    <h3>${loc.name}</h3>
-                    <span class="risk-badge ${data.overall_risk_level.toLowerCase()}">${data.overall_risk_level}</span>
+                    <h3>${escapeHtml(loc.name)}</h3>
+                    <span class="risk-badge ${escapeHtml(data.overall_risk_level.toLowerCase())}">${escapeHtml(data.overall_risk_level)}</span>
                 </div>
                 <div class="location-stats">
-                    <div class="location-stat"><span class="stat-icon">️</span><span>${data.current_weather.temperature}°C</span></div>
-                    <div class="location-stat"><span class="stat-icon"></span><span>${data.current_weather.humidity}%</span></div>
-                    <div class="location-stat"><span class="stat-icon"></span><span>${data.current_weather.pressure} hPa</span></div>
+                    <div class="location-stat"><span class="stat-icon">️</span><span>${escapeHtml(data.current_weather.temperature)}°C</span></div>
+                    <div class="location-stat"><span class="stat-icon"></span><span>${escapeHtml(data.current_weather.humidity)}%</span></div>
+                    <div class="location-stat"><span class="stat-icon"></span><span>${escapeHtml(data.current_weather.pressure)} hPa</span></div>
                 </div>
-                <p class="location-status">Status: ${data.primary_threat.toUpperCase()}</p>
+                <p class="location-status">Status: ${escapeHtml(data.primary_threat.toUpperCase())}</p>
             `;
             grid.appendChild(card);
         }
@@ -312,15 +312,15 @@ async function loadResourcesDashboard() {
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
                 <div style="background: rgba(255,255,255,0.02); padding: 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05);">
                     <div style="font-size: 10px; color: #94a3b8;">TOTAL SHELTER CAPACITY</div>
-                    <div style="font-size: 16px; font-weight: 700; color: #10b981;">${m.total_capacity.toLocaleString()}</div>
+                    <div style="font-size: 16px; font-weight: 700; color: #10b981;">${escapeHtml(m.total_capacity.toLocaleString())}</div>
                 </div>
                 <div style="background: rgba(255,255,255,0.02); padding: 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05);">
                     <div style="font-size: 10px; color: #94a3b8;">CURRENT OCCUPANCY</div>
-                    <div style="font-size: 16px; font-weight: 700; color: #38bdf8;">${m.total_occupancy.toLocaleString()} (${m.utilization_pct}%)</div>
+                    <div style="font-size: 16px; font-weight: 700; color: #38bdf8;">${escapeHtml(m.total_occupancy.toLocaleString())} (${escapeHtml(m.utilization_pct)}%)</div>
                 </div>
             </div>
             <div style="font-size: 11px; color: #94a3b8;">
-                Available Hubs: ${data.resources.filter(r => r.status === 'AVAILABLE').length} of ${data.count} units operational
+                Available Hubs: ${escapeHtml(data.resources.filter(r => r.status === 'AVAILABLE').length)} of ${escapeHtml(data.count)} units operational
             </div>
         `;
     } catch (e) {
@@ -352,10 +352,10 @@ async function runAutoAllocation() {
             const plan = data.allocation_plan;
             resultBox.innerHTML = `
                 <strong style="color: #38bdf8; display: block; margin-bottom: 6px;">DISPATCH DIRECTIVE ISSUED</strong>
-                <p style="margin: 0 0 6px 0;">${data.recommendation}</p>
+                <p style="margin: 0 0 6px 0;">${escapeHtml(data.recommendation)}</p>
                 <div style="font-size: 11px; color: #94a3b8;">
-                    Reserved Hubs: ${plan.shelters_dispatched.map(s => s.name).join(', ')}<br>
-                    Dispatched Fleet: ${plan.vehicles_dispatched.map(v => v.name).join(', ')}
+                    Reserved Hubs: ${plan.shelters_dispatched.map(s => escapeHtml(s.name)).join(', ')}<br>
+                    Dispatched Fleet: ${plan.vehicles_dispatched.map(v => escapeHtml(v.name)).join(', ')}
                 </div>
             `;
             if (typeof notificationSystem !== 'undefined') {
@@ -394,10 +394,10 @@ async function loadCrowdReportsDashboard() {
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
                         <div>
                             <div style="font-size: 12px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 6px;">
-                                <span></span> ${r.location_name}
-                                <span style="font-size: 9px; font-weight: 600; color: #38bdf8; text-transform: uppercase;">[${r.report_type}]</span>
+                                <span></span> ${escapeHtml(r.location_name)}
+                                <span style="font-size: 9px; font-weight: 600; color: #38bdf8; text-transform: uppercase;">[${escapeHtml(r.report_type)}]</span>
                             </div>
-                            <div style="font-size: 11px; color: #cbd5e1; margin-top: 2px;">${r.description}</div>
+                            <div style="font-size: 11px; color: #cbd5e1; margin-top: 2px;">${escapeHtml(r.description)}</div>
                         </div>
                         <span style="font-size: 9px; font-weight: 700; color: ${badgeColor}; border: 1px solid ${badgeColor}44; background: ${badgeColor}15; padding: 2px 6px; border-radius: 4px; white-space: nowrap;">
                             ${badgeText}

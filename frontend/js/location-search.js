@@ -94,7 +94,7 @@
             suggestionsBox.innerHTML = `
                 <div style="padding: 15px; text-align: center; color: #a8b3cf;">
                     <div class="loading-spinner" style="margin: 0 auto 10px;"></div>
-                    Searching "${query}"...
+                    Searching "${escapeHtml(query)}"...
                 </div>
             `;
             suggestionsBox.style.display = 'block';
@@ -116,7 +116,7 @@
                 suggestionsBox.innerHTML = `
                     <div style="padding: 20px; text-align: center; color: #6b7a99;">
                         <span style="font-size: 24px;"></span>
-                        <p style="margin: 10px 0 0;">No locations found for "${query}"</p>
+                        <p style="margin: 10px 0 0;">No locations found for "${escapeHtml(query)}"</p>
                         <small>Try a different spelling or add state/country name</small>
                     </div>
                 `;
@@ -126,13 +126,13 @@
             // Build suggestions HTML
             let html = '';
             results.forEach((result, index) => {
-                const displayName = result.display_name;
-                const shortName = result.name;
-                const locationType = result.type.charAt(0).toUpperCase() + result.type.slice(1);
+                const displayName = escapeHtml(result.display_name);
+                const shortName = escapeHtml(result.name);
+                const locationType = escapeHtml(result.type.charAt(0).toUpperCase() + result.type.slice(1));
 
                 // ⭐ THREAT SCANNING UI
-                const risk = result.risk_level || 'NORMAL';
-                const threat = result.primary_threat || 'SAFE';
+                const risk = escapeHtml(result.risk_level || 'NORMAL');
+                const threat = escapeHtml(result.primary_threat || 'SAFE');
 
                 let badgeHtml = '';
                 if (risk !== 'NORMAL' && risk !== 'LOW') {

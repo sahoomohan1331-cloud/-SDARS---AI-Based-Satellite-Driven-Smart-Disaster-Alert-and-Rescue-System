@@ -425,22 +425,22 @@ function displayZones() {
 
     zonesList.innerHTML = zonesState.zones.map(zone => {
         const emails = zone.recipient_emails && zone.recipient_emails.length > 0
-            ? zone.recipient_emails.join(', ')
+            ? zone.recipient_emails.map(e => escapeHtml(e)).join(', ')
             : '<span style="color:#555">None set</span>';
 
         return `
-        <div class="zone-item ${zone.severity_threshold.toLowerCase()}" data-zone-id="${zone.zone_id}">
+        <div class="zone-item ${escapeHtml(zone.severity_threshold.toLowerCase())}" data-zone-id="${escapeHtml(zone.zone_id)}">
             <div class="zone-item-header">
-                <div class="zone-name">${zone.name}</div>
+                <div class="zone-name">${escapeHtml(zone.name)}</div>
                 <div class="zone-actions">
                     <button class="zone-action-btn" onclick="flyToZone('${zone.zone_id}')" title="Locate"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg></button>
                     <button class="zone-action-btn" onclick="deleteZone('${zone.zone_id}')" title="Delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
-                    <a href="alerts.html?zone=${encodeURIComponent(zone.name)}&zoneId=${zone.zone_id}" class="zone-link-btn" title="View Alerts" style="text-decoration: none; font-size: 14px; display: flex; align-items: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>
+                    <a href="alerts.html?zone=${encodeURIComponent(zone.name)}&zoneId=${escapeHtml(zone.zone_id)}" class="zone-link-btn" title="View Alerts" style="text-decoration: none; font-size: 14px; display: flex; align-items: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>
                 </div>
             </div>
 
             <div class="zone-meta">
-                <span>THRESHOLD: ${zone.severity_threshold}</span>
+                <span>THRESHOLD: ${escapeHtml(zone.severity_threshold)}</span>
             </div>
 
             <div class="zone-emails" style="font-size: 11px; color: #6b7a99; margin-top: 8px; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 6px;">
@@ -591,7 +591,7 @@ function showSuccess(message) {
     toast.className = 'toast-notification success';
     toast.innerHTML = `
         <div class="toast-icon" style="display:flex; align-items:center;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
-        <div class="toast-message">${message}</div>
+        <div class="toast-message">${escapeHtml(message)}</div>
     `;
 
     document.body.appendChild(toast);
@@ -611,7 +611,7 @@ function showError(message) {
     toast.className = 'toast-notification error';
     toast.innerHTML = `
         <div class="toast-icon" style="display:flex; align-items:center;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></div>
-        <div class="toast-message">${message}</div>
+        <div class="toast-message">${escapeHtml(message)}</div>
     `;
 
     document.body.appendChild(toast);

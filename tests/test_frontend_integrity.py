@@ -149,3 +149,47 @@ def test_about_page_ml_retired():
     """UI-honesty C: about.html documents retired ML / experimental rules honestly."""
     about = (FRONTEND_DIR / "about.html").read_text(encoding="utf-8")
     assert "retired" in about.lower() or "experimental rule" in about.lower()
+
+
+def test_alerts_page_escapes_zone_name():
+    """XSS guard: alerts-page.js must escape targetZoneName before innerHTML."""
+    import re
+
+    alerts_js = (FRONTEND_DIR / "js" / "alerts-page.js").read_text(encoding="utf-8")
+    assert "escapeHtml(targetZoneName)" in alerts_js, (
+        "alerts-page.js must wrap targetZoneName in escapeHtml()"
+    )
+    raw_html_hits = re.findall(r"innerHTML\s*\+?=\s*`[^`]*\$\{targetZoneName\}[^`]*`", alerts_js)
+    assert raw_html_hits == [], (
+        f"alerts-page.js still interpolates raw targetZoneName into innerHTML: {raw_html_hits}"
+    )
+
+
+def test_shared_escape_html_exists():
+    """Phase 1B: shared escapeHtml helper exists in frontend/js/utils.js."""
+    utils = (FRONTEND_DIR / "js" / "utils.js").read_text(encoding="utf-8")
+    assert "function escapeHtml" in utils
+    assert "&amp;" in utils and "&lt;" in utils and "&quot;" in utils and "&#39;" in utils
+
+
+def test_no_unescaped_innerhtml_with_dynamic_data():
+    """Heuristic tripwire: innerHTML template literals interpolating ${...}
+    must wrap values in escapeHtml() (only pre-escaped rowsHtml composite in
+    prediction.js is allowlisted)."""
+    import re
+
+    suspicious = []
+    for js_file in sorted((FRONTEND_DIR / "js").glob("*.js")):
+        content = js_file.read_text(encoding="utf-8")
+        for m in re.finditer(r"innerHTML\s*=\s*`[^`]*\$\{[^}]*\}[^`]*`", content):
+            snippet = m.group(0)
+            if "escapeHtml(" in snippet:
+                continue
+            # Allowlist: prediction.js primary-feed panel renders pre-escaped rowsHtml
+            if js_file.name == "prediction.js" and "${rowsHtml}" in snippet:
+                continue
+            line_no = content[: m.start()].count("\n") + 1
+            suspicious.append(f"{js_file.name}:{line_no}")
+    assert suspicious == [], (
+        f"innerHTML template literals with raw interpolation remain: {suspicious}"
+    )
