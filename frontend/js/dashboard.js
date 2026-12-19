@@ -48,7 +48,7 @@ async function loadGlobalFeed() {
             const time = new Date(item.timestamp).toLocaleString();
 
             return `
-                <div class="feed-item" onclick="viewDetailed('${item.name}', ${item.lat}, ${item.lon})" 
+                <div class="feed-item" data-dash-action="view-detailed" data-name="${escapeHtml(item.name)}" data-lat="${escapeHtml(item.lat)}" data-lon="${escapeHtml(item.lon)}" 
                      style="display: grid; grid-template-columns: 100px 1fr 120px 100px; gap: 20px; padding: 15px; border-bottom: 1px solid rgba(255,255,255,0.03); cursor: pointer; transition: background 0.2s;">
                     <div style="color: #6b7a99; font-size: 11px;">${escapeHtml(time.split(',')[1])}</div>
                     <div style="font-weight: 600;"> ${escapeHtml(item.name)}</div>
@@ -406,10 +406,10 @@ async function loadCrowdReportsDashboard() {
 
                     ${isPending ? `
                         <div style="display: flex; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.05); justify-content: flex-end;">
-                            <button onclick="verifyCitizenReport(${r.id}, 'verify')" style="background: rgba(16,185,129,0.15); border: 1px solid #10b981; color: #10b981; padding: 3px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; cursor: pointer; transition: all 0.2s;">
+                            <button data-dash-action="verify-report" data-report-id="${escapeHtml(r.id)}" data-verify-mode="verify" style="background: rgba(16,185,129,0.15); border: 1px solid #10b981; color: #10b981; padding: 3px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; cursor: pointer; transition: all 0.2s;">
                                 Verify Ground Truth
                             </button>
-                            <button onclick="verifyCitizenReport(${r.id}, 'reject')" style="background: rgba(239,68,68,0.15); border: 1px solid #ef4444; color: #ef4444; padding: 3px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; cursor: pointer; transition: all 0.2s;">
+                            <button data-dash-action="verify-report" data-report-id="${escapeHtml(r.id)}" data-verify-mode="reject" style="background: rgba(239,68,68,0.15); border: 1px solid #ef4444; color: #ef4444; padding: 3px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; cursor: pointer; transition: all 0.2s;">
                                 Dismiss
                             </button>
                         </div>
@@ -450,5 +450,17 @@ async function verifyCitizenReport(reportId, action) {
         console.error('Report verification failed:', e);
     }
 }
+
+// Phase 1C: one-time event delegation for dashboard feed & crowd-report controls
+document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-dash-action]');
+    if (!el) return;
+    const action = el.dataset.dashAction;
+    if (action === 'view-detailed') {
+        viewDetailed(el.dataset.name, Number(el.dataset.lat), Number(el.dataset.lon));
+    } else if (action === 'verify-report') {
+        verifyCitizenReport(Number(el.dataset.reportId), el.dataset.verifyMode);
+    }
+});
 
 

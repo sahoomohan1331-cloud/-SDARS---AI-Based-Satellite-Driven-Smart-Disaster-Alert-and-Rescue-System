@@ -275,7 +275,7 @@ function displayPredictions() {
                 Temp: ${escapeHtml(pred.weather.temperature)}°C | Wind: ${escapeHtml(pred.weather.wind_speed)} km/h
             </div>
             <div class="alert-actions" style="margin-top: 15px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 10px;">
-                 <button class="alert-btn ack" onclick="createAlertFromPrediction(${index})" style="width: 100%;">
+                 <button class="alert-btn ack" data-alerts-action="create-from-pred" data-pred-index="${escapeHtml(index)}" style="width: 100%;">
                      Confirm & Send Alert
                  </button>
             </div>
@@ -445,8 +445,8 @@ function createAlertCard(alert, isActive) {
             </div>
 
             <div class="alert-actions" style="margin-top: 15px;">
-                <button class="alert-btn view" onclick="viewAlertDetail('${alert.alert_id}')">Tactical Overview</button>
-                ${isActive ? `<button class="alert-btn ack" onclick="acknowledgeAlertFromPage('${alert.alert_id}')">Acknowledge</button>` : ''}
+                <button class="alert-btn view" data-alerts-action="view" data-alert-id="${escapeHtml(alert.alert_id)}">Tactical Overview</button>
+                ${isActive ? `<button class="alert-btn ack" data-alerts-action="ack" data-alert-id="${escapeHtml(alert.alert_id)}">Acknowledge</button>` : ''}
             </div>
         </div>
     `;
@@ -520,7 +520,7 @@ function viewAlertDetail(alertId) {
         </div>
         
         <div style="display: flex; gap: 12px;">
-            <button class="btn-primary" onclick="acknowledgeAlertFromPage('${alert.alert_id}'); closeModal();" style="flex: 1; border-radius: 2px; font-family: 'JetBrains Mono';">
+            <button class="btn-primary" data-alerts-action="ack-close" data-alert-id="${escapeHtml(alert.alert_id)}" style="flex: 1; border-radius: 2px; font-family: 'JetBrains Mono';">
                 EXECUTE ACKNOWLEDGEMENT
             </button>
             <button class="btn-secondary" onclick="closeModal()" style="padding: 12px 24px; border-radius: 2px;">
@@ -778,5 +778,15 @@ document.addEventListener('click', (e) => {
     }
     if (e.target.id === 'settingsModal') {
         closeSettingsModal();
+    }
+    const btn = e.target.closest('[data-alerts-action]');
+    if (!btn) return;
+    const action = btn.dataset.alertsAction;
+    if (action === 'create-from-pred') createAlertFromPrediction(Number(btn.dataset.predIndex));
+    else if (action === 'view') viewAlertDetail(btn.dataset.alertId);
+    else if (action === 'ack') acknowledgeAlertFromPage(btn.dataset.alertId);
+    else if (action === 'ack-close') {
+        acknowledgeAlertFromPage(btn.dataset.alertId);
+        closeModal();
     }
 });

@@ -136,13 +136,18 @@
                     const r = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=5`, { headers: { 'User-Agent': 'ORION-System/1.0' } });
                     const res = await r.json();
                     drop.innerHTML = res.map(l => `
-                        <div onclick="selectLoc('${l.display_name}', ${l.lat}, ${l.lon})" style="padding:10px; border-bottom:1px solid #333; cursor:pointer; font-size:13px;">
+                        <div data-main-action="select-loc" data-display-name="${escapeHtml(l.display_name)}" data-lat="${escapeHtml(l.lat)}" data-lon="${escapeHtml(l.lon)}" style="padding:10px; border-bottom:1px solid #333; cursor:pointer; font-size:13px;">
                             <strong>${escapeHtml(l.display_name.split(',')[0])}</strong><br>
                             <small style="color:#6b7a99;">${escapeHtml(l.display_name)}</small>
                         </div>`).join('') || '<div style="padding:10px;">No results</div>';
                 } catch (e) { }
             };
             document.onclick = (e) => { if (!e.target.closest('.nav-search')) drop.style.display = 'none'; };
+            drop.addEventListener('click', (e) => {
+                const item = e.target.closest('[data-main-action="select-loc"]');
+                if (!item) return;
+                window.selectLoc(item.dataset.displayName, Number(item.dataset.lat), Number(item.dataset.lon));
+            });
         }
     }
 

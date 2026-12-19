@@ -722,7 +722,7 @@ async function fetchPredictionSuggestions(query) {
             const name = r.address?.city || r.address?.town || r.address?.village || r.address?.county || r.address?.state || 'Location';
             return `
                 <div class="pred-suggestion" 
-                     onclick="selectSearchResult(${r.lat}, ${r.lon}, '${name.replace(/'/g, "\\'")}')"
+                     data-pred-action="select-search" data-lat="${escapeHtml(r.lat)}" data-lon="${escapeHtml(r.lon)}" data-name="${escapeHtml(name)}"
                      style="padding: 12px 15px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.05); transition: background 0.2s;"
                      onmouseenter="this.style.background='rgba(102,126,234,0.1)'"
                      onmouseleave="this.style.background='transparent'">
@@ -895,4 +895,11 @@ window.addEventListener('load', () => {
         console.log("ℹ️ No meaningful deep link found. Waiting for manual input.");
         showNoPredictionMessage();
     }
+});
+
+// Phase 1C: one-time event delegation for search suggestion rows
+document.addEventListener('click', (e) => {
+    const item = e.target.closest('[data-pred-action="select-search"]');
+    if (!item) return;
+    selectSearchResult(Number(item.dataset.lat), Number(item.dataset.lon), item.dataset.name);
 });

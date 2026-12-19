@@ -578,6 +578,7 @@
 
 <!-- Scripts -->
 <script src="js/lucide.min.js"></script>
+<script src="js/utils.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 // ═══════════════════════════════════════════════
@@ -926,7 +927,7 @@ function updateRiskBanner(riskLevel, primaryThreat, locationName) {
     circle.style.color = c.color;
     circle.style.background = c.bg;
     circle.style.borderColor = c.color;
-    title.innerHTML = `<span class="status-indicator-dot ${c.dot}"></span> ${c.title}`;
+    title.innerHTML = `<span class="status-indicator-dot ${escapeHtml(c.dot)}"></span> ${escapeHtml(c.title)}`;
     desc.textContent = c.desc;
 }
 
@@ -957,11 +958,11 @@ function populateHazardScroll(records) {
         const num = scores[h.id] || 12;
         const cls = num > 60 ? 'critical' : num > 30 ? 'warning' : 'normal';
         return `
-            <div class="hazard-card" onclick="quickScanHazard('${h.name}')">
-                <div class="hazard-icon-wrap"><i data-lucide="${h.icon}" style="width:18px; height:18px;"></i></div>
-                <div class="hazard-name">${h.name}</div>
-                <div class="hazard-count">${score}</div>
-                <span class="hazard-tag ${cls}">${num > 60 ? 'CRITICAL' : num > 30 ? 'ACTIVE' : 'NOMINAL'}</span>
+            <div class="hazard-card" data-mobile-action="quick-scan-hazard" data-name="${escapeHtml(h.name)}">
+                <div class="hazard-icon-wrap"><i data-lucide="${escapeHtml(h.icon)}" style="width:18px; height:18px;"></i></div>
+                <div class="hazard-name">${escapeHtml(h.name)}</div>
+                <div class="hazard-count">${escapeHtml(score)}</div>
+                <span class="hazard-tag ${escapeHtml(cls)}">${num > 60 ? 'CRITICAL' : num > 30 ? 'ACTIVE' : 'NOMINAL'}</span>
             </div>
         `;
     }).join('');
@@ -977,12 +978,12 @@ function renderHomeFeed(records) {
         const icon = icons[r.primary_threat] || 'satellite';
         const bg = colors[r.overall_risk] || colors.LOW;
         return `
-            <div class="feed-card" onclick="quickScan('${r.name}')">
-                <div class="feed-icon" style="background:${bg};"><i data-lucide="${icon}" style="width:18px; height:18px;"></i></div>
+            <div class="feed-card" data-mobile-action="quick-scan" data-name="${escapeHtml(r.name)}">
+                <div class="feed-icon" style="background:${bg};"><i data-lucide="${escapeHtml(icon)}" style="width:18px; height:18px;"></i></div>
                 <div class="feed-body">
-                    <div class="feed-title">${r.name}</div>
-                    <div class="feed-desc">${(r.primary_threat||'Multi-Hazard').toUpperCase()} • ${r.overall_risk || 'LOW'} risk level</div>
-                    <div class="feed-time">${timeAgo(r.timestamp)}</div>
+                    <div class="feed-title">${escapeHtml(r.name)}</div>
+                    <div class="feed-desc">${escapeHtml((r.primary_threat||'Multi-Hazard').toUpperCase())} • ${escapeHtml(r.overall_risk || 'LOW')} risk level</div>
+                    <div class="feed-time">${escapeHtml(timeAgo(r.timestamp))}</div>
                 </div>
             </div>
         `;
@@ -1005,17 +1006,17 @@ async function loadHomeGauges() {
                 const danger = g.water_level_m >= g.danger_level_m;
                 const pct = g.pct_of_danger || Math.round((g.water_level_m / g.danger_level_m) * 100);
                 return `
-                    <div class="feed-card" onclick="focusGaugeOnMap(${g.latitude}, ${g.longitude})">
+                    <div class="feed-card" data-mobile-action="focus-gauge" data-lat="${escapeHtml(g.latitude)}" data-lon="${escapeHtml(g.longitude)}">
                         <div class="feed-icon" style="background:${danger?'rgba(239,68,68,0.15)':'rgba(0,229,255,0.15)'}; color:${danger?'#ef4444':'#00e5ff'};">
                             <i data-lucide="waves" style="width:18px; height:18px;"></i>
                         </div>
                         <div class="feed-body">
-                            <div class="feed-title">${g.station_name}</div>
-                            <div class="feed-desc">Level: <b>${g.water_level_m}m</b> / Danger: ${g.danger_level_m}m (${pct}%)</div>
+                            <div class="feed-title">${escapeHtml(g.station_name)}</div>
+                            <div class="feed-desc">Level: <b>${escapeHtml(g.water_level_m)}m</b> / Danger: ${escapeHtml(g.danger_level_m)}m (${escapeHtml(pct)}%)</div>
                             <div class="capacity-bar" style="margin:6px 0;">
                                 <div class="capacity-fill" style="width:${Math.min(pct,100)}%; background:${danger?'#ef4444':'#00e5ff'};"></div>
                             </div>
-                            <div class="feed-time">Flow: ${g.flow_rate_cumecs || '--'} m³/s • Status: <b>${g.status}</b> • ${g.data_source || 'Hydrology Feed'}</div>
+                            <div class="feed-time">Flow: ${escapeHtml(g.flow_rate_cumecs || '--')} m³/s • Status: <b>${escapeHtml(g.status)}</b> • ${escapeHtml(g.data_source || 'Hydrology Feed')}</div>
                         </div>
                     </div>
                 `;
@@ -1089,8 +1090,8 @@ function initMobileMap() {
                     <span style="color:var(--text-dim); font-size:10px;">Tap below to inspect threat or route</span>
                 </div>
                 <div class="popup-tactical-actions">
-                    <button class="popup-btn popup-btn-evac" onclick="quickNavTo(${lat}, ${lon}, 'Point ${lat.toFixed(2)}, ${lon.toFixed(2)}')">Route Here</button>
-                    <button class="popup-btn popup-btn-scan" onclick="quickScanFromCoords(${lat}, ${lon})">AI Scan</button>
+                    <button class="popup-btn popup-btn-evac" data-mobile-action="quick-nav" data-lat="${escapeHtml(lat)}" data-lon="${escapeHtml(lon)}" data-name="${escapeHtml(`Point ${lat.toFixed(2)}, ${lon.toFixed(2)}`)}">Route Here</button>
+                    <button class="popup-btn popup-btn-scan" data-mobile-action="quick-scan-coords" data-lat="${escapeHtml(lat)}" data-lon="${escapeHtml(lon)}">AI Scan</button>
                 </div>
             </div>
         `)
@@ -1269,8 +1270,8 @@ async function loadMapHazards() {
                             <small style="color:var(--text-dim);">Recorded: ${timeAgo(r.timestamp)}</small>
                         </div>
                         <div class="popup-tactical-actions">
-                            <button class="popup-btn popup-btn-evac" onclick="quickNavTo(${r.lat}, ${r.lon}, '${r.name}')">Evacuate</button>
-                            <button class="popup-btn popup-btn-scan" onclick="quickScan('${r.name}')">Scan</button>
+                            <button class="popup-btn popup-btn-evac" data-mobile-action="quick-nav" data-lat="${escapeHtml(r.lat)}" data-lon="${escapeHtml(r.lon)}" data-name="${escapeHtml(r.name)}">Evacuate</button>
+                            <button class="popup-btn popup-btn-scan" data-mobile-action="quick-scan" data-name="${escapeHtml(r.name)}">Scan</button>
                         </div>
                     </div>
                 `;
@@ -1340,7 +1341,7 @@ async function loadMapShelters() {
                     <b>Emergency Contact:</b> <a href="tel:${r.contact_info||'112'}" style="color:var(--accent-cyan); text-decoration:none;">${r.contact_info||'112'}</a>
                 </div>
                 <div class="popup-tactical-actions">
-                    <button class="popup-btn popup-btn-evac" onclick="quickNavTo(${r.latitude}, ${r.longitude}, '${r.name}')">Evacuate Here</button>
+                    <button class="popup-btn popup-btn-evac" data-mobile-action="quick-nav" data-lat="${escapeHtml(r.latitude)}" data-lon="${escapeHtml(r.longitude)}" data-name="${escapeHtml(r.name)}">Evacuate Here</button>
                 </div>
             </div>
         `;
@@ -1391,7 +1392,7 @@ async function loadMapGauges() {
                             <b>Flow Rate:</b> ${g.flow_rate_cumecs || '--'} m³/s
                         </div>
                         <div class="popup-tactical-actions">
-                            <button class="popup-btn popup-btn-evac" onclick="quickNavTo(${g.latitude}, ${g.longitude}, '${g.station_name}')">Evacuate Area</button>
+                            <button class="popup-btn popup-btn-evac" data-mobile-action="quick-nav" data-lat="${escapeHtml(g.latitude)}" data-lon="${escapeHtml(g.longitude)}" data-name="${escapeHtml(g.station_name)}">Evacuate Area</button>
                         </div>
                     </div>
                 `;
@@ -1442,7 +1443,7 @@ async function loadMapRoads() {
                             <b>Detour Guidance:</b> <span style="color:#00e5ff;">${rd.detour || 'Use alternate route'}</span>
                         </div>
                         <div class="popup-tactical-actions">
-                            <button class="popup-btn popup-btn-evac" onclick="quickNavTo(${rd.latitude}, ${rd.longitude}, '${rd.name}')">View Detour</button>
+                            <button class="popup-btn popup-btn-evac" data-mobile-action="quick-nav" data-lat="${escapeHtml(rd.latitude)}" data-lon="${escapeHtml(rd.longitude)}" data-name="${escapeHtml(rd.name)}">View Detour</button>
                         </div>
                     </div>
                 `;
@@ -1538,7 +1539,7 @@ function openMapSheet(title, subtitle, content, actionLabel, onAction) {
     document.getElementById('sheetSub').textContent = subtitle;
     document.getElementById('sheetBody').innerHTML = content;
     const btn = document.getElementById('sheetActionBtn');
-    btn.innerHTML = `<i data-lucide="navigation" style="width:15px; height:15px;"></i> ${actionLabel || 'Evacuate Here'}`;
+    btn.innerHTML = `<i data-lucide="navigation" style="width:15px; height:15px;"></i> ${escapeHtml(actionLabel || 'Evacuate Here')}`;
     window._sheetAction = onAction;
     document.getElementById('mapSheet').classList.add('open');
     refreshIcons();
@@ -1587,10 +1588,10 @@ function loadNavShelters() {
     shelters.sort((a, b) => a._dist - b._dist);
 
     cont.innerHTML = shelters.slice(0, 4).map(s => `
-        <div class="feed-card" onclick="selectNavShelter('${s.name}', ${s.latitude}, ${s.longitude})">
+        <div class="feed-card" data-mobile-action="select-shelter" data-name="${escapeHtml(s.name)}" data-lat="${escapeHtml(s.latitude)}" data-lon="${escapeHtml(s.longitude)}">
             <div class="feed-icon"><i data-lucide="building-2" style="width:18px; height:18px;"></i></div>
             <div class="feed-body">
-                <div class="feed-title">${s.name}</div>
+                <div class="feed-title">${escapeHtml(s.name)}</div>
                 <div class="feed-desc">${s._dist.toFixed(1)} km away • Free Capacity: <b>${s.available_capacity || (s.capacity - (s.current_occupancy||0))}</b></div>
                 <div class="feed-time">Tap to set as safe evacuation destination</div>
             </div>
@@ -1671,7 +1672,7 @@ async function calculateSafeEvacuationRoute() {
             const avoidance = document.getElementById('routeAvoidanceSummary');
             const blocked = (data.hazards_avoided || []).length;
             if (blocked > 0) {
-                avoidance.innerHTML = `${blocked} hazard intersection(s) bypassed. Safe detour active.`;
+                avoidance.innerHTML = `${escapeHtml(blocked)} hazard intersection(s) bypassed. Safe detour active.`;
                 avoidance.style.background = 'rgba(245,158,11,0.12)';
                 avoidance.style.color = 'var(--accent-orange)';
             } else {
@@ -1725,7 +1726,7 @@ async function calculateSafeEvacuationRoute() {
             <div class="instruction-icon"><i data-lucide="building-2" style="width:15px; height:15px;"></i></div>
             <div style="flex:1;">
                 <div style="font-size:12px; font-weight:600; color:var(--text-white);">Arrive at Safe Evacuation Shelter</div>
-                <div style="font-size:10px; color:var(--text-dim);">${endVal}</div>
+                <div style="font-size:10px; color:var(--text-dim);">${escapeHtml(endVal)}</div>
             </div>
         </div>
     `;
@@ -1821,7 +1822,7 @@ async function runMobileScan() {
             <div class="pulse-live" style="color:var(--accent-cyan); margin-bottom:10px;">
                 <i data-lucide="satellite" style="width:36px; height:36px; stroke-width:1.8;"></i>
             </div>
-            <div style="font-family:var(--font-display); font-weight:700; font-size:15px; margin-bottom:4px; color:var(--text-white);">Analyzing ${loc}...</div>
+            <div style="font-family:var(--font-display); font-weight:700; font-size:15px; margin-bottom:4px; color:var(--text-white);">Analyzing ${escapeHtml(loc)}...</div>
             <div style="font-size:11px; color:var(--text-secondary);">Fusing Open-Meteo weather &amp; NASA FIRMS feeds</div>
         </div>
     `;
@@ -1933,10 +1934,10 @@ async function runMobileScan() {
             html += `<div class="section-title" style="margin-top:14px;">Recommended Safe Shelters</div>`;
             data.shelters.forEach(s => {
                 html += `
-                    <div class="feed-card" onclick="selectNavShelter('${s.name}', ${s.lat || s.latitude || 20.301}, ${s.lon || s.longitude || 85.832}); switchTab('nav');">
+                    <div class="feed-card" data-mobile-action="select-shelter-nav" data-name="${escapeHtml(s.name)}" data-lat="${escapeHtml(s.lat || s.latitude || 20.301)}" data-lon="${escapeHtml(s.lon || s.longitude || 85.832)}">
                         <div class="feed-icon"><i data-lucide="building-2" style="width:18px; height:18px;"></i></div>
                         <div class="feed-body">
-                            <div class="feed-title">${s.name}</div>
+                            <div class="feed-title">${escapeHtml(s.name)}</div>
                             <div class="feed-desc">${s.distance_km ? s.distance_km.toFixed(1) + ' km away' : 'Designated Shelter'} • Tap to Navigate</div>
                         </div>
                     </div>
@@ -2104,13 +2105,13 @@ function openHubSection(sec) {
     if (sec === 'shelters') {
         title.textContent = 'Safe Shelters Directory';
         body.innerHTML = cachedResources.map(r => `
-            <div class="feed-card" style="margin-bottom:8px;" onclick="selectNavShelter('${r.name}', ${r.latitude}, ${r.longitude}); toggleHub(false); switchTab('nav');">
+            <div class="feed-card" style="margin-bottom:8px;" data-mobile-action="select-shelter-hub-nav" data-name="${escapeHtml(r.name)}" data-lat="${escapeHtml(r.latitude)}" data-lon="${escapeHtml(r.longitude)}">
                 <div class="feed-icon"><i data-lucide="building-2" style="width:18px; height:18px;"></i></div>
                 <div class="feed-body">
-                    <div class="feed-title">${r.name}</div>
-                    <div class="feed-desc">Capacity: ${r.current_occupancy}/${r.capacity} (${r.available_capacity || (r.capacity - r.current_occupancy)} Free)</div>
+                    <div class="feed-title">${escapeHtml(r.name)}</div>
+                    <div class="feed-desc">Capacity: ${escapeHtml(r.current_occupancy)}/${escapeHtml(r.capacity)} (${escapeHtml(r.available_capacity || (r.capacity - r.current_occupancy))} Free)</div>
                     <div class="capacity-bar" style="margin:6px 0;"><div class="capacity-fill" style="width:${Math.round((r.current_occupancy/r.capacity)*100)}%; background:#10b981;"></div></div>
-                    <div class="feed-time">Status: ${r.status || 'AVAILABLE'} • Contact: ${r.contact_info || '112'}</div>
+                    <div class="feed-time">Status: ${escapeHtml(r.status || 'AVAILABLE')} • Contact: ${escapeHtml(r.contact_info || '112')}</div>
                 </div>
             </div>
         `).join('') || '<div style="padding:15px; color:var(--text-dim);">Loading shelters...</div>';
@@ -2169,12 +2170,12 @@ function openHubSection(sec) {
         body.innerHTML = `
             <div class="vitals-hierarchy">
                 <div class="vitals-sub-row">
-                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="satellite" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${cachedPredictions.length || 18}</div><div class="v-sub-label">Scans Completed</div></div></div>
-                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="building-2" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${cachedResources.length || 7}</div><div class="v-sub-label">Shelters Mapped</div></div></div>
+                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="satellite" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${escapeHtml(cachedPredictions.length || 18)}</div><div class="v-sub-label">Scans Completed</div></div></div>
+                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="building-2" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${escapeHtml(cachedResources.length || 7)}</div><div class="v-sub-label">Shelters Mapped</div></div></div>
                 </div>
                 <div class="vitals-sub-row">
-                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="waves" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${cachedGauges.length || 5}</div><div class="v-sub-label">River Gauges</div></div></div>
-                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="truck" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${cachedVehicles.length || 4}</div><div class="v-sub-label">Live Vehicles</div></div></div>
+                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="waves" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${escapeHtml(cachedGauges.length || 5)}</div><div class="v-sub-label">River Gauges</div></div></div>
+                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="truck" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${escapeHtml(cachedVehicles.length || 4)}</div><div class="v-sub-label">Live Vehicles</div></div></div>
                 </div>
             </div>
         `;
@@ -2256,6 +2257,27 @@ async function triggerSosBroadcast() {
     showToast('EMERGENCY SOS BROADCAST TRANSMITTED', '#ef4444');
     closeSosModal();
 }
+
+// Phase 1C: one-time event delegation for dynamic mobile action controls
+document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-mobile-action]');
+    if (!el) return;
+    const action = el.dataset.mobileAction;
+    if (action === 'quick-scan-hazard') quickScanHazard(el.dataset.name);
+    else if (action === 'quick-scan') quickScan(el.dataset.name);
+    else if (action === 'focus-gauge') focusGaugeOnMap(Number(el.dataset.lat), Number(el.dataset.lon));
+    else if (action === 'quick-nav') quickNavTo(Number(el.dataset.lat), Number(el.dataset.lon), el.dataset.name);
+    else if (action === 'quick-scan-coords') quickScanFromCoords(Number(el.dataset.lat), Number(el.dataset.lon));
+    else if (action === 'select-shelter') selectNavShelter(el.dataset.name, Number(el.dataset.lat), Number(el.dataset.lon));
+    else if (action === 'select-shelter-nav') {
+        selectNavShelter(el.dataset.name, Number(el.dataset.lat), Number(el.dataset.lon));
+        switchTab('nav');
+    } else if (action === 'select-shelter-hub-nav') {
+        selectNavShelter(el.dataset.name, Number(el.dataset.lat), Number(el.dataset.lon));
+        toggleHub(false);
+        switchTab('nav');
+    }
+});
 
 // ═══════════════════════════════════════════════
 // INITIALIZATION

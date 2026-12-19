@@ -512,7 +512,7 @@ function displayRouteOptions(routes) {
     const container = document.getElementById('routeOptionsContainer');
     document.getElementById('routeOptions').style.display = routes.length > 1 ? 'block' : 'none';
     container.innerHTML = routes.map((r, i) => `
-        <div class="route-option-card ${i === 0 ? 'active' : ''}" onclick="switchToRoute(${i})">
+        <div class="route-option-card ${i === 0 ? 'active' : ''}" data-nav-action="switch-route" data-route-index="${escapeHtml(i)}">
             <div class="route-option-info">
                 <div class="route-option-title">Route ${i + 1}</div>
                 <div class="route-option-meta">⏱️ ${Math.round(r.summary.totalTime / 60)}m |  ${(r.summary.totalDistance / 1000).toFixed(1)}km</div>
@@ -633,4 +633,11 @@ function onMapPicked(e) {
     
     updateMapStatus('Coordinates Locked', 'success');
 }
+
+// Phase 1C: one-time event delegation for route option cards
+document.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-nav-action="switch-route"]');
+    if (!card) return;
+    switchToRoute(Number(card.dataset.routeIndex));
+});
 

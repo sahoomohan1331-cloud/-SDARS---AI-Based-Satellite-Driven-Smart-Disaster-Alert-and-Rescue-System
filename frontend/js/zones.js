@@ -433,8 +433,8 @@ function displayZones() {
             <div class="zone-item-header">
                 <div class="zone-name">${escapeHtml(zone.name)}</div>
                 <div class="zone-actions">
-                    <button class="zone-action-btn" onclick="flyToZone('${zone.zone_id}')" title="Locate"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg></button>
-                    <button class="zone-action-btn" onclick="deleteZone('${zone.zone_id}')" title="Delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+                    <button class="zone-action-btn" data-zone-action="locate" data-zone-id="${escapeHtml(zone.zone_id)}" title="Locate"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg></button>
+                    <button class="zone-action-btn" data-zone-action="delete" data-zone-id="${escapeHtml(zone.zone_id)}" title="Delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
                     <a href="alerts.html?zone=${encodeURIComponent(zone.name)}&zoneId=${escapeHtml(zone.zone_id)}" class="zone-link-btn" title="View Alerts" style="text-decoration: none; font-size: 14px; display: flex; align-items: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>
                 </div>
             </div>
@@ -635,4 +635,9 @@ document.addEventListener('click', (e) => {
     if (e.target.id === 'preferencesModal') {
         closePreferences();
     }
+    const btn = e.target.closest('[data-zone-action]');
+    if (!btn) return;
+    const zoneId = btn.dataset.zoneId;
+    if (btn.dataset.zoneAction === 'locate') flyToZone(zoneId);
+    else if (btn.dataset.zoneAction === 'delete') deleteZone(zoneId);
 });

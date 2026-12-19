@@ -522,7 +522,7 @@ function createClickPopupContent(location, prediction) {
                 <div>> PHYSICS RULE: <span style="color: #f8fafc;">${(prediction[prediction.primary_threat] && prediction[prediction.primary_threat].reasons && prediction[prediction.primary_threat].reasons[0]) || (prediction.reasons && prediction.reasons[0]) || 'Atmospheric parameters within nominal physical limits.'}</span></div>
             </div>
 
-            <button onclick="viewDetailedAnalysis('${location.name.replace(/'/g, "\\'")}', ${location.lat}, ${location.lon})" 
+            <button data-map-action="view-detailed" data-name="${escapeHtml(location.name)}" data-lat="${escapeHtml(location.lat)}" data-lon="${escapeHtml(location.lon)}"
                     class="btn-popup-detail btn-popup-primary" style="width: 100%; margin-top: 10px; margin-bottom: 5px; padding: 8px; font-size: 12px;">
                 VIEW FULL STRATEGIC INTELLIGENCE
             </button>
@@ -1548,3 +1548,10 @@ function toggleLiveDisastersLayer() {
     }
     console.log(`[LiveDisasters] Layer visibility set to: ${show}`);
 }
+
+// Phase 1C: one-time event delegation for dynamic popup detail buttons
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-map-action="view-detailed"]');
+    if (!btn) return;
+    viewDetailedAnalysis(btn.dataset.name, Number(btn.dataset.lat), Number(btn.dataset.lon));
+});

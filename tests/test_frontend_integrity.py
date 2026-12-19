@@ -193,3 +193,41 @@ def test_no_unescaped_innerhtml_with_dynamic_data():
     assert suspicious == [], (
         f"innerHTML template literals with raw interpolation remain: {suspicious}"
     )
+
+
+def test_no_inline_onclick_with_dynamic_data():
+    """Phase 1C: no inline event handler interpolating ${...} or string concat
+    across frontend/js/*.js and frontend/*.html (uses data-* delegation)."""
+    import re
+
+    pat = re.compile(
+        r"""(onclick|onerror|onload|onmouseover|onchange)\s*=\s*("[^"]*"|'[^']*'|`[^`]*`)"""
+    )
+    suspicious = []
+    files = sorted(
+        list((FRONTEND_DIR / "js").glob("*.js")) + list(FRONTEND_DIR.glob("*.html"))
+    )
+    for f in files:
+        if f.name.endswith(".min.js"):
+            continue
+        content = f.read_text(encoding="utf-8")
+        for m in pat.finditer(content):
+            val = m.group(2)
+            if "${" in val or "'+'" in val or '"+"' in val or "' +" in val or "+ '" in val:
+                line = content[: m.start()].count("\n") + 1
+                suspicious.append(f"{f.name}:{line}")
+    assert suspicious == [], f"Inline handlers with dynamic data remain: {suspicious}"
+
+
+def test_mobile_app_escapes_dynamic_innerhtml():
+    """Phase 1C: mobile_app.html loads utils.js and escapes dynamic innerHTML."""
+    mobile = (FRONTEND_DIR / "mobile_app.html").read_text(encoding="utf-8")
+    assert 'src="js/utils.js"' in mobile
+    assert "escapeHtml(" in mobile
+
+
+def test_3d_view_escapes_dynamic_innerhtml():
+    """Phase 1C: 3d-view.html loads utils.js in <head> and escapes dynamic title."""
+    v3d = (FRONTEND_DIR / "3d-view.html").read_text(encoding="utf-8")
+    assert v3d.index('src="js/utils.js"') < v3d.index("</head>")
+    assert "escapeHtml(currentName)" in v3d

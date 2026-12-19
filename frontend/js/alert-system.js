@@ -216,7 +216,7 @@ function createAlertCard(alert) {
                     </div>
                 </div>
             </div>
-            <button onclick="dismissAlert('${alert.alert_id}')" style="
+            <button data-alert-action="dismiss" data-alert-id="${escapeHtml(alert.alert_id)}" style="
                 background: rgba(255,255,255,0.1);
                 border: none;
                 color: white;
@@ -245,7 +245,7 @@ function createAlertCard(alert) {
         </div>
         
         <div style="display: flex; gap: 8px;">
-            <button onclick="viewAlertDetails('${alert.alert_id}')" style="
+            <button data-alert-action="details" data-alert-id="${escapeHtml(alert.alert_id)}" style="
                 flex: 1;
                 background: #00f2ff;
                 color: #05070a;
@@ -260,7 +260,7 @@ function createAlertCard(alert) {
                onmouseout="this.style.transform='scale(1)'">
                 View Details
             </button>
-            <button onclick="acknowledgeAlert('${alert.alert_id}')" style="
+            <button data-alert-action="ack" data-alert-id="${escapeHtml(alert.alert_id)}" style="
                 flex: 1;
                 background: rgba(34, 197, 94, 0.2);
                 color: #22c55e;
@@ -511,7 +511,7 @@ ${escapeHtml(alert.message)}
                 </div>
                 
                 <div style="margin-top: 24px; display: flex; gap: 12px;">
-                    <button onclick="acknowledgeAlert('${alert.alert_id}'); document.getElementById('alertModal').remove();" style="
+                    <button data-alert-action="ack-close" data-alert-id="${escapeHtml(alert.alert_id)}" style="
                         flex: 1;
                         background: #10b981;
                         color: #ffffff;
@@ -561,4 +561,20 @@ if (document.readyState === 'loading') {
 // Cleanup on page unload
 window.addEventListener('beforeunload', () => {
     stopAlertPolling();
+});
+
+// Phase 1C: one-time event delegation for alert card/modal buttons
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-alert-action]');
+    if (!btn) return;
+    const action = btn.dataset.alertAction;
+    const alertId = btn.dataset.alertId;
+    if (action === 'dismiss') dismissAlert(alertId);
+    else if (action === 'details') viewAlertDetails(alertId);
+    else if (action === 'ack') acknowledgeAlert(alertId);
+    else if (action === 'ack-close') {
+        acknowledgeAlert(alertId);
+        const modal = document.getElementById('alertModal');
+        if (modal) modal.remove();
+    }
 });

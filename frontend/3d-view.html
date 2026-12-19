@@ -531,6 +531,7 @@
         }
     </style>
 <script src="js/lucide.min.js"></script>
+<script src="js/utils.js"></script>
 </head>
 <body>
 <!-- Engine Initializing Overlay -->
@@ -786,7 +787,7 @@
                                     if (currentName.match(/Route Waypoint|Sector|Location/i)) {
 
                                         addLog(`SCANNING: DECODING ${currentName}...`, 'warn');
-                                        titleEl.innerHTML = `${currentName} <span style="font-size: 10px; color: #facc15; animation: blink 1s infinite;">[SCANNING DB]</span>`;
+                                        titleEl.innerHTML = `${escapeHtml(currentName)} <span style="font-size: 10px; color: #facc15; animation: blink 1s infinite;">[SCANNING DB]</span>`;
 
                                         // Try to find lat/lon in the description HTML
                                         const coordEl = Array.from(contentWrapper.querySelectorAll('div')).find(div =>
@@ -995,8 +996,8 @@
                                 ${prediction ? 'Satellite analysis confirmed anomalies in spectral bands. High probability of event occurrence.' : 'Monitoring station active. No current anomalies detected.'}
                             </p>
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
-                                <button onclick="runImpactAssessment(${loc.lat}, ${loc.lon}, '${threat}', ${prediction ? (prediction.risk_scores && prediction.risk_scores[threat] ? prediction.risk_scores[threat] : (prediction.confidence || 0.8)) : 0.1})" style="background: rgba(255, 152, 0, 0.2); color: #ff9800; border: 1px solid rgba(255, 152, 0, 0.5); padding: 8px; border-radius: 6px; font-size: 9px; font-weight: 700; cursor: pointer; text-transform: uppercase; transition: all 0.2s;"> IMPACT</button>
-                                <button onclick="dispatchRescueTeam('${loc.name.replace(/'/g, "\\'")}', ${loc.lat}, ${loc.lon})" style="background: rgba(244, 67, 54, 0.2); color: #f44336; border: 1px solid rgba(244, 67, 54, 0.5); padding: 8px; border-radius: 6px; font-size: 9px; font-weight: 700; cursor: pointer; text-transform: uppercase; transition: all 0.2s;"> DISPATCH</button>
+                                <button data-3d-action="impact" data-lat="${escapeHtml(loc.lat)}" data-lon="${escapeHtml(loc.lon)}" data-threat="${escapeHtml(threat)}" data-score="${escapeHtml(prediction ? (prediction.risk_scores && prediction.risk_scores[threat] ? prediction.risk_scores[threat] : (prediction.confidence || 0.8)) : 0.1)}" style="background: rgba(255, 152, 0, 0.2); color: #ff9800; border: 1px solid rgba(255, 152, 0, 0.5); padding: 8px; border-radius: 6px; font-size: 9px; font-weight: 700; cursor: pointer; text-transform: uppercase; transition: all 0.2s;"> IMPACT</button>
+                                <button data-3d-action="dispatch" data-name="${escapeHtml(loc.name)}" data-lat="${escapeHtml(loc.lat)}" data-lon="${escapeHtml(loc.lon)}" style="background: rgba(244, 67, 54, 0.2); color: #f44336; border: 1px solid rgba(244, 67, 54, 0.5); padding: 8px; border-radius: 6px; font-size: 9px; font-weight: 700; cursor: pointer; text-transform: uppercase; transition: all 0.2s;"> DISPATCH</button>
                             </div>
                             <a href="prediction.html?lat=${loc.lat}&lon=${loc.lon}&name=${encodeURIComponent(loc.name)}" style="display: block; text-align: center; background: ${color.toCssColorString()}; color: black; text-decoration: none; padding: 10px; border-radius: 6px; font-size: 10px; font-weight: 700;">VIEW STRATEGIC DASHBOARD</a>
                         </div>`;
@@ -1778,7 +1779,19 @@
             satOrbitSystem.init();
         });
     </script>
-<script src="js/utils.js"></script>
+<script>
+// Phase 1C: one-time event delegation for 3D War Room entity actions
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-3d-action]');
+    if (!btn) return;
+    const action = btn.getAttribute('data-3d-action');
+    if (action === 'impact') {
+        runImpactAssessment(Number(btn.dataset.lat), Number(btn.dataset.lon), btn.dataset.threat, Number(btn.dataset.score));
+    } else if (action === 'dispatch') {
+        dispatchRescueTeam(btn.dataset.name, Number(btn.dataset.lat), Number(btn.dataset.lon));
+    }
+});
+</script>
 <script src="js/main.js"></script>
 <script src="js/nav.js"></script><script>document.addEventListener("DOMContentLoaded", function() { if (window.lucide) lucide.createIcons(); });</script>
 </body>

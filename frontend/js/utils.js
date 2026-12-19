@@ -1,4 +1,6 @@
-// Shared frontend helpers — Phase 1B XSS escape
+// Shared frontend helpers — Phase 1B/1C XSS escape
+// Safe for HTML text nodes and double-quoted data-* attributes: browsers decode
+// entities back into literal strings on el.dataset.*, never executing JS.
 (function(global) {
     function escapeHtml(value) {
         return String(value ?? '')
