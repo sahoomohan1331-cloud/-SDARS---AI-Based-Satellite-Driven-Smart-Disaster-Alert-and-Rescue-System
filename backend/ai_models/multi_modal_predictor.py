@@ -1095,8 +1095,9 @@ class MultiModalPredictor:
                                weather_changes: Dict,
                                features: Optional[pd.DataFrame] = None) -> Dict:
         """
-        HIGH-ACCURACY: Severe Convective Storm & Lightning Discharge Prediction
-        Fuses CAPE Instability (Temp + Dew Point) + Barometric Squall Drop + Gust Front Velocity + Trained ML Model
+        Convective Storm & Lightning Potential Assessment (Experimental Rule)
+        Uses live Open-Meteo CAPE / Lifted Index / CIN when available, with explicit
+        temperature/dew-point fallback when convective soundings are unavailable.
         """
         reasons = []
         if features is None:
@@ -1107,21 +1108,61 @@ class MultiModalPredictor:
         gusts = float(features['wind_gusts'].iloc[0])
         press_change = weather_changes.get('pressure_change_12h', 0)
 
-        # Thermodynamic temperature / dew-point proxy (CAPE is unavailable in Open-Meteo ERA5)
-        if temp > 29 and dew > 21:
-            reasons.append(f"Thermodynamics: High temperature & dew point proxy (Temp: {temp:.1f}°C, Dew Point: {dew:.1f}°C; CAPE unavailable) — high lightning discharge potential")
-        elif temp > 27 and dew > 19:
-            reasons.append(f"Thermodynamics: Elevated convective potential (Dew Point: {dew:.1f}°C)")
+        raw_cape = current_weather.get('cape')
+        raw_li = current_weather.get('lifted_index')
+        raw_cin = current_weather.get('convective_inhibition')
+        cape: Optional[float] = float(raw_cape) if raw_cape is not None and pd.notna(raw_cape) else None
+        lifted_index: Optional[float] = float(raw_li) if raw_li is not None and pd.notna(raw_li) else None
+        cin: Optional[float] = float(raw_cin) if raw_cin is not None and pd.notna(raw_cin) else None
+
+        if cape is not None:
+            if cape >= 2500:
+                reasons.append(f"Convective Instability: Extreme CAPE ({cape:.0f} J/kg) — severe thunderstorm/lightning potential")
+            elif cape >= 1000:
+                reasons.append(f"Convective Instability: Elevated CAPE ({cape:.0f} J/kg) — thunderstorm development supported")
+            elif cape >= 300:
+                reasons.append(f"Convective Instability: Marginal CAPE ({cape:.0f} J/kg)")
+            else:
+                reasons.append(f"Convective Instability: Low CAPE ({cape:.0f} J/kg) — stable atmosphere")
+            if lifted_index is not None:
+                if lifted_index <= -4.0:
+                    reasons.append(f"Lifted Index: Strong instability ({lifted_index:.1f})")
+                elif lifted_index <= -2.0:
+                    reasons.append(f"Lifted Index: Moderate instability ({lifted_index:.1f})")
+            if cin is not None and cin > 150.0:
+                reasons.append(f"Convective Inhibition: Strong cap (CIN: {cin:.0f} J/kg) suppressing storm initiation")
+        else:
+            # Fallback proxy when live Open-Meteo CAPE is unavailable (e.g. offline/OpenWeatherMap)
+            if temp > 29 and dew > 21:
+                reasons.append(f"Thermodynamics: High temperature & dew point proxy (Temp: {temp:.1f}°C, Dew Point: {dew:.1f}°C; CAPE unavailable) — high lightning discharge potential")
+            elif temp > 27 and dew > 19:
+                reasons.append(f"Thermodynamics: Elevated convective potential (Dew Point: {dew:.1f}°C; CAPE unavailable)")
 
         if press_change < -4:
             reasons.append(f"Barometry: Sharp squall pressure drop ({press_change:.1f} hPa/12h)")
         if gusts > 45:
             reasons.append(f"Surface Dynamics: Strong squall gust front ({gusts:.1f} km/h) associated with thunder cell")
 
-        # ML Model Inference
+        # ML Model Inference (inactive — all ML models retired)
         if 'lightning' in self.models:
             ml_prob = float(self.models['lightning'].predict_proba(features)[0][1])
             final_score = ml_prob
+        elif cape is not None:
+            cin_capped = cin is not None and cin > 150.0
+            if cape >= 2500 or (
+                cape >= 1500
+                and (gusts > 40 or press_change < -4 or (lifted_index is not None and lifted_index <= -4.0))
+            ):
+                final_score = 0.55 if (cin_capped and gusts <= 45) else 0.85
+            elif cape >= 1000 or (
+                cape >= 500
+                and (gusts > 35 or press_change < -3 or (lifted_index is not None and lifted_index <= -2.0))
+            ):
+                final_score = 0.35 if (cin_capped and gusts <= 45) else 0.60
+            elif cape >= 300 or (lifted_index is not None and lifted_index <= -2.0):
+                final_score = 0.30
+            else:
+                final_score = 0.05
         else:
             final_score = 0.85 if (temp > 29 and dew > 21 and gusts > 45) else (0.45 if dew > 20 else 0.05)
 
@@ -1134,6 +1175,10 @@ class MultiModalPredictor:
             'reasons': reasons,
             'dew_point_c': round(dew, 1),
             'wind_gusts_kmh': round(gusts, 1),
+            'cape_jkg': round(cape, 1) if cape is not None else None,
+            'lifted_index': round(lifted_index, 1) if lifted_index is not None else None,
+            'convective_inhibition_jkg': round(cin, 1) if cin is not None else None,
+            'cape_source': 'open_meteo_forecast' if cape is not None else 'unavailable',
             'features_used': 13,
             **self._get_verified_metrics_meta('lightning'),
         }

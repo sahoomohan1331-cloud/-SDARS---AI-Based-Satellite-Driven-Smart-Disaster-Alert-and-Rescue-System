@@ -39,10 +39,13 @@ class WeatherDataCollector:
                 "temperature_2m", "relative_humidity_2m", "apparent_temperature", "is_day",
                 "precipitation", "rain", "showers", "weather_code", "cloud_cover", "pressure_msl",
                 "surface_pressure", "wind_speed_10m", "wind_direction_10m",
-                "wind_gusts_10m", "dew_point_2m", "soil_moisture_0_to_1cm",
+                "wind_gusts_10m", "dew_point_2m", "cape", "soil_moisture_0_to_1cm",
                 "soil_moisture_9_to_27cm", "soil_moisture_27_to_81cm", "soil_temperature_0cm"
             ],
-            "hourly": ["precipitation", "precipitation_probability", "wind_gusts_10m"],
+            "hourly": [
+                "precipitation", "precipitation_probability", "wind_gusts_10m",
+                "cape", "lifted_index", "convective_inhibition"
+            ],
             "forecast_days": 2,
             "timezone": "auto"
         }
@@ -61,9 +64,19 @@ class WeatherDataCollector:
             if wc >= 71: condition = "Snow"
             if wc >= 95: condition = "Thunderstorm"
 
-            hourly_rain_24h = sum(data.get('hourly', {}).get('precipitation', [])[:24]) if 'hourly' in data else 0.0
-            hourly_max_prob_24h = max(data.get('hourly', {}).get('precipitation_probability', [0])[:24]) if 'hourly' in data else 0
-            hourly_max_gust_24h = max(data.get('hourly', {}).get('wind_gusts_10m', [0])[:24]) if 'hourly' in data else 0.0
+            hourly = data.get('hourly', {}) if isinstance(data.get('hourly'), dict) else {}
+            hourly_rain_24h = sum(hourly.get('precipitation', [])[:24]) if hourly else 0.0
+            hourly_max_prob_24h = max(hourly.get('precipitation_probability', [0])[:24]) if hourly else 0
+            hourly_max_gust_24h = max(hourly.get('wind_gusts_10m', [0])[:24]) if hourly else 0.0
+            hourly_cape = [v for v in (hourly.get('cape') or [])[:24] if v is not None]
+            hourly_li = [v for v in (hourly.get('lifted_index') or [])[:24] if v is not None]
+            hourly_cin = [v for v in (hourly.get('convective_inhibition') or [])[:24] if v is not None]
+            raw_cape = current.get('cape')
+            cape_val = float(raw_cape) if raw_cape is not None else (float(hourly_cape[0]) if hourly_cape else None)
+            cape_max_24h = float(max(hourly_cape)) if hourly_cape else None
+            li_val = float(hourly_li[0]) if hourly_li else None
+            li_min_24h = float(min(hourly_li)) if hourly_li else None
+            cin_val = float(hourly_cin[0]) if hourly_cin else None
             elevation_m = data.get('elevation', 50.0)
 
             result = {
@@ -77,6 +90,11 @@ class WeatherDataCollector:
                 'wind_deg': current.get('wind_direction_10m', 0.0),
                 'wind_gusts': current.get('wind_gusts_10m', current.get('wind_speed_10m', 10.0)),
                 'dew_point': current.get('dew_point_2m', 15.0),
+                'cape': cape_val,
+                'cape_max_24h': cape_max_24h,
+                'lifted_index': li_val,
+                'lifted_index_min_24h': li_min_24h,
+                'convective_inhibition': cin_val,
                 'soil_moisture': current.get('soil_moisture_0_to_1cm', 0.25),
                 'soil_moisture_layer_1': current.get('soil_moisture_0_to_1cm', 0.25),
                 'soil_moisture_layer_2': current.get('soil_moisture_9_to_27cm', current.get('soil_moisture_0_to_1cm', 0.25)),
@@ -118,6 +136,11 @@ class WeatherDataCollector:
                             'weather_condition': ow_res['weather'][0]['main'],
                             'weather_description': ow_res['weather'][0]['description'],
                             'rain_1h': ow_res.get('rain', {}).get('1h', 0),
+                            'cape': None,
+                            'cape_max_24h': None,
+                            'lifted_index': None,
+                            'lifted_index_min_24h': None,
+                            'convective_inhibition': None,
                             'source': "OpenWeatherMap (Real-time)"
                         }
                         self.cache[cache_key] = (result, datetime.now())
@@ -140,6 +163,11 @@ class WeatherDataCollector:
                 'weather_condition': "Cloudy",
                 'weather_description': "Fallback Mode (API Offline)",
                 'rain_1h': 0.0,
+                'cape': None,
+                'cape_max_24h': None,
+                'lifted_index': None,
+                'lifted_index_min_24h': None,
+                'convective_inhibition': None,
                 'source': "Simulated Fallback"
             }
 

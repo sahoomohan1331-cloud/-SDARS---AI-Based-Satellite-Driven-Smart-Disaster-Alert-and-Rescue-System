@@ -303,7 +303,7 @@ function renderModelPerformanceCards(metrics) {
             <div class="metric-row"><span>Wildfire:</span><strong>NASA FIRMS + FWI</strong></div>
             <div class="metric-row"><span>Landslide:</span><strong>SRTM Slope + Soil H2O</strong></div>
             <div class="metric-row"><span>Storm Surge:</span><strong>Pressure + Wind Setup</strong></div>
-            <div class="metric-row"><span>Lightning:</span><strong>Temp / Dew-Point Proxy; CAPE N/A</strong></div>
+            <div class="metric-row"><span>Lightning:</span><strong>Open-Meteo CAPE / LI (Experimental)</strong></div>
             <div style="font-size:11px; color:#94a3b8; margin-top:6px;">Deterministic physical thresholds &amp; live remote sensing (no fabricated offline AUC).</div>
         </div>
     `);

@@ -25,15 +25,17 @@ Lightning (all 8 hazards, v1): no open, India-wide, hourly lightning archive is 
 
 ## 2. Convective Available Potential Energy (CAPE) in Open-Meteo ERA5
 
-**Status:** SKIPPED / LOGGED  
+**Status:** HISTORICAL ARCHIVE BLOCKED / **LIVE FORECAST UNBLOCKED (2026-12-19)**  
 **Impacted Variable:** Atmospheric Instability (`cape`)  
-**Date Logged:** 2026-10-24  
+**Date Logged:** 2026-10-24 (updated 2026-12-19)
 
 ### Problem Description
 Open-Meteo Historical Weather API (`/v1/archive`) queries for variable `cape` return all `null` values across the entire Odisha bounding box (lat 17.8°N to 22.6°N, lon 81.3°E to 87.5°E) for ERA5 / ERA5-Land reanalysis.
 
 ### Resolution
-In strict accordance with project rules against proxy or estimated substitutions, CAPE is omitted from the historical weather feature schema in `weather_6h.parquet` rather than substituting an arbitrary proxy. If thermodynamic soundings or regional mesoscale reanalysis (e.g. IMD NCUM reanalysis) become programmatically accessible, convective instability metrics will be incorporated.
+- **Historical archive (`weather_6h.parquet`):** Still omitted rather than substituting an arbitrary proxy, so historical ML training remains blocked (see Section 1).
+- **Live forecast (`/v1/forecast`):** Live probe on `2026-12-19` for Bhubaneswar (`20.2961, 85.8245`) confirmed both `best_match` and `gfs_seamless` return `24/24` non-null hourly `cape`, `lifted_index`, and `convective_inhibition` (plus `current.cape`) in ~780–915 ms. `WeatherDataCollector.get_current_weather()` and `MultiModalPredictor.predict_lightning_risk()` now consume live CAPE/LI/CIN (falling back explicitly to `"CAPE unavailable"` only when the live feed omits them). Lightning remains marked `experimental` until validated against an independent strike archive.
+- **Note:** `lightning_potential` returned `0/24` non-null and `lightning_potential_index` returned HTTP 400 on `/v1/forecast`; neither is used.
 
 
 ---

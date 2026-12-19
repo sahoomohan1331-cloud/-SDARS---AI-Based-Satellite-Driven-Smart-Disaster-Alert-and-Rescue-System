@@ -871,3 +871,105 @@ def test_predict_degraded_satellite_does_not_fabricate_ndvi(monkeypatch):
     assert resp.status_code == 200
     body = resp.json()
     assert body["drought"]["ndvi_mean"] is None
+
+
+def test_weather_collector_parses_live_cape_li_cin(monkeypatch):
+    """Live Open-Meteo forecast exposes cape, lifted_index, and convective_inhibition."""
+    from unittest.mock import MagicMock
+    from data_collectors.weather_collector import WeatherDataCollector
+
+    captured = {}
+
+    def fake_get(url, params=None, timeout=None):
+        captured["params"] = params
+        resp = MagicMock()
+        resp.raise_for_status = MagicMock()
+        resp.json.return_value = {
+            "elevation": 44.0,
+            "current": {
+                "temperature_2m": 31.0,
+                "relative_humidity_2m": 72.0,
+                "pressure_msl": 1007.0,
+                "wind_speed_10m": 15.0,
+                "wind_gusts_10m": 32.0,
+                "cape": 1450.0,
+                "weather_code": 95,
+            },
+            "hourly": {
+                "precipitation": [2.0] * 24,
+                "precipitation_probability": [60] * 24,
+                "wind_gusts_10m": [38.0] * 24,
+                "cape": [1450.0, 1800.0] + [1000.0] * 22,
+                "lifted_index": [-3.5, -4.2] + [-1.0] * 22,
+                "convective_inhibition": [45.0] + [30.0] * 23,
+            },
+        }
+        return resp
+
+    monkeypatch.setattr("data_collectors.weather_collector.requests.get", fake_get)
+    collector = WeatherDataCollector()
+    weather = collector.get_current_weather(20.2961, 85.8245)
+
+    assert "cape" in captured["params"]["current"]
+    assert "cape" in captured["params"]["hourly"]
+    assert "lifted_index" in captured["params"]["hourly"]
+    assert "convective_inhibition" in captured["params"]["hourly"]
+    assert weather["cape"] == 1450.0
+    assert weather["cape_max_24h"] == 1800.0
+    assert weather["lifted_index"] == -3.5
+    assert weather["lifted_index_min_24h"] == -4.2
+    assert weather["convective_inhibition"] == 45.0
+
+
+def test_predict_lightning_uses_live_cape_and_honest_fallback():
+    """predict_lightning_risk uses real CAPE/LI/CIN when present and labels CAPE unavailable when absent."""
+    import pandas as pd
+    from ai_models.multi_modal_predictor import MultiModalPredictor
+
+    predictor = MultiModalPredictor()
+    hist = pd.DataFrame()
+    base = {
+        "temperature": 31.0,
+        "humidity": 75.0,
+        "wind_speed": 14.0,
+        "wind_gusts": 25.0,
+        "pressure": 1009.0,
+        "soil_moisture": 0.25,
+        "rain_1h": 0.0,
+        "forecast_rain_24h": 0.0,
+        "elevation": 44.0,
+        "slope": 1.0,
+    }
+
+    stable = predictor.predict_lightning_risk(
+        {**base, "cape": 0.0, "lifted_index": 14.1, "convective_inhibition": 0.0}, hist, {}
+    )
+    assert stable["cape_source"] == "open_meteo_forecast"
+    assert stable["cape_jkg"] == 0.0
+    assert stable["lifted_index"] == 14.1
+    assert stable["confidence"] == 0.05
+    assert stable["risk_level"] == "LOW"
+
+    severe = predictor.predict_lightning_risk(
+        {**base, "cape": 2800.0, "lifted_index": -5.2, "convective_inhibition": 10.0, "wind_gusts": 48.0},
+        hist,
+        {},
+    )
+    assert severe["confidence"] == 0.85
+    assert severe["risk_level"] == "HIGH"
+    assert any("Extreme CAPE" in r for r in severe["reasons"])
+
+    capped = predictor.predict_lightning_risk(
+        {**base, "cape": 1200.0, "lifted_index": -2.5, "convective_inhibition": 220.0, "wind_gusts": 20.0},
+        hist,
+        {},
+    )
+    assert capped["confidence"] == 0.35
+    assert capped["risk_level"] == "MODERATE"
+    assert any("Strong cap" in r for r in capped["reasons"])
+
+    missing = predictor.predict_lightning_risk(base, hist, {})
+    assert missing["cape_source"] == "unavailable"
+    assert missing["cape_jkg"] is None
+    assert missing["lifted_index"] is None
+    assert any("CAPE unavailable" in r for r in missing["reasons"])
