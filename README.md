@@ -81,7 +81,7 @@ SMTP_PORT=1025
 4. Inspect captured messages at `http://localhost:8025` (or run `MAILHOG_ENABLED=true python -m pytest tests/test_alert_delivery.py -v`).
 5. Restore your production `SMTP_SERVER` / `SMTP_PORT` values when finished.
 
-> **Caveat:** Both `EmailService._send_email()` and `AdvancedAlertSystem._send_email_notification()` currently call `starttls()` and `login()` unconditionally. Stock `mailhog/mailhog` on `:1025` runs plaintext without TLS or SMTP AUTH by default, so full live MailHog capture requires either a TLS/auth-enabled MailHog/SMTP relay or making TLS/AUTH optional in a follow-up code change.
+> **TLS/AUTH behavior:** When `SMTP_SERVER` is `127.0.0.1` or `localhost`, both `EmailService._send_email()` and `AdvancedAlertSystem._send_email_notification()` automatically skip `starttls()` and `login()` so stock plaintext `mailhog/mailhog` on `:1025` works out of the box. Production SMTP hosts still enforce `starttls()` and `login()`.
 
 ### Real SMTP round-trip verification (opt-in)
 
