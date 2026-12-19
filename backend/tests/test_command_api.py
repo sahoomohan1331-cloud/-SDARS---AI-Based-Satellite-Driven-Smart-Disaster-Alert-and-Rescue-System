@@ -22,7 +22,7 @@ def test_command_impact():
     assert "estimated_affected_population" in data
     assert "infrastructure_at_risk" in data
 
-def test_command_dispatch(operator_headers):
+def test_command_dispatch(admin_headers):
     payload = {
         "action_type": "DEPLOY_RESCUE_TEAM",
         "target_zone": "Coastal Sector 4",
@@ -31,7 +31,7 @@ def test_command_dispatch(operator_headers):
         "commander_id": "TEST-CMD-01",
         "notes": "Test dispatch"
     }
-    response = client.post("/api/command/dispatch", json=payload, headers=operator_headers)
+    response = client.post("/api/command/dispatch", json=payload, headers=admin_headers)
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "DISPATCH_EXECUTED"

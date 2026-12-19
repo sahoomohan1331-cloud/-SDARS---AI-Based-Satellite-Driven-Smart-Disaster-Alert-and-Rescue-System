@@ -62,10 +62,16 @@ class FrontendHandler(http.server.SimpleHTTPRequestHandler):
                 return
         super().do_GET()
 
-def start_backend(is_dev: bool = False):
+def start_backend(is_dev: bool = False, lan: bool = False):
     """Start the FastAPI backend server"""
-    host = "0.0.0.0"
-    mode_str = "DEV MODE (0.0.0.0 with --reload)" if is_dev else "PROD MODE (127.0.0.1)"
+    bind_all = is_dev or lan
+    host = "0.0.0.0" if bind_all else "127.0.0.1"
+    if is_dev:
+        mode_str = "DEV MODE (0.0.0.0 with --reload)"
+    elif lan:
+        mode_str = "LAN MODE (0.0.0.0)"
+    else:
+        mode_str = "LOCAL MODE (127.0.0.1)"
     print(f"🚀 Starting Backend API [{mode_str}] on http://{host}:{BACKEND_PORT}...")
     
     backend_env = os.environ.copy()
@@ -88,12 +94,12 @@ def start_backend(is_dev: bool = False):
         env=backend_env
     )
 
-def start_frontend():
+def start_frontend(host: str = "127.0.0.1"):
     """Start a simple HTTP server for the frontend"""
-    print(f"🌐 Starting Frontend on http://127.0.0.1:{FRONTEND_PORT}...")
+    print(f"🌐 Starting Frontend on http://{host}:{FRONTEND_PORT}...")
     
     socketserver.ThreadingTCPServer.allow_reuse_address = True
-    with socketserver.ThreadingTCPServer(("", FRONTEND_PORT), FrontendHandler) as httpd:
+    with socketserver.ThreadingTCPServer((host, FRONTEND_PORT), FrontendHandler) as httpd:
         httpd.serve_forever()
 
 def open_browser():
@@ -109,9 +115,16 @@ if __name__ == "__main__":
         action="store_true", 
         help="Run in development mode: bind to 0.0.0.0 and enable uvicorn --reload"
     )
+    parser.add_argument(
+        "--lan",
+        action="store_true",
+        help="Bind backend and frontend to 0.0.0.0 for LAN / demo access (default: 127.0.0.1)"
+    )
     args = parser.parse_args()
 
-    backend_host = "0.0.0.0" if args.dev else "127.0.0.1"
+    bind_all = args.dev or args.lan
+    bind_host = "0.0.0.0" if bind_all else "127.0.0.1"
+    mode_label = "DEVELOPMENT (--dev)" if args.dev else ("LAN (--lan)" if args.lan else "DEFAULT (127.0.0.1)")
 
     print("""
     ╔══════════════════════════════════════════════════════════════╗
@@ -122,15 +135,15 @@ if __name__ == "__main__":
     ╚══════════════════════════════════════════════════════════════╝
     """)
     
-    print(f"📍 Backend API:  http://{backend_host}:{BACKEND_PORT}")
-    print(f"📍 Frontend:     http://127.0.0.1:{FRONTEND_PORT}")
-    print(f"📍 API Docs:     http://{backend_host}:{BACKEND_PORT}/docs")
-    print(f"📍 Mode:         {'DEVELOPMENT (--dev)' if args.dev else 'DEFAULT (127.0.0.1)'}")
+    print(f"📍 Backend API:  http://{bind_host}:{BACKEND_PORT}")
+    print(f"📍 Frontend:     http://{bind_host}:{FRONTEND_PORT}")
+    print(f"📍 API Docs:     http://{bind_host}:{BACKEND_PORT}/docs")
+    print(f"📍 Mode:         {mode_label}")
     print("\n⏳ Starting servers...\n")
     print("-" * 60)
     
     # Start frontend in a separate thread (uses explicit directory, no os.chdir)
-    frontend_thread = threading.Thread(target=start_frontend, daemon=True)
+    frontend_thread = threading.Thread(target=start_frontend, kwargs={"host": bind_host}, daemon=True)
     frontend_thread.start()
     
     # Open browser in a separate thread
@@ -139,7 +152,7 @@ if __name__ == "__main__":
     
     # Start backend in the main thread (blocking, uses cwd parameter)
     try:
-        start_backend(is_dev=args.dev)
+        start_backend(is_dev=args.dev, lan=args.lan)
     except KeyboardInterrupt:
         print("\n\n🛑 Shutting down SDARS...")
         print("Goodbye! 👋")

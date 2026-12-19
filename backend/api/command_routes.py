@@ -3,12 +3,14 @@ SDARS Emergency Command & Action Dispatch Router
 Japan-Inspired Command & Control Decision Support System
 """
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 from typing import Optional
 from datetime import datetime
 
-from api.auth_deps import require_operator
+from api.auth_deps import require_admin
+from db.database import get_db, log_audit
 
 router = APIRouter(prefix="/api/command", tags=["Command & Dispatch"])
 
@@ -59,7 +61,13 @@ async def get_command_status():
     }
 
 @router.post("/dispatch")
-async def execute_dispatch_action(req: DispatchRequest, background_tasks: BackgroundTasks, _user = Depends(require_operator)):
+async def execute_dispatch_action(
+    req: DispatchRequest,
+    http_request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    _user=Depends(require_admin),
+):
     """
     Executes a tactical command action:
     - BROADCAST_L4_ALERT
@@ -97,6 +105,20 @@ async def execute_dispatch_action(req: DispatchRequest, background_tasks: Backgr
 
     LIVE_COMMAND_STATE["active_dispatches"].insert(0, record)
     LIVE_COMMAND_STATE["history"].insert(0, record)
+    log_audit(
+        db,
+        _user,
+        "command.dispatch",
+        target_type="command",
+        target_id=dispatch_id,
+        details={
+            "action_type": req.action_type,
+            "target_zone": req.target_zone,
+            "latitude": req.latitude,
+            "longitude": req.longitude,
+        },
+        request=http_request,
+    )
 
     return {
         "status": "DISPATCH_EXECUTED",

@@ -34,13 +34,13 @@ from data_collectors.weather_collector import WeatherDataCollector
 from data_collectors.satellite_collector import SatelliteDataCollector
 from ai_models.multi_modal_predictor import MultiModalPredictor, EXPERIMENTAL_HAZARDS
 from ai_models.physics_predictor import physics_predictor
-from db.database import init_db, get_db, PredictionRecord, engine
+from db.database import init_db, get_db, log_audit, PredictionRecord, engine
 from services.geocoder import geocode_city, reverse_geocode
 from services.real_shelters import real_shelter_finder
 from services.route_optimizer import route_optimizer
 import config
 from api.rate_limit import limiter
-from api.auth_deps import require_operator
+from api.auth_deps import maybe_decode_bearer, require_admin, require_operator, safe_actor_id
 from api.error_logging import logger, _log_and_raise
 from api.auth_routes import router as auth_router # New Auth Router
 from api.disaster_management_routes import router as dm_router, get_effective_road_statuses
@@ -141,11 +141,16 @@ async def get_settings(db: Session = Depends(get_db)):
     return {s.key: s.value for s in settings}
 
 @app.post("/api/settings/update")
-async def update_settings(request: SettingsUpdate, db: Session = Depends(get_db), _user = Depends(require_operator)):
-    """Update system configuration dynamically"""
+async def update_settings(
+    request: SettingsUpdate,
+    http_request: Request,
+    db: Session = Depends(get_db),
+    _user=Depends(require_admin),
+):
+    """Update system configuration dynamically (admin only)."""
     from db.database import SystemSettings
     
-    update_data = request.dict(exclude_unset=True)
+    update_data = request.model_dump(exclude_unset=True)
     for key, value in update_data.items():
         setting = db.query(SystemSettings).filter(SystemSettings.key == key).first()
         if setting:
@@ -157,6 +162,15 @@ async def update_settings(request: SettingsUpdate, db: Session = Depends(get_db)
     db.commit()
     # Refresh the advanced alert system instance
     advanced_alert_system.load_settings_from_db(db)
+    # Security: log key names only, never secret values such as smtp_password
+    log_audit(
+        db,
+        _user,
+        "settings.update",
+        target_type="settings",
+        details={"keys_updated": list(update_data.keys())},
+        request=http_request,
+    )
     return {"status": "success", "message": "Settings updated"}
 
 # API Endpoints
@@ -495,9 +509,15 @@ async def get_forecast(lat: float, lon: float, days: int = 5):
     }
 
 @app.post("/api/monitor/start")
-async def start_monitoring(background_tasks: BackgroundTasks):
-    """Start background monitoring (for production deployment)"""
+async def start_monitoring(
+    http_request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    _user=Depends(require_admin),
+):
+    """Start background monitoring (admin only)."""
     # This would start the real-time monitor in background
+    log_audit(db, _user, "monitor.start", target_type="monitor", request=http_request)
     return {
         "message": "Monitoring started",
         "status": "running",
@@ -933,7 +953,12 @@ def _parse_alert_severity(severity: str) -> AlertSeverity:
 
 
 @app.post("/api/alerts/create")
-async def create_alert(request: AlertRequest):
+async def create_alert(
+    request: AlertRequest,
+    http_request: Request,
+    db: Session = Depends(get_db),
+    _user=Depends(require_operator),
+):
     """
     Create a new alert from prediction data
     
@@ -947,6 +972,15 @@ async def create_alert(request: AlertRequest):
         alert = advanced_alert_system.create_alert(
             prediction=request.prediction_data,
             severity_override=severity
+        )
+        log_audit(
+            db,
+            _user,
+            "alerts.create",
+            target_type="alert",
+            target_id=alert.alert_id,
+            details={"severity": request.severity_override},
+            request=http_request,
         )
         
         return {
@@ -1008,7 +1042,13 @@ async def get_alert_history(limit: int = 50):
 
 
 @app.post("/api/alerts/acknowledge")
-async def acknowledge_alert(request: AcknowledgeAlertRequest, background_tasks: BackgroundTasks):
+async def acknowledge_alert(
+    request: AcknowledgeAlertRequest,
+    http_request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    _user=Depends(require_operator),
+):
     """
     Acknowledge an alert
     
@@ -1022,6 +1062,14 @@ async def acknowledge_alert(request: AcknowledgeAlertRequest, background_tasks: 
         )
         
         if success and alert:
+            log_audit(
+                db,
+                _user,
+                "alerts.acknowledge",
+                target_type="alert",
+                target_id=request.alert_id,
+                request=http_request,
+            )
             # Send notifications in the background so the user doesn't wait for SMTP
             background_tasks.add_task(advanced_alert_system._send_notifications, alert)
             
@@ -1039,9 +1087,14 @@ async def acknowledge_alert(request: AcknowledgeAlertRequest, background_tasks: 
 
 
 @app.post("/api/alerts/test")
-async def test_alert_system(background_tasks: BackgroundTasks, _user = Depends(require_operator)):
+async def test_alert_system(
+    http_request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    _user=Depends(require_admin),
+):
     """
-    Test the alert system with a mock disaster prediction
+    Test the alert system with a mock disaster prediction (admin only).
     Useful for testing notification channels
     """
     try:
@@ -1068,6 +1121,14 @@ async def test_alert_system(background_tasks: BackgroundTasks, _user = Depends(r
         
         # This will now include matched_zones logic automatically
         alert = advanced_alert_system.create_alert(test_prediction)
+        log_audit(
+            db,
+            _user,
+            "alerts.test",
+            target_type="alert",
+            target_id=alert.alert_id,
+            request=http_request,
+        )
         
         # ⭐ Trigger actual notification broadcast
         background_tasks.add_task(advanced_alert_system._send_notifications, alert)
@@ -1118,21 +1179,41 @@ class ZoneRequest(BaseModel):
     user_id: Optional[str] = "default_user"
 
 @app.post("/api/zones/create")
-async def create_zone(request: ZoneRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db), _user = Depends(require_operator)):
+async def create_zone(
+    request: ZoneRequest,
+    http_request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    _user=Depends(require_operator),
+):
     """Create a new persistent alert zone"""
     try:
         from db.database import Zone
+        caller_id = safe_actor_id(_user)
         new_zone = Zone(
             name=request.name,
             coordinates=request.coordinates,
             severity_threshold=request.severity_threshold,
             notification_channels=request.notification_channels,
             recipient_emails=request.recipient_emails,
-            user_id=request.user_id
+            user_id=request.user_id,
+            owner_id=caller_id,
         )
         db.add(new_zone)
         db.commit()
         db.refresh(new_zone)
+        log_audit(
+            db,
+            _user,
+            "zone.create",
+            target_type="zone",
+            target_id=new_zone.id,
+            details={
+                "zone_name": new_zone.name,
+                "recipient_count": len(new_zone.recipient_emails or []),
+            },
+            request=http_request,
+        )
 
         # ⭐ TRIGGER ACTIVE NOTIFICATION VERIFICATION
         verification_recipients = list(request.recipient_emails) or []
@@ -1164,10 +1245,15 @@ async def create_zone(request: ZoneRequest, background_tasks: BackgroundTasks, d
         _log_and_raise(e, "Zone creation error", detail="Zone creation error")
 
 @app.get("/api/zones")
-async def get_zones(db: Session = Depends(get_db)):
-    """Fetch all active monitoring zones"""
+async def get_zones(
+    db: Session = Depends(get_db),
+    _user: Optional[dict] = Depends(maybe_decode_bearer),
+):
+    """Fetch all active monitoring zones; strip recipient_emails for non-owners."""
     from db.database import Zone
     zones = db.query(Zone).filter(Zone.is_active == 1).all()
+    is_admin = _user is not None and _user.get("role") == "admin"
+    caller_id = safe_actor_id(_user)
     return {
         "status": "success",
         "zones": [{
@@ -1176,20 +1262,43 @@ async def get_zones(db: Session = Depends(get_db)):
             "coordinates": z.coordinates,
             "severity_threshold": z.severity_threshold,
             "notification_channels": z.notification_channels,
-            "recipient_emails": z.recipient_emails or [],
+            "recipient_emails": (
+                (z.recipient_emails or [])
+                if (is_admin or (caller_id is not None and z.owner_id is not None and z.owner_id == caller_id))
+                else []
+            ),
             "created_at": z.created_at.isoformat()
         } for z in zones]
     }
 
 @app.delete("/api/zones/{zone_id}")
-async def delete_zone_api(zone_id: int, db: Session = Depends(get_db)):
-    """Deactivate a zone"""
+async def delete_zone_api(
+    zone_id: int,
+    http_request: Request,
+    db: Session = Depends(get_db),
+    _user=Depends(require_operator),
+):
+    """Deactivate a zone (owner or admin only; legacy owner_id=NULL is admin-only)."""
     from db.database import Zone
     zone = db.query(Zone).filter(Zone.id == zone_id).first()
     if not zone:
         raise HTTPException(status_code=404, detail="Zone not found")
+    caller_id = safe_actor_id(_user)
+    is_admin = _user.get("role") == "admin"
+    is_owner = caller_id is not None and zone.owner_id is not None and zone.owner_id == caller_id
+    if not (is_admin or is_owner):
+        raise HTTPException(status_code=403, detail="Not the zone owner")
     zone.is_active = 0
     db.commit()
+    log_audit(
+        db,
+        _user,
+        "zone.delete",
+        target_type="zone",
+        target_id=zone_id,
+        details={"zone_name": zone.name},
+        request=http_request,
+    )
     return {"status": "success", "message": "Zone deactivated"}
 
 class SatelliteRequest(BaseModel):

@@ -42,7 +42,7 @@ def test_predict_500_does_not_leak_exception(caplog):
     assert "SECRET_SENTINEL_SQL_ERROR_XYZ" in caplog.text
 
 
-def test_alerts_test_500_does_not_leak_exception(operator_headers, caplog):
+def test_alerts_test_500_does_not_leak_exception(admin_headers, caplog):
     """Force a server.py protected handler to raise; verify scrubbed 500 and server log."""
     caplog.set_level(logging.ERROR, logger="orion.errors")
     sentinel = "DB_ERROR_SENTINEL_ABC Traceback sqlite3 /backend/api/server.py"
@@ -50,7 +50,7 @@ def test_alerts_test_500_does_not_leak_exception(operator_headers, caplog):
         "api.server.advanced_alert_system.create_alert",
         side_effect=RuntimeError(sentinel),
     ):
-        resp = client.post("/api/alerts/test", json={}, headers=operator_headers)
+        resp = client.post("/api/alerts/test", json={}, headers=admin_headers)
 
     assert resp.status_code == 500
     body = resp.text

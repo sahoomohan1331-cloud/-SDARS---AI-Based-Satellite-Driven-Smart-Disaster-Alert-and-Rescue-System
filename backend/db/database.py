@@ -64,6 +64,7 @@ class Zone(Base):
     notification_channels = Column(JSON)
     recipient_emails = Column(JSON, default=[]) # List of custom emails for this zone
     user_id = Column(String, default="default_user")
+    owner_id = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     is_active = Column(Integer, default=1)
 
@@ -165,6 +166,67 @@ class RoadStatus(Base):
     source = Column(String, default="field_report")  # field_report, baseline_corridor
     timestamp = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
+
+class AuditLog(Base):
+    """Append-only security & mutation audit trail."""
+    __tablename__ = "audit_log"
+
+    id = Column(Integer, primary_key=True, index=True)
+    timestamp = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
+    actor_id = Column(Integer, nullable=True)
+    actor_email = Column(String, nullable=True)
+    actor_role = Column(String, nullable=True)
+    action = Column(String, nullable=False, index=True)
+    target_type = Column(String, nullable=True)
+    target_id = Column(String, nullable=True)
+    details = Column(JSON, nullable=True)
+    ip_address = Column(String, nullable=True)
+    status = Column(String, default="success")  # "success" | "denied"
+
+
+def log_audit(
+    db,
+    user_payload,
+    action,
+    target_type=None,
+    target_id=None,
+    details=None,
+    status="success",
+    request=None,
+):
+    """Append-only audit log. Never raises — audit failures must not break requests."""
+    try:
+        ip = None
+        if request is not None and getattr(request, "client", None) is not None:
+            ip = request.client.host
+        actor_id = None
+        if user_payload and user_payload.get("sub") is not None:
+            try:
+                actor_id = int(user_payload.get("sub"))
+            except (TypeError, ValueError):
+                actor_id = None
+        entry = AuditLog(
+            actor_id=actor_id,
+            actor_email=user_payload.get("email") if user_payload else None,
+            actor_role=user_payload.get("role") if user_payload else None,
+            action=action,
+            target_type=target_type,
+            target_id=str(target_id) if target_id is not None else None,
+            details=details or {},
+            ip_address=ip,
+            status=status,
+        )
+        db.add(entry)
+        db.commit()
+    except Exception as e:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        import logging
+        logging.getLogger("orion.audit").warning("audit log failed: %s", e)
+
+
 # Create all tables
 def _migrate_predictions_table():
     """Add honesty/provenance columns to predictions table if absent. Idempotent."""
@@ -187,9 +249,20 @@ def _migrate_predictions_table():
                 conn.execute(text(sql))
         conn.commit()
 
+def _migrate_zones_table():
+    """Add owner_id column to zones table if absent. Idempotent."""
+    with engine.connect() as conn:
+        existing = {
+            row[1] for row in conn.execute(text("PRAGMA table_info(zones)"))
+        }
+        if "owner_id" not in existing:
+            conn.execute(text("ALTER TABLE zones ADD COLUMN owner_id INTEGER"))
+            conn.commit()
+
 def init_db():
     Base.metadata.create_all(bind=engine)
     _migrate_predictions_table()
+    _migrate_zones_table()
     # Ensure otp_attempts exists on users table if already created
     try:
         with engine.begin() as conn:

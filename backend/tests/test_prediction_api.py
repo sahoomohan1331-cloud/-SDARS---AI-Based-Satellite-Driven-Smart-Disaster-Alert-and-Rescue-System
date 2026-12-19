@@ -90,7 +90,7 @@ def test_get_active_alerts_invalid_severity_422():
     assert "Invalid severity" in resp.json().get("detail", "")
 
 
-def test_create_alert_invalid_severity_422():
+def test_create_alert_invalid_severity_422(operator_headers):
     """Invalid severity_override on POST /api/alerts/create returns 422, not 500."""
     resp = client.post(
         "/api/alerts/create",
@@ -98,6 +98,7 @@ def test_create_alert_invalid_severity_422():
             "prediction_data": {"overall_risk_level": "HIGH"},
             "severity_override": "NONEXISTENT",
         },
+        headers=operator_headers,
     )
     assert resp.status_code == 422
     assert "Invalid severity" in resp.json().get("detail", "")

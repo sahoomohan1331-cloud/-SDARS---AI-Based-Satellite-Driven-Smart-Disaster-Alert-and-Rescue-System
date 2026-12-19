@@ -19,3 +19,17 @@ def operator_headers():
     }
     token = jwt.encode(payload, os.environ["JWT_SECRET"], algorithm="HS256")
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def admin_headers():
+    """Return Authorization header dict with a valid admin JWT."""
+    payload = {
+        "sub": "99",
+        "email": "admin@orion.local",
+        "role": "admin",
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=30),
+        "iat": datetime.now(timezone.utc),
+    }
+    token = jwt.encode(payload, os.environ["JWT_SECRET"], algorithm="HS256")
+    return {"Authorization": f"Bearer {token}"}

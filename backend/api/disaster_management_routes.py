@@ -6,7 +6,7 @@ Implements:
 - Sprint 5: Historical disaster benchmarks & records
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Body
+from fastapi import APIRouter, Depends, HTTPException, Body, Request
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict
@@ -15,7 +15,7 @@ import asyncio
 import math
 import random
 
-from db.database import get_db, CrowdReport, RiverGauge, Resource, HistoricalDisaster, RoadStatus
+from db.database import get_db, log_audit, CrowdReport, RiverGauge, Resource, HistoricalDisaster, RoadStatus
 from services.river_gauge_service import river_gauge_service
 from api.auth_deps import require_operator
 
@@ -273,7 +273,13 @@ async def list_crowd_reports(
     }
 
 @router.post("/crowd/verify/{report_id}")
-async def verify_crowd_report(report_id: int, action: str = Body(embed=True), db: Session = Depends(get_db), _user = Depends(require_operator)):
+async def verify_crowd_report(
+    report_id: int,
+    http_request: Request,
+    action: str = Body(embed=True),
+    db: Session = Depends(get_db),
+    _user=Depends(require_operator),
+):
     """
     Sprint 3: Authority verification workflow
     action: 'verify' (1) or 'reject' (-1)
@@ -290,6 +296,15 @@ async def verify_crowd_report(report_id: int, action: str = Body(embed=True), db
         raise HTTPException(status_code=400, detail="Action must be 'verify' or 'reject'")
         
     db.commit()
+    log_audit(
+        db,
+        _user,
+        "crowd.verify",
+        target_type="crowd_report",
+        target_id=report_id,
+        details={"action": action},
+        request=http_request,
+    )
     return {"status": "success", "report_id": report_id, "new_verification_status": report.is_verified}
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -361,7 +376,12 @@ async def get_river_gauges(db: Session = Depends(get_db)):
     }
 
 @router.post("/gauges/simulate_reading")
-async def simulate_gauge_reading(req: GaugeSimulateRequest, db: Session = Depends(get_db)):
+async def simulate_gauge_reading(
+    req: GaugeSimulateRequest,
+    http_request: Request,
+    db: Session = Depends(get_db),
+    _user=Depends(require_operator),
+):
     """
     Simulate real-time sensor fluctuation for demonstration/testing
     """
@@ -381,6 +401,15 @@ async def simulate_gauge_reading(req: GaugeSimulateRequest, db: Session = Depend
         
     db.commit()
     db.refresh(gauge)
+    log_audit(
+        db,
+        _user,
+        "gauges.simulate_reading",
+        target_type="gauge",
+        target_id=req.station_id,
+        details={"delta_meters": req.delta_meters, "new_status": gauge.status},
+        request=http_request,
+    )
     
     return {
         "status": "success",
@@ -438,7 +467,12 @@ async def get_emergency_resources(resource_type: Optional[str] = None, status: O
     }
 
 @router.post("/resources/allocate")
-async def allocate_emergency_resources(request: AllocationRequest, db: Session = Depends(get_db)):
+async def allocate_emergency_resources(
+    request: AllocationRequest,
+    http_request: Request,
+    db: Session = Depends(get_db),
+    _user=Depends(require_operator),
+):
     """
     Sprint 4: Impact-Based Automated Resource Allocation Algorithm
     Matches emergency assets (shelters, medical, mobile rescue fleets) to predicted impact coordinates
@@ -490,6 +524,19 @@ async def allocate_emergency_resources(request: AllocationRequest, db: Session =
         
     # Allocate vehicles
     allocated_vehicles = vehicles[:request.required_vehicles]
+    log_audit(
+        db,
+        _user,
+        "resources.allocate",
+        target_type="resource",
+        details={
+            "disaster_type": request.disaster_type,
+            "severity": request.severity,
+            "shelters_count": len(allocated_shelters),
+            "vehicles_count": len(allocated_vehicles),
+        },
+        request=http_request,
+    )
     
     return {
         "status": "success",
@@ -527,7 +574,12 @@ async def get_road_statuses(db: Session = Depends(get_db)):
     }
 
 @router.post("/roads/report_block")
-async def report_road_block(block: RoadBlockReport, db: Session = Depends(get_db), _user = Depends(require_operator)):
+async def report_road_block(
+    block: RoadBlockReport,
+    http_request: Request,
+    db: Session = Depends(get_db),
+    _user=Depends(require_operator),
+):
     """Persist dynamically reported road blockage into SQLite."""
     seed_default_data_if_empty(db)
     existing_count = db.query(RoadStatus).count()
@@ -546,6 +598,15 @@ async def report_road_block(block: RoadBlockReport, db: Session = Depends(get_db
     db.add(record)
     db.commit()
     db.refresh(record)
+    log_audit(
+        db,
+        _user,
+        "roads.report_block",
+        target_type="road",
+        target_id=road_id,
+        details={"road_name": record.name, "status": record.status},
+        request=http_request,
+    )
     new_entry = {
         "road_id": record.road_id,
         "name": record.name,

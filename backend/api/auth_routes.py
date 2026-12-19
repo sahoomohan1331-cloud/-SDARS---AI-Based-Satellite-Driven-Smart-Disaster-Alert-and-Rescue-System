@@ -9,9 +9,9 @@ import secrets
 import time
 import jwt
 
-from db.database import get_db, User
+from db.database import get_db, log_audit, User
 from services.email_service import EmailService
-from api.auth_deps import JWT_SECRET, JWT_ALGORITHM
+from api.auth_deps import JWT_SECRET, JWT_ALGORITHM, require_operator
 from api.rate_limit import limiter
 from api.error_logging import _log_and_raise
 
@@ -139,12 +139,19 @@ async def login(request: Request, payload: dict = Body(...), db: Session = Depen
     }
 
 def _issue_token(user) -> str:
-    """Issue a signed HS256 operator JWT for a verified user."""
+    """Issue a signed HS256 JWT; emails in ADMIN_EMAILS get admin, others get operator."""
     now = datetime.now(timezone.utc)
+    email = (user.email or "").lower().strip()
+    admin_emails = {
+        e.lower().strip()
+        for e in os.getenv("ADMIN_EMAILS", "").split(",")
+        if e.strip()
+    }
+    role = "admin" if email in admin_emails else "operator"
     payload = {
         "sub": str(user.id),
         "email": user.email,
-        "role": "operator",  # single-role for now; role column is future work
+        "role": role,
         "exp": now + timedelta(minutes=30),
         "iat": now,
     }
@@ -231,8 +238,13 @@ async def verify_otp(request: Request, payload: dict = Body(...), db: Session = 
     }
 
 @router.post("/subscribe")
-async def subscribe_zone(payload: dict = Body(...), db: Session = Depends(get_db)):
-    """Subscribe user to a specific zone."""
+async def subscribe_zone(
+    request: Request,
+    payload: dict = Body(...),
+    db: Session = Depends(get_db),
+    _user=Depends(require_operator),
+):
+    """Subscribe authenticated user (or admin) to a specific zone."""
     try:
         email = payload.get("email")
         zone_name = payload.get("zone_name")
@@ -241,6 +253,10 @@ async def subscribe_zone(payload: dict = Body(...), db: Session = Depends(get_db
             raise HTTPException(status_code=400, detail="Email and zone_name are required")
 
         email = str(email).strip().lower()
+        caller_email = str(_user.get("email") or "").strip().lower()
+        if email != caller_email and _user.get("role") != "admin":
+            raise HTTPException(status_code=403, detail="Cannot subscribe another user's email")
+
         user = db.query(User).filter(User.email == email).first()
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
@@ -252,6 +268,15 @@ async def subscribe_zone(payload: dict = Body(...), db: Session = Depends(get_db
             flag_modified(user, "subscribed_zones")
             db.commit()
 
+        log_audit(
+            db,
+            _user,
+            "auth.subscribe",
+            target_type="zone",
+            target_id=payload.get("zone_id"),
+            details={"zone_name": zone_name, "zone_id": payload.get("zone_id")},
+            request=request,
+        )
         return {"message": f"Subscribed to {zone_name}", "zones": current_zones}
     except HTTPException:
         raise
