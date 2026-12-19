@@ -416,7 +416,8 @@ class AdvancedAlertSystem:
 
     def _send_email_notification(self, alert: Alert):
         """Send email notification with targeted zone-based recipients"""
-        if not self.smtp_user or not self.smtp_password:
+        needs_tls = str(self.smtp_server or '').strip().lower() not in ('127.0.0.1', 'localhost')
+        if needs_tls and (not self.smtp_user or not self.smtp_password):
             logger.warning("[EMAIL FAILURE] SMTP credentials not configured. Please check Strategic Config or .env")
             return
         
@@ -488,16 +489,17 @@ class AdvancedAlertSystem:
             try:
                 with smtplib.SMTP(self.smtp_server, self.smtp_port, timeout=10) as server:
                     server.ehlo()
-                    server.starttls()
-                    server.ehlo()
-                    server.login(self.smtp_user, self.smtp_password)
-                    print(f"   🔓 SMTP Login Success as {self.smtp_user}")
+                    if needs_tls:
+                        server.starttls()
+                        server.ehlo()
+                        server.login(self.smtp_user, self.smtp_password)
+                        print(f"   🔓 SMTP Login Success as {self.smtp_user}")
                     
                     for recipient in recipients:
                         try:
                             msg = MIMEMultipart('alternative')
                             msg['Subject'] = alert.title
-                            msg['From'] = f"SDARS Alerts <{self.smtp_user}>"
+                            msg['From'] = f"SDARS Alerts <{self.smtp_user or 'alerts@orion.local'}>"
                             msg['To'] = recipient
                             
                             msg.attach(MIMEText(text_body, 'plain'))

@@ -22,8 +22,10 @@ class EmailService:
 
     @staticmethod
     def is_configured() -> bool:
-        """Check if real SMTP credentials are provided in configuration."""
+        """Check if SMTP is usable (always True for local MailHog; credentials required otherwise)."""
         cfg = EmailService._get_smtp_config()
+        if str(cfg.get('server', '')).strip().lower() in ('127.0.0.1', 'localhost'):
+            return True
         user = cfg.get('user', '')
         password = cfg.get('password', '')
         if not user or not password:
@@ -86,16 +88,18 @@ class EmailService:
         if not EmailService.is_configured():
             raise RuntimeError("Email provider not configured")
         
+        needs_tls = str(config['server']).strip().lower() not in ('127.0.0.1', 'localhost')
         msg = MIMEMultipart('alternative')
         msg['Subject'] = subject
-        msg['From'] = config['from_email']
+        msg['From'] = config['from_email'] or 'alerts@orion.local'
         msg['To'] = to_email
 
         msg.attach(MIMEText(text_body, 'plain'))
         msg.attach(MIMEText(html_body, 'html'))
 
         with smtplib.SMTP(config['server'], config['port'], timeout=5) as server:
-            server.starttls()
-            server.login(config['user'], config['password'])
+            if needs_tls:
+                server.starttls()
+                server.login(config['user'], config['password'])
             server.send_message(msg)
             logger.info(f"Email sent to {to_email}")

@@ -141,3 +141,67 @@ def test_mailhog_captures_alert_email():
         "ORION MailHog E2E Test" in (item.get("Content", {}).get("Headers", {}).get("Subject", []))
         for item in items
     )
+
+
+def test_smtp_skips_tls_for_localhost(monkeypatch):
+    """MailHog (127.0.0.1:1025) -> no starttls, no login; send_message still called (both paths)."""
+    monkeypatch.setenv("SMTP_SERVER", "127.0.0.1")
+    monkeypatch.setenv("SMTP_PORT", "1025")
+    monkeypatch.delenv("SMTP_EMAIL", raising=False)
+    monkeypatch.delenv("SMTP_PASSWORD", raising=False)
+
+    mock_server = MagicMock()
+    mock_server.__enter__.return_value = mock_server
+    with patch("services.email_service.smtplib.SMTP", return_value=mock_server) as smtp_cls:
+        EmailService._send_email(
+            "mailhog@orion.local", "Local Test", "Plain body", "<p>HTML body</p>"
+        )
+    smtp_cls.assert_called_once_with("127.0.0.1", 1025, timeout=5)
+    assert not mock_server.starttls.called, "starttls must be skipped for localhost"
+    assert not mock_server.login.called, "login must be skipped for localhost"
+    assert mock_server.send_message.called
+
+    # Second SMTP path: AdvancedAlertSystem
+    system = AdvancedAlertSystem()
+    system.smtp_server = "localhost"
+    system.smtp_port = 1025
+    system.smtp_user = ""
+    system.smtp_password = ""
+    system.user_preferences["default_user"]["email"] = "mailhog@orion.local"
+    alert = system.create_alert(
+        prediction={
+            "location_name": "Local Sink Sector",
+            "latitude": 20.3,
+            "longitude": 85.8,
+            "overall_risk_level": "HIGH",
+            "primary_threat": "flood",
+            "flood": {"confidence": 0.85, "risk_level": "HIGH", "reasons": ["Local check"]},
+        },
+        severity_override=AlertSeverity.HIGH,
+    )
+    mock_server2 = MagicMock()
+    mock_server2.__enter__.return_value = mock_server2
+    with patch("services.advanced_alert_system.smtplib.SMTP", return_value=mock_server2):
+        system._send_email_notification(alert)
+    assert not mock_server2.starttls.called, "starttls must be skipped for localhost"
+    assert not mock_server2.login.called, "login must be skipped for localhost"
+    assert mock_server2.send_message.called
+
+
+def test_smtp_uses_tls_for_real_provider(monkeypatch):
+    """Production provider (smtp.gmail.com) -> starttls + login still called."""
+    monkeypatch.setenv("SMTP_SERVER", "smtp.gmail.com")
+    monkeypatch.setenv("SMTP_PORT", "587")
+    monkeypatch.setenv("SMTP_EMAIL", "alerts@orion.local")
+    monkeypatch.setenv("SMTP_PASSWORD", "test-app-password")
+
+    mock_server = MagicMock()
+    mock_server.__enter__.return_value = mock_server
+    with patch("services.email_service.smtplib.SMTP", return_value=mock_server) as smtp_cls:
+        EmailService._send_email(
+            "recipient@example.com", "Prod Test", "Plain body", "<p>HTML body</p>"
+        )
+    smtp_cls.assert_called_once_with("smtp.gmail.com", 587, timeout=5)
+    mock_server.starttls.assert_called_once()
+    mock_server.login.assert_called_once_with("alerts@orion.local", "test-app-password")
+    mock_server.send_message.assert_called_once()
