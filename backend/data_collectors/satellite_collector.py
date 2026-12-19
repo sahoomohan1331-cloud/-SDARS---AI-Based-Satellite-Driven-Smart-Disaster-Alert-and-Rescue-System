@@ -17,6 +17,13 @@ import config
 
 logger = logging.getLogger(__name__)
 
+
+def _redact_key(text: str, key: str) -> str:
+    """Scrub the API key from any log text before logging."""
+    if not key or not text:
+        return str(text) if text is not None else ""
+    return str(text).replace(key, "<REDACTED>")
+
 class SatelliteDataCollector:
     """Collects satellite imagery and thermal data - NOW WITH REAL DATA!"""
     
@@ -314,7 +321,11 @@ class SatelliteDataCollector:
             if response.status_code == 200:
                 text = response.text.strip()
                 if text.startswith("Invalid "):
-                    logger.warning("FIRMS API rejected request for %s: %s", redacted_url, text[:160])
+                    logger.warning(
+                        "FIRMS API rejected request for %s: %s",
+                        redacted_url,
+                        _redact_key(text[:160], map_key),
+                    )
                     return None
 
                 # Parse CSV response
@@ -348,12 +359,16 @@ class SatelliteDataCollector:
                 "FIRMS API HTTP %s for %s: %s",
                 response.status_code,
                 redacted_url,
-                response.text.strip()[:160],
+                _redact_key(response.text.strip()[:200], map_key),
             )
             return None
 
         except Exception as e:
-            logger.warning("FIRMS API connection notice for %s: %s", redacted_url, e)
+            logger.warning(
+                "FIRMS API connection notice for %s: %s",
+                redacted_url,
+                _redact_key(str(e), map_key),
+            )
             return None
     
     def get_satellite_imagery_metadata(self, lat: float, lon: float, date: str = None) -> Dict:

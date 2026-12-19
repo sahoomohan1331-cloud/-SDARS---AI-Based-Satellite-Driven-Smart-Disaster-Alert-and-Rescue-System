@@ -691,3 +691,49 @@ def test_fire_confidence_unavailable_when_firms_errors(monkeypatch):
     assert pp_fire["source"] == "NASA FIRMS"
     assert pp_fire["confidence"] == "unavailable"
     assert pp_fire["data"] is None
+
+
+def test_firms_log_does_not_leak_map_key(monkeypatch, caplog):
+    """SECURITY: FIRMS error logs must scrub map_key from response.text and str(e)."""
+    import logging
+    from unittest.mock import MagicMock
+    from data_collectors.satellite_collector import SatelliteDataCollector
+
+    fake_key = "SECRET_FIRMS_KEY_FOR_TEST_12345"
+    monkeypatch.setenv("FIRMS_MAP_KEY", fake_key)
+
+    # 1) HTTP 403 echoing the request path (with key) in response.text
+    fake_resp = MagicMock()
+    fake_resp.status_code = 403
+    fake_resp.text = f"Forbidden: /api/area/csv/{fake_key}/VIIRS_SNPP_NRT/85.3,19.8,86.3,20.8/1"
+
+    class _FakeRequests403:
+        @staticmethod
+        def get(*a, **kw):
+            return fake_resp
+
+    monkeypatch.setattr("data_collectors.satellite_collector.requests", _FakeRequests403)
+    caplog.set_level(logging.WARNING, logger="data_collectors.satellite_collector")
+    collector = SatelliteDataCollector()
+    result = collector.get_nasa_firms_data(20.3, 85.8, radius_km=50)
+
+    assert result is None, "FIRMS error should return None"
+    assert fake_key not in caplog.text
+    assert "<REDACTED>" in caplog.text
+
+    # 2) Exception str(e) containing the full URL with the key
+    caplog.clear()
+
+    class _FakeRequestsExc:
+        @staticmethod
+        def get(*a, **kw):
+            raise RuntimeError(
+                f"403 Forbidden for https://firms.modaps.eosdis.nasa.gov/api/area/csv/{fake_key}/VIIRS_SNPP_NRT/85.3,19.8,86.3,20.8/1"
+            )
+
+    monkeypatch.setattr("data_collectors.satellite_collector.requests", _FakeRequestsExc)
+    result_exc = collector.get_nasa_firms_data(20.3, 85.8, radius_km=50)
+
+    assert result_exc is None
+    assert fake_key not in caplog.text
+    assert "<REDACTED>" in caplog.text
