@@ -60,6 +60,39 @@ python -m pytest tests backend/tests -v
 
 Runs the automated test suite across `tests/` and `backend/tests/`.
 
+## Local alert testing (MailHog)
+
+To capture outbound alert emails locally without emailing real recipients:
+
+1. Start MailHog:
+
+```bash
+docker compose up -d mailhog
+```
+
+2. Point local SMTP settings in `backend/.env` at MailHog temporarily:
+
+```env
+SMTP_SERVER=127.0.0.1
+SMTP_PORT=1025
+```
+
+3. Restart `python start.py`, sign in with an email listed in `ADMIN_EMAILS`, and trigger `POST /api/alerts/test` (or use the Alerts page test control — note that `POST /api/alerts/test` is admin-only).
+4. Inspect captured messages at `http://localhost:8025` (or run `MAILHOG_ENABLED=true python -m pytest tests/test_alert_delivery.py -v`).
+5. Restore your production `SMTP_SERVER` / `SMTP_PORT` values when finished.
+
+> **Caveat:** Both `EmailService._send_email()` and `AdvancedAlertSystem._send_email_notification()` currently call `starttls()` and `login()` unconditionally. Stock `mailhog/mailhog` on `:1025` runs plaintext without TLS or SMTP AUTH by default, so full live MailHog capture requires either a TLS/auth-enabled MailHog/SMTP relay or making TLS/AUTH optional in a follow-up code change.
+
+### Real SMTP round-trip verification (opt-in)
+
+To verify actual inbox delivery using credentials configured in `backend/.env`:
+
+```bash
+REAL_SMTP_E2E=true TEST_EMAIL_INBOX=your_controlled_inbox@example.com python -m pytest tests/test_alert_real_smtp.py -v
+```
+
+Confirm manually that the alert email arrives in `TEST_EMAIL_INBOX` with the expected subject, severity, location, and message body. Never point `TEST_EMAIL_INBOX` at real external recipients.
+
 ## Architecture and documentation
 
 - Architecture overview: [`SDARS_Architecture_Overview.md`](SDARS_Architecture_Overview.md)
