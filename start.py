@@ -27,6 +27,13 @@ ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 BACKEND_DIR = os.path.join(ROOT_DIR, "backend")
 FRONTEND_DIR = os.path.join(ROOT_DIR, "frontend")
 
+# Load backend/.env (matches uvicorn cwd=backend without pulling relative paths from root .env)
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(BACKEND_DIR, ".env"))
+except ImportError:
+    pass
+
 class FrontendHandler(http.server.SimpleHTTPRequestHandler):
     """Custom handler that serves from the frontend directory with runtime env injection"""
     def __init__(self, *args, **kwargs):
