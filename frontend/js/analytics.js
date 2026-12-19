@@ -19,8 +19,15 @@ async function loadVerifiedAnalytics() {
         const hazards = metrics.hazards || {};
         const hazardValues = Object.values(hazards);
 
-        const meanPrAuc = hazardValues.length
-            ? (hazardValues.reduce((acc, m) => acc + (m.pr_auc || 0), 0) / hazardValues.length) * 100
+        const retiredHonestAps = hazardValues
+            .filter(m => m.ml_retirement && !m.ml_retirement.structural_assumption && typeof m.ml_retirement.pr_auc === 'number')
+            .map(m => m.ml_retirement.pr_auc);
+        const activePrAucs = hazardValues
+            .filter(m => typeof m.pr_auc === 'number' && m.method !== 'rule')
+            .map(m => m.pr_auc);
+        const apPool = activePrAucs.length ? activePrAucs : retiredHonestAps;
+        const meanPrAuc = apPool.length
+            ? (apPool.reduce((acc, v) => acc + v, 0) / apPool.length) * 100
             : null;
 
         const elMean = document.getElementById('kpiMeanPrAuc');
@@ -36,9 +43,13 @@ async function loadVerifiedAnalytics() {
         const metricSub = document.getElementById('kpiMetricSub');
         const monitoredSub = document.getElementById('kpiMonitoredSub');
         const scopeSub = document.getElementById('kpiScopeSub');
-        if (metricSub && metrics.test_period) metricSub.textContent = `Holdout: ${metrics.test_period}`;
-        if (monitoredSub && summary.monitored_locations != null) monitoredSub.textContent = `${summary.monitored_locations} Monitored Nodes`;
-        if (scopeSub && metrics.feature_count) scopeSub.textContent = `${metrics.feature_count} Causal Features`;
+        if (metricSub && metrics.test_period) {
+            metricSub.textContent = activePrAucs.length
+                ? `Holdout: ${metrics.test_period}`
+                : `Honest test AP (${retiredHonestAps.length} retired ML, ${metrics.test_period})`;
+        }
+        if (monitoredSub && summary.monitored_locations != null) monitoredSub.textContent = `${summary.monitored_locations} Tracked Cities`;
+        if (scopeSub && metrics.feature_count) scopeSub.textContent = `${metrics.feature_count} Retired-ML Features`;
 
         renderHazardCountsChart(summary);
         renderRiskDistributionChart(summary);
@@ -121,16 +132,32 @@ function renderModelMetricsChart(hazards) {
     if (!canvas) return;
     const keys = Object.keys(hazards);
     const labels = keys.map(k => k.toUpperCase());
-    const prAuc = keys.map(k => Number(((hazards[k].pr_auc || 0) * 100).toFixed(1)));
-    const rocAuc = keys.map(k => Number(((hazards[k].roc_auc || 0) * 100).toFixed(1)));
+    const prAuc = keys.map(k => {
+        const m = hazards[k];
+        if (typeof m.pr_auc === 'number' && m.method !== 'rule') return Number((m.pr_auc * 100).toFixed(1));
+        const ret = m.ml_retirement;
+        if (ret && !ret.structural_assumption && typeof ret.pr_auc === 'number') {
+            return Number((ret.pr_auc * 100).toFixed(1));
+        }
+        return null;
+    });
+    const rocAuc = keys.map(k => {
+        const m = hazards[k];
+        if (typeof m.roc_auc === 'number' && m.method !== 'rule') return Number((m.roc_auc * 100).toFixed(1));
+        const ret = m.ml_retirement;
+        if (ret && !ret.structural_assumption && typeof ret.roc_auc === 'number') {
+            return Number((ret.roc_auc * 100).toFixed(1));
+        }
+        return null;
+    });
 
     new Chart(canvas.getContext('2d'), {
         type: 'bar',
         data: {
             labels,
             datasets: [
-                { label: 'PR-AUC (%)', data: prAuc, backgroundColor: '#00e5ff' },
-                { label: 'ROC-AUC (%)', data: rocAuc, backgroundColor: '#64748b' }
+                { label: 'Retired Honest Test PR-AUC (%)', data: prAuc, backgroundColor: '#00e5ff' },
+                { label: 'Retired Honest Test ROC-AUC (%)', data: rocAuc, backgroundColor: '#64748b' }
             ]
         },
         options: {
@@ -187,6 +214,57 @@ function renderModelPerformanceCards(metrics) {
     }
 
     const cards = entries.map(([name, m]) => {
+        const isRetired = m.pr_auc === null || m.method === 'rule';
+        if (isRetired) {
+            const ret = m.ml_retirement || {};
+            const statusLabel = m.experimental
+                ? '<span style="color:#f59e0b; font-size:11px; font-weight:700;">[EXPERIMENTAL]</span>'
+                : '<span style="color:#94a3b8; font-size:11px; font-weight:700;">[RETIRED]</span>';
+
+            let bodyHtml = '';
+            let barPct = 0;
+            if (ret.structural_assumption) {
+                bodyHtml = `
+                    <div class="metric-row"><span>Method:</span><strong>Rule-Based (ML Retired)</strong></div>
+                    <div class="metric-row"><span>Retirement Status:</span><strong>Preemptively retired</strong></div>
+                    <div style="font-size:11px; color:#94a3b8; margin-top:6px;">${m.label_method || 'Deterministic rule check (untested with independent labels).'}</div>
+                `;
+            } else if (typeof ret.pr_auc === 'number') {
+                const prPct = (ret.pr_auc * 100).toFixed(2);
+                const rocPct = typeof ret.roc_auc === 'number' ? `${(ret.roc_auc * 100).toFixed(2)}%` : 'N/A';
+                const precPct = typeof ret.precision_at_0_5 === 'number' ? `${(ret.precision_at_0_5 * 100).toFixed(2)}%` : 'N/A';
+                const recPct = typeof ret.recall_at_0_5 === 'number' ? `${(ret.recall_at_0_5 * 100).toFixed(2)}%` : 'N/A';
+                const brier = typeof ret.brier === 'number' ? ret.brier.toFixed(4) : '--';
+                barPct = Math.min(100, Number(prPct));
+                bodyHtml = `
+                    <div class="metric-row"><span>Method:</span><strong>Rule-Based (ML Retired)</strong></div>
+                    <div class="metric-row"><span>Retired Test PR-AUC:</span><strong>${prPct}%</strong></div>
+                    <div class="metric-row"><span>Retired Test ROC-AUC:</span><strong>${rocPct}</strong></div>
+                    <div class="metric-row"><span>Precision / Recall @ 0.5:</span><strong>${precPct} / ${recPct}</strong></div>
+                    <div class="metric-row"><span>Retired Test Brier:</span><strong>${brier}</strong></div>
+                    <div style="font-size:11px; color:#94a3b8; margin-top:6px;">Source at retirement: ${ret.label_source_at_retirement || 'Independent catalog'}</div>
+                `;
+            } else {
+                bodyHtml = `
+                    <div class="metric-row"><span>Method:</span><strong>Rule-Based (ML Retired)</strong></div>
+                    <div style="font-size:11px; color:#94a3b8; margin-top:6px;">${m.label_method || 'Deterministic rule check.'}</div>
+                `;
+            }
+
+            return `
+                <div class="performance-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <h3 style="margin:0; text-transform:capitalize;">${name} — Rule-Based (ML Retired)</h3>
+                        ${statusLabel}
+                    </div>
+                    ${bodyHtml}
+                    <div class="performance-bar" style="margin-top:8px;">
+                        <div class="performance-fill" style="width: ${barPct}%"></div>
+                    </div>
+                </div>
+            `;
+        }
+
         const prPct = ((m.pr_auc || 0) * 100).toFixed(2);
         const rocPct = ((m.roc_auc || 0) * 100).toFixed(2);
         const precPct = ((m.precision || 0) * 100).toFixed(2);
@@ -195,12 +273,12 @@ function renderModelPerformanceCards(metrics) {
         const brier = typeof m.brier_score === 'number' ? m.brier_score.toFixed(4) : '--';
         const statusLabel = m.experimental
             ? '<span style="color:#f59e0b; font-size:11px; font-weight:700;">[EXPERIMENTAL]</span>'
-            : '<span style="color:#10b981; font-size:11px; font-weight:700;">[CALIBRATED]</span>';
+            : '<span style="color:#94a3b8; font-size:11px; font-weight:700;">[RETIRED]</span>';
 
         return `
             <div class="performance-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                    <h3 style="margin:0; text-transform:capitalize;">${name} XGBoost Model</h3>
+                    <h3 style="margin:0; text-transform:capitalize;">${name} — Rule-Based (ML Retired)</h3>
                     ${statusLabel}
                 </div>
                 <div class="metric-row"><span>PR-AUC:</span><strong>${prPct}%</strong></div>
@@ -225,7 +303,7 @@ function renderModelPerformanceCards(metrics) {
             <div class="metric-row"><span>Wildfire:</span><strong>NASA FIRMS + FWI</strong></div>
             <div class="metric-row"><span>Landslide:</span><strong>SRTM Slope + Soil H2O</strong></div>
             <div class="metric-row"><span>Storm Surge:</span><strong>Pressure + Wind Setup</strong></div>
-            <div class="metric-row"><span>Lightning:</span><strong>CAPE / Humidity Proxy</strong></div>
+            <div class="metric-row"><span>Lightning:</span><strong>Temp / Dew-Point Proxy; CAPE N/A</strong></div>
             <div style="font-size:11px; color:#94a3b8; margin-top:6px;">Deterministic physical thresholds &amp; live remote sensing (no fabricated offline AUC).</div>
         </div>
     `);

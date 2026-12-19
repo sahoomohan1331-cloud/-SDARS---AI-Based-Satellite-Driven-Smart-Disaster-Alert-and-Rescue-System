@@ -39,6 +39,23 @@ def test_frontend_no_fabricated_metrics():
         for pat in prediction_banned:
             assert not pat.search(content), f"Found banned pattern {pat.pattern!r} in {path.name}"
 
+    heartbeat_analytics_banned = [
+        re.compile(r"XGBOOST \+ PHYSICS ENGINE"),
+        re.compile(r"CAPE &(?:amp;)? Convective"),
+        re.compile(r"Real ERA5 Land Grid"),
+        re.compile(r"Mean Holdout PR-AUC"),
+        re.compile(r"Monitored Nodes"),
+        re.compile(r"CAPE / Humidity Proxy"),
+    ]
+    for path in (
+        FRONTEND_DIR / "index.html",
+        FRONTEND_DIR / "analytics.html",
+        FRONTEND_DIR / "js" / "analytics.js",
+    ):
+        content = path.read_text(encoding="utf-8")
+        for pat in heartbeat_analytics_banned:
+            assert not pat.search(content), f"Found banned pattern {pat.pattern!r} in {path.name}"
+
 
 def test_frontend_orion_branding():
     """Ensure visible HTML titles and headings use ORION rather than legacy SDARS branding."""
@@ -88,3 +105,9 @@ def test_prediction_js_renders_retired_ml_label():
     """UI-honesty A: prediction.js renders Rule-Based (ML Retired) for retired ML hazards."""
     pred_js = (FRONTEND_DIR / "js" / "prediction.js").read_text(encoding="utf-8")
     assert "Rule-Based (ML Retired)" in pred_js
+
+
+def test_dashboard_no_random_fallback():
+    """UI-honesty B: dashboard.js must not fabricate random KPI values when offline."""
+    js = (FRONTEND_DIR / "js" / "dashboard.js").read_text(encoding="utf-8")
+    assert "Math.random" not in js, "dashboard.js must not fabricate random KPI values"

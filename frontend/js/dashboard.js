@@ -104,7 +104,7 @@ async function loadMonitoredRegions() {
                     <div class="location-stat"><span class="stat-icon"></span><span>${data.current_weather.humidity}%</span></div>
                     <div class="location-stat"><span class="stat-icon"></span><span>${data.current_weather.pressure} hPa</span></div>
                 </div>
-                <p class="location-status">Live AI Monitoring: ${data.primary_threat.toUpperCase()}</p>
+                <p class="location-status">Status: ${data.primary_threat.toUpperCase()}</p>
             `;
             grid.appendChild(card);
         }
@@ -170,17 +170,15 @@ async function updateKPICards() {
             notificationSystem.success('Intelligence Hub Synchronized', 3000);
         }
     } catch (err) {
-        // Dynamic client-side orbital telemetry simulation (centered around 18 monitored locations)
-        const targetCount = 18 + (Math.floor(Math.random() * 5) - 2); // 16 to 21
-        if (safeElem) animateValue(safeElem, 0, targetCount, 1500);
-        if (fireElem) animateValue(fireElem, 0, 4, 1500);
-        if (floodElem) animateValue(floodElem, 0, 3, 1500);
-        if (cycloneElem) animateValue(cycloneElem, 0, 2, 1500);
-        if (heatElem) animateValue(heatElem, 0, 3, 1500);
-        if (landslideElem) animateValue(landslideElem, 0, 2, 1500);
-        if (droughtElem) animateValue(droughtElem, 0, 2, 1500);
-        if (surgeElem) animateValue(surgeElem, 0, 1, 1500);
-        if (lightningElem) animateValue(lightningElem, 0, 3, 1500);
+        console.error('KPI summary load failed:', err);
+        [safeElem, fireElem, floodElem, cycloneElem, heatElem, landslideElem, droughtElem, surgeElem, lightningElem].forEach(el => {
+            if (el) el.textContent = '--';
+        });
+        const subtitle = document.querySelector('.hero-dashboard .page-subtitle');
+        if (subtitle) {
+            subtitle.textContent = '[STATUS: OFFLINE] • [SUMMARY API UNAVAILABLE] • [PHYSICS RULE ENGINE: STANDBY]';
+            subtitle.style.color = '#ef4444';
+        }
     }
 }
 

@@ -31,7 +31,7 @@
                     <span style="color: var(--accent-signal); font-family: var(--font-display, 'Syne', sans-serif); letter-spacing: 1px;">ACTIVE MONITORING</span>
 </h1>
 <p class="page-subtitle" style="font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--accent-signal);">
-                    [STATUS: OPERATIONAL] • [NODES: CONNECTED] • [XGBOOST + PHYSICS ENGINE: ACTIVE]
+                    [STATUS: OPERATIONAL] • [EXTERNAL FEEDS: GDACS / GLOFAS / FIRMS] • [PHYSICS RULE ENGINE: ACTIVE (EXPERIMENTAL)]
                 </p>
 </div>
 </section>
@@ -41,72 +41,72 @@
 <div class="stat-icon fire-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ff4d00" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></div>
 <div class="stat-content">
 <h3 class="stat-value" id="fireAlerts">4</h3>
-<p class="stat-label">Wildfire Alerts</p>
-<span class="stat-change positive">Thermal Hotspots</span>
+<p class="stat-label">Wildfire Scans Logged</p>
+<span class="stat-change positive">FIRMS + NDVI Rule</span>
 </div>
 </div>
 <div class="stat-card">
 <div class="stat-icon flood-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg></div>
 <div class="stat-content">
 <h3 class="stat-value" id="floodAlerts">3</h3>
-<p class="stat-label">Flood Warnings</p>
-<span class="stat-change">Runoff Telemetry</span>
+<p class="stat-label">Flood Scans Logged</p>
+<span class="stat-change">GloFAS + Precip Rule</span>
 </div>
 </div>
 <div class="stat-card">
 <div class="stat-icon cyclone-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg></div>
 <div class="stat-content">
 <h3 class="stat-value" id="cycloneAlerts">2</h3>
-<p class="stat-label">Cyclone Watches</p>
-<span class="stat-change">Pressure Drops</span>
+<p class="stat-label">Cyclone Scans Logged</p>
+<span class="stat-change">GDACS + Wind/Press</span>
 </div>
 </div>
 <div class="stat-card">
 <div class="stat-icon heat-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffd000" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></div>
 <div class="stat-content">
 <h3 class="stat-value" id="heatwaveAlerts">3</h3>
-<p class="stat-label">Heatwave Alerts</p>
-<span class="stat-change">NWS Heat Index</span>
+<p class="stat-label">Heatwave Scans Logged</p>
+<span class="stat-change">NWS Heat Index Rule</span>
 </div>
 </div>
 <div class="stat-card">
 <div class="stat-icon landslide-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="2"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg></div>
 <div class="stat-content">
 <h3 class="stat-value" id="landslideAlerts">2</h3>
-<p class="stat-label">Landslide Warnings</p>
-<span class="stat-change">Slope &amp; Soil Sat</span>
+<p class="stat-label">Landslide Scans Logged</p>
+<span class="stat-change">Rain + Soil (Slope Regional)</span>
 </div>
 </div>
 <div class="stat-card">
 <div class="stat-icon drought-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg></div>
 <div class="stat-content">
 <h3 class="stat-value" id="droughtAlerts">2</h3>
-<p class="stat-label">Drought Watches</p>
-<span class="stat-change">NDVI &amp; Moisture</span>
+<p class="stat-label">Drought Scans Logged</p>
+<span class="stat-change">Soil Moisture + Precip Rule</span>
 </div>
 </div>
 <div class="stat-card">
 <div class="stat-icon surge-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg></div>
 <div class="stat-content">
 <h3 class="stat-value" id="surgeAlerts">1</h3>
-<p class="stat-label">Storm Surge Alerts</p>
-<span class="stat-change">Coastal Inundation</span>
+<p class="stat-label">Storm Surge Scans Logged</p>
+<span class="stat-change">GDACS + Coastal Rule</span>
 </div>
 </div>
 <div class="stat-card">
 <div class="stat-icon lightning-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#facc15" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
 <div class="stat-content">
 <h3 class="stat-value" id="lightningAlerts">3</h3>
-<p class="stat-label">Lightning Threats</p>
-<span class="stat-change">CAPE &amp; Convective</span>
+<p class="stat-label">Lightning Scans Logged</p>
+<span class="stat-change">Temp / Dew-Point Proxy (Exp.)</span>
 </div>
 </div>
 <div class="stat-card">
 <div class="stat-icon safe-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg></div>
 <div class="stat-content">
 <h3 class="stat-value" id="safeLocations">18</h3>
-<p class="stat-label">Locations Monitored</p>
-<span class="stat-change">Real ERA5 Land Grid</span>
+<p class="stat-label">Tracked Global Cities</p>
+<span class="stat-change">Config Watchpoints (18)</span>
 </div>
 </div>
 </section>
@@ -132,7 +132,7 @@
 <div class="prediction-feed-container" id="globalPredictionFeed" style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 16px; padding: 20px; max-height: 400px; overflow-y: auto;">
 <div style="text-align: center; color: #6b7a99; padding: 40px;">
 <div class="loading-spinner" style="margin-bottom: 10px;"></div>
-<p>Synchronizing with ERA5 Observation Records...</p>
+<p>Loading recent ORION prediction logs...</p>
 </div>
 </div>
 <div style="text-align: right; margin-top: 10px;">
@@ -148,7 +148,7 @@
 <span style="display:flex; align-items:center;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></span>
 <div>
 <h3 style="margin: 0; font-size: 16px; color: #fff;">River Gauge Telemetry</h3>
-<small style="color: #38bdf8;">CWC Sensor Network Simulation</small>
+<small style="color: #38bdf8;">Open-Meteo GloFAS v4 / Demo Baseline</small>
 </div>
 </div>
 <button onclick="triggerSimulatedSurge()" style="background: rgba(56,189,248,0.15); border: 1px solid #38bdf8; color: #38bdf8; padding: 4px 10px; border-radius: 6px; font-size: 11px; cursor: pointer; font-weight: 600;">
