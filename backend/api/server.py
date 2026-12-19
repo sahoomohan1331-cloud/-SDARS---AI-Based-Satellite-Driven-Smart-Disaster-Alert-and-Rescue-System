@@ -97,6 +97,7 @@ async def startup_event():
     print("[+] System Startup: Database initialized.")
     try:
         from services.gdacs_service import get_cached_gdacs_events
+        from services.sachet_service import get_cached_sachet_alerts
 
         async def _warm_gdacs():
             try:
@@ -104,9 +105,16 @@ async def startup_event():
             except Exception as warm_err:
                 logger.warning("GDACS pre-warm failed: %s", warm_err)
 
+        async def _warm_sachet():
+            try:
+                await get_cached_sachet_alerts(scope="odisha", timeout=5.0)
+            except Exception as warm_err:
+                logger.warning("SACHET pre-warm failed: %s", warm_err)
+
         asyncio.create_task(_warm_gdacs())
+        asyncio.create_task(_warm_sachet())
     except Exception as e:
-        logger.warning("GDACS pre-warm setup failed: %s", e)
+        logger.warning("External feed pre-warm setup failed: %s", e)
 
 # Pydantic models
 class Location(BaseModel):

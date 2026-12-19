@@ -21,6 +21,7 @@ from services.real_shelters import real_shelter_finder
 from services.exposure_vulnerability import exposure_engine
 from services.terrain_service import terrain_service
 from services.gdacs_service import get_cyclone_summary_for_location, _haversine_km
+from services.sachet_service import get_official_alerts_for_location
 
 router = APIRouter(prefix="", tags=["Core Predictions"])
 
@@ -267,6 +268,10 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                 get_cyclone_summary_for_location(lat, lon, max_distance_km=1000.0, timeout=4.0),
                 "gdacs_cyclone_summary",
             ),
+            run_safe_async(
+                get_official_alerts_for_location(lat, lon, name, timeout=3.0),
+                "sachet_official_alerts",
+            ),
         )
         
         current_weather = results[0]
@@ -283,6 +288,14 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
             "terrain_source": "Unavailable Offline",
         }
         gdacs_summary = results[6]
+        official_alerts = results[7] or {
+            "source": "NDMA SACHET (CAP v1.2)",
+            "coverage": "unknown",
+            "status": "unavailable",
+            "active_alert_count": 0,
+            "expired_omitted": 0,
+            "matched_alerts": [],
+        }
 
         if not current_weather:
             logger.warning("Weather API timeout for %s. Using fallback.", name)
@@ -417,6 +430,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
             lon=lon,
             coastal_elev=coastal_elev,
         )
+        predictions['official_alerts'] = official_alerts
 
         # ═══════════════════════════════════════════════════════════════
         # IMPACT-BASED RISK: Hazard x Exposure x Vulnerability
@@ -598,6 +612,12 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
         raise http_e
     except Exception as e:
         _log_and_raise(e, "CRITICAL PREDICTION ERROR", detail="Prediction error")
+
+
+@router.get("/api/alerts/official")
+async def get_official_alerts(lat: float, lon: float, name: str = ""):
+    """Return active, non-expired official NDMA SACHET CAP v1.2 alerts for a coordinate."""
+    return await get_official_alerts_for_location(lat=lat, lon=lon, location_name=name, timeout=3.0)
 
 
 @router.get("/api/predictions/history")
