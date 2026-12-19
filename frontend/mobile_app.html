@@ -703,7 +703,7 @@ function applyLocationUpdate(lat, lon, accuracy, label) {
             openMapSheet(
                 'My Tactical Location',
                 `GPS Sensor • ±${Math.round(userLocationAccuracy)}m Accuracy`,
-                `<b>Coordinates:</b> ${userLat.toFixed(4)}° N, ${userLon.toFixed(4)}° E<br><b>Telemetry Source:</b> ${label || 'Real-Time Hardware Bridge'}<br><span style="color:var(--accent-cyan); font-size:11px;">Operational status active</span>`,
+                `<b>Coordinates:</b> ${userLat.toFixed(4)}° N, ${userLon.toFixed(4)}° E<br><b>Telemetry Source:</b> ${escapeHtml(label || 'Real-Time Hardware Bridge')}<br><span style="color:var(--accent-cyan); font-size:11px;">Operational status active</span>`,
                 'Scan Threat Level',
                 useCurrentLocationForScan
             );
@@ -1261,13 +1261,13 @@ async function loadMapHazards() {
                 const hazardHtml = `
                     <div class="popup-tactical">
                         <div class="popup-tactical-header">
-                            <span class="popup-tactical-title">${r.name}</span>
-                            <span class="popup-tactical-badge" style="background:${c}22; color:${c}; border:1px solid ${c};">${r.overall_risk}</span>
+                            <span class="popup-tactical-title">${escapeHtml(r.name)}</span>
+                            <span class="popup-tactical-badge" style="background:${c}22; color:${c}; border:1px solid ${c};">${escapeHtml(r.overall_risk)}</span>
                         </div>
                         <div class="popup-tactical-body">
-                            <b>Primary Threat:</b> ${(r.primary_threat||'Hazard').toUpperCase()}<br>
+                            <b>Primary Threat:</b> ${escapeHtml((r.primary_threat||'Hazard').toUpperCase())}<br>
                             <b>Coordinates:</b> ${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}<br>
-                            <small style="color:var(--text-dim);">Recorded: ${timeAgo(r.timestamp)}</small>
+                            <small style="color:var(--text-dim);">Recorded: ${escapeHtml(timeAgo(r.timestamp))}</small>
                         </div>
                         <div class="popup-tactical-actions">
                             <button class="popup-btn popup-btn-evac" data-mobile-action="quick-nav" data-lat="${escapeHtml(r.lat)}" data-lon="${escapeHtml(r.lon)}" data-name="${escapeHtml(r.name)}">Evacuate</button>
@@ -1283,7 +1283,7 @@ async function loadMapHazards() {
                     openMapSheet(
                         r.name,
                         `Threat: ${(r.primary_threat||'Hazard').toUpperCase()} • Risk: ${r.overall_risk}`,
-                        `<b>Severity Level:</b> <span style="color:${c}; font-weight:700;">${r.overall_risk}</span><br><b>Coordinates:</b> ${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}<br><small style="color:var(--text-dim);">Logged: ${timeAgo(r.timestamp)}</small>`,
+                        `<b>Severity Level:</b> <span style="color:${c}; font-weight:700;">${escapeHtml(r.overall_risk)}</span><br><b>Coordinates:</b> ${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}<br><small style="color:var(--text-dim);">Logged: ${escapeHtml(timeAgo(r.timestamp))}</small>`,
                         'Evacuate Hazard Zone',
                         () => quickNavTo(r.lat, r.lon, r.name)
                     );
@@ -1332,13 +1332,13 @@ async function loadMapShelters() {
         const shelterHtml = `
             <div class="popup-tactical">
                 <div class="popup-tactical-header">
-                    <span class="popup-tactical-title">${r.name}</span>
-                    <span class="popup-tactical-badge" style="background:rgba(16,185,129,0.15); color:#10b981; border:1px solid #10b981;">${r.status || 'AVAILABLE'}</span>
+                    <span class="popup-tactical-title">${escapeHtml(r.name)}</span>
+                    <span class="popup-tactical-badge" style="background:rgba(16,185,129,0.15); color:#10b981; border:1px solid #10b981;">${escapeHtml(r.status || 'AVAILABLE')}</span>
                 </div>
                 <div class="popup-tactical-body">
-                    <b>Capacity:</b> ${r.current_occupancy}/${r.capacity} (${r.available_capacity || (r.capacity - r.current_occupancy)} free)<br>
-                    <b>Type:</b> ${(r.type||'shelter').toUpperCase()}<br>
-                    <b>Emergency Contact:</b> <a href="tel:${r.contact_info||'112'}" style="color:var(--accent-cyan); text-decoration:none;">${r.contact_info||'112'}</a>
+                    <b>Capacity:</b> ${escapeHtml(r.current_occupancy)}/${escapeHtml(r.capacity)} (${escapeHtml(r.available_capacity || (r.capacity - r.current_occupancy))} free)<br>
+                    <b>Type:</b> ${escapeHtml((r.type||'shelter').toUpperCase())}<br>
+                    <b>Emergency Contact:</b> <a href="tel:${escapeHtml(r.contact_info||'112')}" style="color:var(--accent-cyan); text-decoration:none;">${escapeHtml(r.contact_info||'112')}</a>
                 </div>
                 <div class="popup-tactical-actions">
                     <button class="popup-btn popup-btn-evac" data-mobile-action="quick-nav" data-lat="${escapeHtml(r.latitude)}" data-lon="${escapeHtml(r.longitude)}" data-name="${escapeHtml(r.name)}">Evacuate Here</button>
@@ -1353,7 +1353,7 @@ async function loadMapShelters() {
             openMapSheet(
                 r.name,
                 `${(r.type||'shelter').toUpperCase()} • Status: ${r.status || 'AVAILABLE'}`,
-                `<b>Occupancy:</b> ${r.current_occupancy}/${r.capacity} beds (${r.available_capacity || (r.capacity - r.current_occupancy)} free)<br><b>Coordinates:</b> ${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}<br><b>Emergency Contact:</b> <a href="tel:${r.contact_info||'112'}" style="color:#00e5ff; text-decoration:none;">${r.contact_info||'112'}</a>`,
+                `<b>Occupancy:</b> ${escapeHtml(r.current_occupancy)}/${escapeHtml(r.capacity)} beds (${escapeHtml(r.available_capacity || (r.capacity - r.current_occupancy))} free)<br><b>Coordinates:</b> ${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}<br><b>Emergency Contact:</b> <a href="tel:${escapeHtml(r.contact_info||'112')}" style="color:#00e5ff; text-decoration:none;">${escapeHtml(r.contact_info||'112')}</a>`,
                 'Evacuate to Shelter',
                 () => quickNavTo(r.latitude, r.longitude, r.name)
             );
@@ -1383,13 +1383,13 @@ async function loadMapGauges() {
                 const gaugeHtml = `
                     <div class="popup-tactical">
                         <div class="popup-tactical-header">
-                            <span class="popup-tactical-title">${g.station_name}</span>
-                            <span class="popup-tactical-badge" style="background:${danger?'rgba(239,68,68,0.15)':'rgba(0,229,255,0.15)'}; color:${danger?'#ef4444':'#00e5ff'};">${g.status}</span>
+                            <span class="popup-tactical-title">${escapeHtml(g.station_name)}</span>
+                            <span class="popup-tactical-badge" style="background:${danger?'rgba(239,68,68,0.15)':'rgba(0,229,255,0.15)'}; color:${danger?'#ef4444':'#00e5ff'};">${escapeHtml(g.status)}</span>
                         </div>
                         <div class="popup-tactical-body">
-                            <b>Water Level:</b> <b style="color:${danger?'#ef4444':'#00e5ff'};">${g.water_level_m}m</b> / Danger: ${g.danger_level_m}m<br>
-                            <b>Danger Threshold:</b> ${g.pct_of_danger || Math.round((g.water_level_m/g.danger_level_m)*100)}%<br>
-                            <b>Flow Rate:</b> ${g.flow_rate_cumecs || '--'} m³/s
+                            <b>Water Level:</b> <b style="color:${danger?'#ef4444':'#00e5ff'};">${escapeHtml(g.water_level_m)}m</b> / Danger: ${escapeHtml(g.danger_level_m)}m<br>
+                            <b>Danger Threshold:</b> ${escapeHtml(g.pct_of_danger || Math.round((g.water_level_m/g.danger_level_m)*100))}%<br>
+                            <b>Flow Rate:</b> ${escapeHtml(g.flow_rate_cumecs || '--')} m³/s
                         </div>
                         <div class="popup-tactical-actions">
                             <button class="popup-btn popup-btn-evac" data-mobile-action="quick-nav" data-lat="${escapeHtml(g.latitude)}" data-lon="${escapeHtml(g.longitude)}" data-name="${escapeHtml(g.station_name)}">Evacuate Area</button>
@@ -1404,7 +1404,7 @@ async function loadMapGauges() {
                     openMapSheet(
                         g.station_name,
                         `River Gauge Sensor • ${g.status}`,
-                        `<b>Current Water Level:</b> <span style="color:${danger?'#ef4444':'#00e5ff'}; font-weight:700;">${g.water_level_m}m</span> (Critical Danger: ${g.danger_level_m}m)<br><b>Flow Rate:</b> ${g.flow_rate_cumecs || '--'} m³/s • <b>Danger Threshold:</b> ${g.pct_of_danger || Math.round((g.water_level_m/g.danger_level_m)*100)}%`,
+                        `<b>Current Water Level:</b> <span style="color:${danger?'#ef4444':'#00e5ff'}; font-weight:700;">${escapeHtml(g.water_level_m)}m</span> (Critical Danger: ${escapeHtml(g.danger_level_m)}m)<br><b>Flow Rate:</b> ${escapeHtml(g.flow_rate_cumecs || '--')} m³/s • <b>Danger Threshold:</b> ${escapeHtml(g.pct_of_danger || Math.round((g.water_level_m/g.danger_level_m)*100))}%`,
                         'Evacuate Flood Corridor',
                         () => quickNavTo(g.latitude, g.longitude, g.station_name)
                     );
@@ -1435,12 +1435,12 @@ async function loadMapRoads() {
                 const roadHtml = `
                     <div class="popup-tactical">
                         <div class="popup-tactical-header">
-                            <span class="popup-tactical-title">${rd.name}</span>
-                            <span class="popup-tactical-badge" style="background:rgba(245,158,11,0.15); color:#f59e0b;">${rd.status}</span>
+                            <span class="popup-tactical-title">${escapeHtml(rd.name)}</span>
+                            <span class="popup-tactical-badge" style="background:rgba(245,158,11,0.15); color:#f59e0b;">${escapeHtml(rd.status)}</span>
                         </div>
                         <div class="popup-tactical-body">
-                            <b>Blockage Cause:</b> ${rd.reason}<br>
-                            <b>Detour Guidance:</b> <span style="color:#00e5ff;">${rd.detour || 'Use alternate route'}</span>
+                            <b>Blockage Cause:</b> ${escapeHtml(rd.reason)}<br>
+                            <b>Detour Guidance:</b> <span style="color:#00e5ff;">${escapeHtml(rd.detour || 'Use alternate route')}</span>
                         </div>
                         <div class="popup-tactical-actions">
                             <button class="popup-btn popup-btn-evac" data-mobile-action="quick-nav" data-lat="${escapeHtml(rd.latitude)}" data-lon="${escapeHtml(rd.longitude)}" data-name="${escapeHtml(rd.name)}">View Detour</button>
@@ -1455,7 +1455,7 @@ async function loadMapRoads() {
                     openMapSheet(
                         rd.name,
                         `Road Obstruction • ${rd.status}`,
-                        `<b>Cause:</b> ${rd.reason}<br><b>Recommended Detour:</b> <span style="color:#00e5ff;">${rd.detour || 'Use alternate bypass route'}</span><br><b>Coordinates:</b> ${rd.latitude.toFixed(4)}, ${rd.longitude.toFixed(4)}`,
+                        `<b>Cause:</b> ${escapeHtml(rd.reason)}<br><b>Recommended Detour:</b> <span style="color:#00e5ff;">${escapeHtml(rd.detour || 'Use alternate bypass route')}</span><br><b>Coordinates:</b> ${rd.latitude.toFixed(4)}, ${rd.longitude.toFixed(4)}`,
                         'Route Around Obstruction',
                         () => quickNavTo(rd.latitude, rd.longitude, rd.name)
                     );
@@ -1486,13 +1486,13 @@ async function loadMapVehicles() {
                 const vehicleHtml = `
                     <div class="popup-tactical">
                         <div class="popup-tactical-header">
-                            <span class="popup-tactical-title">${v.team}</span>
-                            <span class="popup-tactical-badge" style="background:rgba(16,185,129,0.15); color:#10b981;">${v.status}</span>
+                            <span class="popup-tactical-title">${escapeHtml(v.team)}</span>
+                            <span class="popup-tactical-badge" style="background:rgba(16,185,129,0.15); color:#10b981;">${escapeHtml(v.status)}</span>
                         </div>
                         <div class="popup-tactical-body">
-                            <b>Asset:</b> ${v.type} (${v.vehicle_id})<br>
-                            <b>Speed:</b> ${v.speed_kmh} km/h • <b>Lat:</b> ${v.latitude.toFixed(3)}, <b>Lon:</b> ${v.longitude.toFixed(3)}<br>
-                            <b>Mission:</b> ${v.mission}
+                            <b>Asset:</b> ${escapeHtml(v.type)} (${escapeHtml(v.vehicle_id)})<br>
+                            <b>Speed:</b> ${escapeHtml(v.speed_kmh)} km/h • <b>Lat:</b> ${v.latitude.toFixed(3)}, <b>Lon:</b> ${v.longitude.toFixed(3)}<br>
+                            <b>Mission:</b> ${escapeHtml(v.mission)}
                         </div>
                     </div>
                 `;
@@ -1504,7 +1504,7 @@ async function loadMapVehicles() {
                     openMapSheet(
                         v.team,
                         `Emergency Vehicle • ${v.status}`,
-                        `<b>Asset:</b> ${v.type} (${v.vehicle_id})<br><b>Speed:</b> ${v.speed_kmh} km/h • <b>Position:</b> ${v.latitude.toFixed(4)}, ${v.longitude.toFixed(4)}<br><b>Mission:</b> ${v.mission}`,
+                        `<b>Asset:</b> ${escapeHtml(v.type)} (${escapeHtml(v.vehicle_id)})<br><b>Speed:</b> ${escapeHtml(v.speed_kmh)} km/h • <b>Position:</b> ${v.latitude.toFixed(4)}, ${v.longitude.toFixed(4)}<br><b>Mission:</b> ${escapeHtml(v.mission)}`,
                         'Close Drawer',
                         closeMapSheet
                     );
@@ -1692,8 +1692,8 @@ async function calculateSafeEvacuationRoute() {
                 <div class="instruction-step">
                     <div class="instruction-icon"><i data-lucide="navigation" style="width:15px; height:15px;"></i></div>
                     <div style="flex:1;">
-                        <div style="font-size:12px; font-weight:600; color:var(--text-white);">${st.instruction || st}</div>
-                        <div style="font-size:10px; color:var(--text-dim); font-family:var(--font-mono);">${st.distance || ('Sector ' + (i+1))}</div>
+                        <div style="font-size:12px; font-weight:600; color:var(--text-white);">${escapeHtml(st.instruction || st)}</div>
+                        <div style="font-size:10px; color:var(--text-dim); font-family:var(--font-mono);">${escapeHtml(st.distance || ('Sector ' + (i+1)))}</div>
                     </div>
                 </div>
             `).join('');
@@ -1990,11 +1990,11 @@ async function loadActiveAlerts() {
                         return `
                             <div class="alert-item ${levelClass}">
                                 <div class="alert-top">
-                                    <span class="alert-type">${p.name}</span>
-                                    <span class="alert-level-tag" style="background:rgba(255,255,255,0.08);">${p.overall_risk}</span>
+                                    <span class="alert-type">${escapeHtml(p.name)}</span>
+                                    <span class="alert-level-tag" style="background:rgba(255,255,255,0.08);">${escapeHtml(p.overall_risk)}</span>
                                 </div>
                                 <div class="alert-body">
-                                    Primary Threat: ${(p.primary_threat||'Multi-Hazard').toUpperCase()} • Monitored via Satellite AI
+                                    Primary Threat: ${escapeHtml((p.primary_threat||'Multi-Hazard').toUpperCase())} • Monitored via Satellite AI
                                 </div>
                             </div>
                         `;
@@ -2007,10 +2007,10 @@ async function loadActiveAlerts() {
             list.innerHTML = alerts.map(a => `
                 <div class="alert-item level-${a.severity === 'CRITICAL' ? '4' : '3'}">
                     <div class="alert-top">
-                        <span class="alert-type">${a.title || a.hazard_type}</span>
-                        <span class="alert-level-tag" style="background:#ef4444; color:#fff;">${a.severity}</span>
+                        <span class="alert-type">${escapeHtml(a.title || a.hazard_type)}</span>
+                        <span class="alert-level-tag" style="background:#ef4444; color:#fff;">${escapeHtml(a.severity)}</span>
                     </div>
-                    <div class="alert-body">${a.description || a.message}</div>
+                    <div class="alert-body">${escapeHtml(a.description || a.message)}</div>
                 </div>
             `).join('');
         }
@@ -2033,9 +2033,9 @@ async function loadCrowdReports() {
                 <div class="feed-card">
                     <div class="feed-icon"><i data-lucide="${iconMap[r.report_type] || 'radio'}" style="width:18px; height:18px;"></i></div>
                     <div class="feed-body">
-                        <div class="feed-title">${r.report_type.replace(/_/g,' ').toUpperCase()}</div>
-                        <div class="feed-desc">${r.description}</div>
-                        <div class="feed-time">${r.severity} • ${r.reporter_id || 'Citizen'} ${r.is_verified ? '• <span style="color:var(--accent-green);">Verified</span>' : ''}</div>
+                        <div class="feed-title">${escapeHtml((r.report_type || '').replace(/_/g,' ').toUpperCase())}</div>
+                        <div class="feed-desc">${escapeHtml(r.description)}</div>
+                        <div class="feed-time">${escapeHtml(r.severity)} • ${escapeHtml(r.reporter_id || 'Citizen')} ${r.is_verified ? '• <span style="color:var(--accent-green);">Verified</span>' : ''}</div>
                     </div>
                 </div>
             `).join('');

@@ -961,15 +961,15 @@
                         <div style="font-family: 'JetBrains Mono', monospace; padding: 18px; background: rgba(10, 14, 26, 0.95); color: #a8b3cf; border-radius: 12px; border: 1px solid ${color.toCssColorString()}; box-shadow: 0 10px 40px rgba(0,0,0,0.8); min-width: 280px;">
                             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px;">
                                 <div>
-                                    <h3 style="margin: 0; color: white; font-size: 16px; text-transform: uppercase;">${loc.name}</h3>
+                                    <h3 style="margin: 0; color: white; font-size: 16px; text-transform: uppercase;">${escapeHtml(loc.name)}</h3>
                                     <div style="font-size: 9px; color: #6b7a99;">${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}</div>
                                 </div>
-                                <span style="background: ${color.toCssColorString()}; color: black; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 800;">${risk}</span>
+                                <span style="background: ${color.toCssColorString()}; color: black; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 800;">${escapeHtml(risk)}</span>
                             </div>
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;">
                                 <div style="background: rgba(255,255,255,0.03); padding: 8px; border-radius: 6px;">
                                     <div style="font-size: 8px; color: #6b7a99;">THREAT</div>
-                                    <div style="color: white; font-size: 11px; font-weight: 700;">${threat.toUpperCase()}</div>
+                                    <div style="color: white; font-size: 11px; font-weight: 700;">${escapeHtml(threat.toUpperCase())}</div>
                                 </div>
                                 <div style="background: rgba(255,255,255,0.03); padding: 8px; border-radius: 6px;">
                                     <div style="font-size: 8px; color: #6b7a99;">MATCH</div>
@@ -980,15 +980,15 @@
                                 <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;">
                                     <div style="text-align: center; background: rgba(0,242,255,0.05); padding: 5px; border-radius: 4px;">
                                         <div style="font-size: 7px; color: #6b7a99;">TEMP</div>
-                                        <div style="color: white; font-size: 10px;">${weather?.temperature || '--'}°C</div>
+                                        <div style="color: white; font-size: 10px;">${escapeHtml(weather?.temperature ?? '--')}°C</div>
                                     </div>
                                     <div style="text-align: center; background: rgba(0,242,255,0.05); padding: 5px; border-radius: 4px;">
                                         <div style="font-size: 7px; color: #6b7a99;">WIND</div>
-                                        <div style="color: white; font-size: 10px;">${weather?.wind_speed || '--'}k/h</div>
+                                        <div style="color: white; font-size: 10px;">${escapeHtml(weather?.wind_speed ?? '--')}k/h</div>
                                     </div>
                                     <div style="text-align: center; background: rgba(0,242,255,0.05); padding: 5px; border-radius: 4px;">
                                         <div style="font-size: 7px; color: #6b7a99;">RAIN</div>
-                                        <div style="color: white; font-size: 10px;">${weather?.rainfall || 0}mm</div>
+                                        <div style="color: white; font-size: 10px;">${escapeHtml(weather?.rainfall ?? 0)}mm</div>
                                     </div>
                                 </div>
                             </div>

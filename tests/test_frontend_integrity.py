@@ -231,3 +231,45 @@ def test_3d_view_escapes_dynamic_innerhtml():
     v3d = (FRONTEND_DIR / "3d-view.html").read_text(encoding="utf-8")
     assert v3d.index('src="js/utils.js"') < v3d.index("</head>")
     assert "escapeHtml(currentName)" in v3d
+
+
+def test_3d_view_details_html_escapes_dynamic_values():
+    """VERIFY-1C-FIX: 3d-view.html detailsHtml escapes all dynamic API values."""
+    c = (FRONTEND_DIR / "3d-view.html").read_text(encoding="utf-8")
+    start = c.index("const detailsHtml = `")
+    end = c.index("</div>`;", start)
+    details_block = c[start:end]
+    for raw in [
+        "${loc.name}",
+        "${risk}",
+        "${threat.toUpperCase()}",
+        "${weather?.temperature",
+        "${weather?.wind_speed",
+        "${weather?.rainfall",
+    ]:
+        assert raw not in details_block, f"raw interpolation still present in detailsHtml: {raw}"
+
+
+def test_mobile_app_citizen_reports_escaped():
+    """VERIFY-1C-FIX: mobile_app.html escapes stored citizen report fields."""
+    c = (FRONTEND_DIR / "mobile_app.html").read_text(encoding="utf-8")
+    for raw in ["${r.description}", "${r.severity}", "${r.reporter_id", "${r.report_type"]:
+        assert raw not in c, f"citizen report XSS vector remains: {raw}"
+
+
+def test_mobile_app_alerts_and_predictions_escaped():
+    """VERIFY-1C-FIX: mobile_app.html escapes alerts, predictions, directions, and openMapSheet fields."""
+    c = (FRONTEND_DIR / "mobile_app.html").read_text(encoding="utf-8")
+    for raw in [
+        "${a.title",
+        "${a.severity}",
+        "${a.description",
+        "${p.name}",
+        "${p.overall_risk}",
+        "${p.primary_threat",
+        "${st.instruction",
+        "${st.distance",
+        "${rd.reason}",
+        "${v.mission}",
+    ]:
+        assert raw not in c, f"raw interpolation still present in mobile_app.html: {raw}"
