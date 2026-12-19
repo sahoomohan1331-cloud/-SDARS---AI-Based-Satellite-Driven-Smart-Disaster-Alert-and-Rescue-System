@@ -81,7 +81,11 @@ class RealTimeMonitor:
         # 4. Collect satellite data
         # Check for active fires from NASA FIRMS (VIIRS real-time)
         fire_data = self.satellite_collector.get_nasa_firms_data(lat, lon, radius_km=50)
-        print(f"  ✓ NASA FIRMS: {len(fire_data)} active fire points detected")
+        if fire_data is None:
+            fire_data = []
+            print("  ! NASA FIRMS: unavailable (error/timeout)")
+        else:
+            print(f"  ✓ NASA FIRMS: {len(fire_data)} active fire points detected")
 
         # 🛰️ REAL DATA: Fetch NASA MODIS thermal + EONET natural events
         real_sat_data = self.satellite_collector.get_real_satellite_data(lat, lon)

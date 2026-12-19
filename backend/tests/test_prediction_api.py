@@ -639,3 +639,55 @@ def test_primary_predictor_fire_firms_source():
     pp = data.get("primary_predictor", {})
     assert "fire" in pp
     assert pp["fire"]["source"] == "NASA FIRMS"
+
+
+def test_firms_uses_path_params_and_returns_none_on_error(monkeypatch):
+    """DATA-FIX BUG 1 & 2: FIRMS uses path params and returns None on HTTP error."""
+    from unittest.mock import MagicMock
+    from data_collectors.satellite_collector import SatelliteDataCollector
+
+    captured = {}
+
+    def fake_get(url, timeout=None, **kwargs):
+        captured["url"] = url
+        captured["kwargs"] = kwargs
+        captured["timeout"] = timeout
+        resp = MagicMock()
+        resp.status_code = 400
+        resp.text = "Invalid MAP_KEY."
+        return resp
+
+    monkeypatch.setenv("FIRMS_MAP_KEY", "TEST_FAKE_KEY")
+    monkeypatch.setattr("data_collectors.satellite_collector.requests.get", fake_get)
+
+    collector = SatelliteDataCollector()
+    result = collector.get_nasa_firms_data(20.3, 85.8, radius_km=50)
+
+    assert result is None
+    assert captured["url"].startswith("https://firms.modaps.eosdis.nasa.gov/api/area/csv/TEST_FAKE_KEY/VIIRS_SNPP_NRT/")
+    assert captured["url"].endswith("/1")
+    assert "params" not in captured["kwargs"]
+    assert captured["timeout"] == 3.0
+
+
+def test_fire_confidence_unavailable_when_firms_errors(monkeypatch):
+    """DATA-FIX BUG 2: FIRMS error -> primary_predictor['fire'].confidence='unavailable', not 'low'."""
+    from api import prediction_routes
+
+    monkeypatch.setattr(
+        prediction_routes.satellite_collector,
+        "get_nasa_firms_data",
+        lambda *args, **kwargs: None,
+    )
+    # Also ensure /api/predict ignores cache so the mocked None path runs
+    prediction_routes.PREDICTION_CACHE.clear()
+
+    resp = client.post(
+        "/api/predict",
+        json={"lat": 20.2961, "lon": 85.8245, "name": "Bhubaneswar"},
+    )
+    assert resp.status_code == 200
+    pp_fire = resp.json()["primary_predictor"]["fire"]
+    assert pp_fire["source"] == "NASA FIRMS"
+    assert pp_fire["confidence"] == "unavailable"
+    assert pp_fire["data"] is None

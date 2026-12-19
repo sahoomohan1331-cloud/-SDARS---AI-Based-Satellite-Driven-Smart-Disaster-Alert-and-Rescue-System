@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 import json
 import logging
+import os
 from io import BytesIO
 import config
 
@@ -44,7 +45,7 @@ class SatelliteDataCollector:
                     'days': days,
                     'status': 'open'
                 },
-                timeout=1.5
+                timeout=3.0
             )
             
             if response.status_code == 200:
@@ -99,7 +100,7 @@ class SatelliteDataCollector:
                 'TIME': target_date
             }
             try:
-                response = requests.get(self.NASA_GIBS_URL, params=params, timeout=1.5)
+                response = requests.get(self.NASA_GIBS_URL, params=params, timeout=3.0)
                 if response.status_code != 200 or 'image' not in response.headers.get('content-type', ''):
                     return None
             except Exception:
@@ -275,10 +276,12 @@ class SatelliteDataCollector:
             }
         }
         
-    def get_nasa_firms_data(self, lat: float, lon: float, radius_km: int = 10) -> List[Dict]:
+    def get_nasa_firms_data(self, lat: float, lon: float, radius_km: int = 10) -> Optional[List[Dict]]:
         """
-        Get fire hotspot data from NASA FIRMS
-        Returns active fire detections
+        Get fire hotspot data from NASA FIRMS area CSV API.
+        Returns:
+            List[Dict]: Active fire detections (empty list [] if HTTP 200 with 0 rows).
+            None: Upstream HTTP error, invalid key/response, timeout, or exception.
         """
         # 0. Check Cache (Broader cache for fire areas: 0.1 degree ~11km)
         cache_key = f"firms_{round(lat, 1)}_{round(lon, 1)}"
@@ -287,31 +290,40 @@ class SatelliteDataCollector:
             if (datetime.now() - timestamp).total_seconds() < self.CACHE_TIMEOUT_SECONDS:
                 return data
 
-        # FIRMS API endpoint
-        url = "https://firms.modaps.eosdis.nasa.gov/api/area/csv"
-        
-        # Calculate area bounds
+        # Key fallback: FIRMS_MAP_KEY -> NASA_API_KEY -> DEMO_KEY
+        raw_firms_key = os.getenv("FIRMS_MAP_KEY", "").strip()
+        if raw_firms_key.startswith("your_") or raw_firms_key.endswith("_here"):
+            raw_firms_key = ""
+        map_key = raw_firms_key or os.getenv("NASA_API_KEY") or self.nasa_api_key or "DEMO_KEY"
+
+        # Calculate area bounds (BBOX order: west,south,east,north = lon,lat,lon,lat)
         lat_offset = radius_km / 111.0
         lon_offset = radius_km / (111.0 * np.cos(np.radians(lat)))
-        
-        params = {
-            'MAP_KEY': self.nasa_api_key,
-            'SENSOR': 'VIIRS_SNPP_NRT',
-            'BBOX': f"{lon-lon_offset},{lat-lat_offset},{lon+lon_offset},{lat+lat_offset}",
-            'DAYRANGE': 1,
-        }
-        
+        source = "VIIRS_SNPP_NRT"
+        bbox = f"{lon-lon_offset:.4f},{lat-lat_offset:.4f},{lon+lon_offset:.4f},{lat+lat_offset:.4f}"
+        day_range = 1
+
+        # FIRMS area API uses PATH parameters:
+        # /api/area/csv/{MAP_KEY}/{SOURCE}/{BBOX}/{DAY_RANGE}
+        url = f"https://firms.modaps.eosdis.nasa.gov/api/area/csv/{map_key}/{source}/{bbox}/{day_range}"
+        redacted_url = f"https://firms.modaps.eosdis.nasa.gov/api/area/csv/<REDACTED>/{source}/{bbox}/{day_range}"
+
         try:
-            response = requests.get(url, params=params, timeout=1.5)
-            
+            response = requests.get(url, timeout=3.0)
+
             if response.status_code == 200:
+                text = response.text.strip()
+                if text.startswith("Invalid "):
+                    logger.warning("FIRMS API rejected request for %s: %s", redacted_url, text[:160])
+                    return None
+
                 # Parse CSV response
-                lines = response.text.strip().split('\n')
+                lines = [ln for ln in text.split('\n') if ln.strip()]
                 if len(lines) < 2:
+                    self.cache[cache_key] = ([], datetime.now())
                     return []
-                
+
                 fire_data = []
-                
                 for line in lines[1:]:
                     values = line.split(',')
                     if len(values) >= 11:
@@ -328,41 +340,21 @@ class SatelliteDataCollector:
                             fire_data.append(fire_point)
                         except (ValueError, IndexError):
                             continue
-                
-                # Save to cache
-                self.cache[cache_key] = (fire_data, datetime.now())
-                return fire_data
-                
-        except Exception as e:
-            logger.warning("FIRMS API connection notice: %s", e)
 
-        # Real fallback: Query active NASA EONET Wildfire Events
-        try:
-            eonet_events = self.get_nasa_natural_events(lat, lon, days=30)
-            eonet_fires = [
-                ev for ev in eonet_events 
-                if 'wildfire' in ev.get('category', '').lower() or 'fire' in ev.get('title', '').lower()
-            ]
-            if eonet_fires:
-                fire_data = []
-                for ev in eonet_fires:
-                    c = ev.get('coordinates', [lon, lat])
-                    fire_data.append({
-                        'latitude': float(c[1]) if len(c) >= 2 else lat,
-                        'longitude': float(c[0]) if len(c) >= 2 else lon,
-                        'brightness': 360.0,
-                        'confidence': 'high',
-                        'frp': 45.0,
-                        'acq_date': ev.get('date', datetime.now().strftime('%Y-%m-%d')),
-                        'acq_time': '12:00',
-                        'title': ev.get('title')
-                    })
                 self.cache[cache_key] = (fire_data, datetime.now())
                 return fire_data
-        except Exception as eonet_err:
-            logger.warning("EONET fire fallback error: %s", eonet_err)
-            
-        return []
+
+            logger.warning(
+                "FIRMS API HTTP %s for %s: %s",
+                response.status_code,
+                redacted_url,
+                response.text.strip()[:160],
+            )
+            return None
+
+        except Exception as e:
+            logger.warning("FIRMS API connection notice for %s: %s", redacted_url, e)
+            return None
     
     def get_satellite_imagery_metadata(self, lat: float, lon: float, date: str = None) -> Dict:
         """

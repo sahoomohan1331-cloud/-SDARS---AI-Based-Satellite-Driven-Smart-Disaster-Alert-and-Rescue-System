@@ -95,6 +95,18 @@ physics_engine = physics_predictor
 async def startup_event():
     init_db()
     print("[+] System Startup: Database initialized.")
+    try:
+        from services.gdacs_service import get_cached_gdacs_events
+
+        async def _warm_gdacs():
+            try:
+                await get_cached_gdacs_events(timeout=5.0)
+            except Exception as warm_err:
+                logger.warning("GDACS pre-warm failed: %s", warm_err)
+
+        asyncio.create_task(_warm_gdacs())
+    except Exception as e:
+        logger.warning("GDACS pre-warm setup failed: %s", e)
 
 # Pydantic models
 class Location(BaseModel):
@@ -459,6 +471,13 @@ async def get_weather(lat: float, lon: float):
 async def get_fire_hotspots(lat: float, lon: float, radius: int = 50):
     """Get active fire hotspots from NASA FIRMS"""
     fires = satellite_collector.get_nasa_firms_data(lat, lon, radius_km=radius)
+    if fires is None:
+        return {
+            "hotspots": [],
+            "count": 0,
+            "status": "unavailable",
+            "timestamp": datetime.now().isoformat()
+        }
     return {
         "hotspots": fires,
         "count": len(fires),
@@ -856,6 +875,8 @@ async def get_route_hazards(
         fire_hotspots = satellite_collector.get_nasa_firms_data(
             center_lat, center_lon, radius_km=int(search_radius)
         )
+        firms_unavailable = fire_hotspots is None
+        fire_hotspots = fire_hotspots if fire_hotspots is not None else []
         
         # Get weather for start and end points
         start_weather = weather_collector.get_current_weather(start_lat, start_lon)
@@ -871,6 +892,7 @@ async def get_route_hazards(
             },
             "fire_hotspots": fire_hotspots,
             "fire_count": len(fire_hotspots),
+            "firms_status": "unavailable" if firms_unavailable else "ok",
             "start_weather": start_weather,
             "end_weather": end_weather,
             "timestamp": datetime.now().isoformat()

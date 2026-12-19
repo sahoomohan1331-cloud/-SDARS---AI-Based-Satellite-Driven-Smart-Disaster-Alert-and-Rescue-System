@@ -260,12 +260,12 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
         results = await asyncio.gather(
             run_safe(weather_collector.get_current_weather, lat, lon, timeout=4.0),
             run_safe(weather_collector.get_historical_weather, lat, lon, days_back=30, timeout=3.5),
-            run_safe(satellite_collector.get_nasa_firms_data, lat, lon, radius_km=50, timeout=2.0),
-            run_safe(satellite_collector.get_real_satellite_data, lat, lon, timeout=2.0),
+            run_safe(satellite_collector.get_nasa_firms_data, lat, lon, radius_km=50, timeout=3.5),
+            run_safe(satellite_collector.get_real_satellite_data, lat, lon, timeout=3.5),
             run_safe(real_shelter_finder.get_nearest_shelters, lat, lon, limit=5, timeout=2.5),
             run_safe(terrain_service.get_terrain_profile, lat, lon, timeout=2.0),
             run_safe_async(
-                get_cyclone_summary_for_location(lat, lon, max_distance_km=1000.0, timeout=3.0),
+                get_cyclone_summary_for_location(lat, lon, max_distance_km=1000.0, timeout=4.0),
                 "gdacs_cyclone_summary",
             ),
         )
@@ -308,8 +308,29 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
         # Calculate weather changes
         weather_changes = weather_collector.calculate_weather_changes(historical_weather)
         
-        if not satellite_data or satellite_data.get('status') == 'SENSOR_BLACKOUT':
-            print(f"📡 Real Satellite telemetry standby for {name} - using live weather correlation")
+        _sat_src = satellite_data.get('source', '') if isinstance(satellite_data, dict) else ''
+        _sat_status = satellite_data.get('status', '') if isinstance(satellite_data, dict) else ''
+        _sat_quality = satellite_data.get('data_quality', '') if isinstance(satellite_data, dict) else ''
+        _sat_degraded = (
+            not satellite_data
+            or _sat_status in ('SENSOR_BLACKOUT', 'BLACKOUT', 'DATA_INTEGRITY_COMPROMISED')
+            or _sat_quality in ('STALE_OR_ZERO', 'ZERO_SIGNAL', 'CORRUPTED_STREAM')
+            or any(tok in _sat_src.lower() for tok in ('fallback', 'error', 'unavailable', 'archive'))
+        )
+        _firms_status = 'unavailable' if raw_fire_hotspots is None else f'{len(raw_fire_hotspots)}_rows'
+        _gibs_status = 'ok' if (isinstance(satellite_data, dict) and 'MODIS' in _sat_src and not _sat_degraded) else 'unavailable'
+        _eonet_events = satellite_data.get('natural_events') if isinstance(satellite_data, dict) else None
+        _eonet_status = (
+            f'{len(_eonet_events)}_events'
+            if _eonet_events
+            else ('ok_empty' if (isinstance(satellite_data, dict) and 'EONET' in _sat_src and not _sat_degraded) else 'unavailable')
+        )
+
+        if _sat_degraded:
+            logger.warning(
+                "Satellite feeds degraded — using fallback data (FIRMS=%s, GIBS=%s, EONET=%s)",
+                _firms_status, _gibs_status, _eonet_status,
+            )
             satellite_data = {
                 'source': 'Open-Meteo & NASA Telemetry',
                 'data_quality': 'LIVE_TELEMETRY',
@@ -329,7 +350,10 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                 }
             }
         else:
-            print("✅ Successfully fused REAL NASA MODIS & EONET satellite data!")
+            logger.info(
+                "Successfully fused NASA satellite data (FIRMS=%s, GIBS=%s, EONET=%s)",
+                _firms_status, _gibs_status, _eonet_status,
+            )
         
         # 5. Rule-Based Hazard Scoring (all ML models retired; external feeds merged below)
         _fallback_used = False
