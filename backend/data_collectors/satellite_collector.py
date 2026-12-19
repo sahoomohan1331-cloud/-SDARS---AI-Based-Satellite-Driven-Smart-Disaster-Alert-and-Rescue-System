@@ -12,6 +12,7 @@ from typing import Dict, List, Optional
 import json
 import logging
 import os
+from concurrent.futures import ThreadPoolExecutor, wait
 from io import BytesIO
 import config
 
@@ -199,14 +200,38 @@ class SatelliteDataCollector:
 
         print(f"🛰️ Fetching FREE NASA satellite data for ({lat}, {lon})...")
         
-        # 1. Try to get real MODIS imagery analysis
-        modis_data = self.get_modis_imagery_analysis(lat, lon)
-        
-        # 2. Get real natural events from NASA EONET
-        natural_events = self.get_nasa_natural_events(lat, lon)
-        
-        if modis_data and modis_data.get('status') != 'SENSOR_BLACKOUT' or natural_events:
-            result = modis_data or {
+        # Fetch MODIS/GIBS imagery and EONET events concurrently with bounded wait
+        # (prevents a slow EONET 30-day download from blocking return past /api/predict's 3.5s cap)
+        modis_data = None
+        natural_events = []
+        pool = ThreadPoolExecutor(max_workers=2)
+        modis_future = pool.submit(self.get_modis_imagery_analysis, lat, lon)
+        eonet_future = pool.submit(self.get_nasa_natural_events, lat, lon)
+        done, not_done = wait((modis_future, eonet_future), timeout=3.2)
+        if modis_future in done:
+            try:
+                modis_data = modis_future.result()
+            except Exception as exc:
+                logger.warning("MODIS concurrent fetch failed: %s", exc)
+        if eonet_future in done:
+            try:
+                natural_events = eonet_future.result() or []
+            except Exception as exc:
+                logger.warning("EONET concurrent fetch failed: %s", exc)
+        if not_done:
+            logger.warning(
+                "Satellite sub-feed(s) exceeded 3.2s concurrent budget (modis_done=%s, eonet_done=%s)",
+                modis_future in done,
+                eonet_future in done,
+            )
+        pool.shutdown(wait=False, cancel_futures=True)
+
+        modis_ok = bool(
+            modis_data
+            and modis_data.get('status') not in ('SENSOR_BLACKOUT', 'DATA_INTEGRITY_COMPROMISED')
+        )
+        if modis_ok or natural_events:
+            result = modis_data if modis_ok else {
                 'source': 'NASA EONET (REAL)',
                 'location': {'lat': lat, 'lon': lon},
                 'timestamp': datetime.now().isoformat(),
