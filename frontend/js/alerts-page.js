@@ -441,8 +441,7 @@ function createAlertCard(alert, isActive) {
             </div>
 
             <div class="neural-log">
-                <div class="neural-line process">● ANALYZING TACTICAL INTERSECTION...</div>
-                <div class="neural-line ready">● CLOUD-SIGHT AI: CONFIRMED ${alert.disaster_type.toUpperCase()} SIGNATURE</div>
+                <div class="neural-line ready">● TYPE: ${(alert.disaster_type || 'UNKNOWN').toUpperCase()} • SEVERITY: ${(alert.severity || 'UNKNOWN').toUpperCase()}</div>
             </div>
 
             <div class="alert-actions" style="margin-top: 15px;">
@@ -482,13 +481,16 @@ function viewAlertDetail(alertId) {
 
     modalTitle.innerHTML = `<span style="color: #ff4d4d">REPORT-ID:</span> ${alert.alert_id.substring(0, 12)}...`;
 
-    // Neural Thought Chain Simulation
-    const neuralThoughts = [
-        `[${new Date().toLocaleTimeString()}] LAT/LON LOCK ACQUIRED`,
-        `FETCHING MULTI-MODAL SENTINEL-2 ARRAYS...`,
-        `DETECTED ${alert.disaster_type.toUpperCase()} PROBABILITY: ${(alert.metadata?.confidence * 100 || 88).toFixed(1)}%`,
-        `CROSS-REFERENCING WITH LOCAL SHELTER DATABASE...`,
-        `STATUS: ${alert.severity} THREAT LEVEL CONFIRMED.`
+    // Render real alert metadata instead of simulated Sentinel-2 thought stream
+    const confVal = typeof alert.metadata?.confidence === 'number'
+        ? `${(alert.metadata.confidence * 100).toFixed(1)}%`
+        : 'N/A';
+    const alertSummaryLines = [
+        `LOCATION: ${alert.location?.lat != null ? alert.location.lat.toFixed(6) : '--'}, ${alert.location?.lon != null ? alert.location.lon.toFixed(6) : '--'}`,
+        `HAZARD TYPE: ${(alert.disaster_type || 'UNKNOWN').toUpperCase()}`,
+        `RECORDED CONFIDENCE: ${confVal}`,
+        `SEVERITY: ${(alert.severity || 'UNKNOWN').toUpperCase()}`,
+        `SOURCE: ${alert.source || 'ORION Rule Engine / Alert Manager'}`
     ];
 
     modalBody.innerHTML = `
@@ -506,10 +508,9 @@ function viewAlertDetail(alertId) {
         </div>
         
         <div style="background: #05080f; padding: 20px; border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; margin-bottom: 20px;">
-            <div style="color: #6b7a99; font-size: 10px; margin-bottom: 12px; font-family: 'JetBrains Mono';">NEURAL REASONING CHAIN</div>
+            <div style="color: #6b7a99; font-size: 10px; margin-bottom: 12px; font-family: 'JetBrains Mono';">ALERT METADATA</div>
             <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #00f2ff; line-height: 1.6;">
-                ${neuralThoughts.map(t => `<div style="margin-bottom: 4px;">> ${t}</div>`).join('')}
-                <div style="margin-top: 10px; color: #4caf50;">● ANALYSIS COMPLETE: EMERGENCY PROTOCOL ALPHA INITIATED</div>
+                ${alertSummaryLines.map(t => `<div style="margin-bottom: 4px;">> ${t}</div>`).join('')}
             </div>
         </div>
 

@@ -558,7 +558,7 @@
 <div class="control-panel">
 <div class="panel-header">
 <h2 class="panel-title" style="display: flex; align-items: center; gap: 8px;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><span>ORION THREAT-3D</span></h2>
-<p style="color: #6b7a99; font-size: 11px;">Nasa/Sentinel Data Fusion Architecture</p>
+<p style="color: #6b7a99; font-size: 11px;">ORION 3D Situational View (Prototype)</p>
 </div>
 <div class="status-indicator">
 <div class="status-pulse"></div>
@@ -570,7 +570,7 @@
 <div class="stat-val" id="alertCount">0</div>
 </div>
 <div class="stat-box">
-<div class="stat-label">CITY NODES</div>
+<div class="stat-label">TRACKED CITIES</div>
 <div class="stat-val" id="nodeCount">0</div>
 </div>
 </div>
@@ -690,42 +690,12 @@
             if (con.children.length > 15) con.removeChild(con.lastChild);
         }
 
-        // ⭐ DYNAMIC AI COGNITION LOOP
+        // Status ticker (honest prototype notices; no simulated Sentinel-2 analysis)
         function startAIThoughts() {
-            const thoughts = [{
-                text: "CROSS-REFERENCING NASA FIRMS SPATIAL DATA...", type: "ai"
-            }
-
-                ,
-            {
-                text: "ANALYSER: SPECTRAL ANOMALY IN SWIR BANDS DETECTED", type: "warn"
-            }
-
-                ,
-            {
-                text: "ORION CORE: PHYSICS ENGINE ONLINE", type: "info"
-            }
-
-                ,
-            {
-                text: "CALCULATING MULTI-MODAL PROPAGATION VECTORS", type: "ai"
-            }
-
-                ,
-            {
-                text: "ATMOSPHERIC INVERSION DETECTED IN QUADRANT-4", type: "warn"
-            }
-
-                ,
-            {
-                text: "SENTINEL-2 HUB: ACTIVE CLOUD MASKING BYPASSED", type: "success"
-            }
-
-                ,
-            {
-                text: "HEURISTIC RISK ASSESSMENT: CONFIDENCE > 92%", type: "ai"
-            }
-
+            const thoughts = [
+                { text: "3D VIEW — ISS ORBIT (wheretheiss.at live)", type: "info" },
+                { text: "OTHER SATELLITE ORBITS: ILLUSTRATIVE KEPLERIAN MODEL", type: "info" },
+                { text: "LIVE FEEDS STANDBY (GDACS / GLOFAS / FIRMS)", type: "info" }
             ];
 
             setInterval(() => {
@@ -733,9 +703,7 @@
                     const thought = thoughts[Math.floor(Math.random() * thoughts.length)];
                     addLog(thought.text, thought.type);
                 }
-            }
-
-                , 4000);
+            }, 8000);
         }
 
         async function initCesium() {
@@ -1079,7 +1047,7 @@
                 });
 
                 addLog(`FUSION: ${history.length} HISTORICAL DATA POINTS INTEGRATED`, 'success');
-                addLog(`LOADED: ${locations.length} ACTIVE SENSOR NODES`, 'info');
+                addLog(`LOADED: ${locations.length} TRACKED LOCATIONS (ILLUSTRATIVE)`, 'info');
 
                 if (highRisk.length > 0) {
                     addLog(`CRITICAL: ${highRisk.length} THREATS IDENTIFIED`, 'danger');
@@ -1470,7 +1438,7 @@
 
             /**
              * Compute 3D Cartesian position of a satellite at time t.
-             * Uses real-time telemetry when available, with orbital mechanics calculation.
+             * Uses real-time ISS telemetry when available; other spacecraft use illustrative Keplerian orbits.
              */
             _calculateKeplerOrbit(sat, t) {
                 const R_EARTH = 6371000; // metres

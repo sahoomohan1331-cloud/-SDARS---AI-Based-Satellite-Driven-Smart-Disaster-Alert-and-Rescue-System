@@ -56,6 +56,32 @@ def test_frontend_no_fabricated_metrics():
         for pat in heartbeat_analytics_banned:
             assert not pat.search(content), f"Found banned pattern {pat.pattern!r} in {path.name}"
 
+    about_alerts_mobile_banned = [
+        re.compile(r"4 ML \+ 4 Rules"),
+        re.compile(r"Global AI Predictions"),
+        re.compile(r"Raw AI Output"),
+        re.compile(r"CLOUD-SIGHT AI"),
+        re.compile(r"FETCHING MULTI-MODAL SENTINEL-2"),
+        re.compile(r"CAPE Convective"),
+        re.compile(r"Sentinel-2 spectral indices"),
+        re.compile(r"Nasa/Sentinel Data Fusion"),
+        re.compile(r"SENTINEL-2 HUB"),
+        re.compile(r"ERA5 2024 ACTIVE"),
+        re.compile(r"Real 2024 ERA5 Telemetry"),
+    ]
+    for path in (
+        FRONTEND_DIR / "about.html",
+        FRONTEND_DIR / "alerts.html",
+        FRONTEND_DIR / "js" / "alerts-page.js",
+        FRONTEND_DIR / "mobile_app.html",
+        FRONTEND_DIR / "3d-view.html",
+        FRONTEND_DIR / "js" / "nav.js",
+        FRONTEND_DIR / "satellite.html",
+    ):
+        content = path.read_text(encoding="utf-8")
+        for pat in about_alerts_mobile_banned:
+            assert not pat.search(content), f"Found banned pattern {pat.pattern!r} in {path.name}"
+
 
 def test_frontend_orion_branding():
     """Ensure visible HTML titles and headings use ORION rather than legacy SDARS branding."""
@@ -111,3 +137,15 @@ def test_dashboard_no_random_fallback():
     """UI-honesty B: dashboard.js must not fabricate random KPI values when offline."""
     js = (FRONTEND_DIR / "js" / "dashboard.js").read_text(encoding="utf-8")
     assert "Math.random" not in js, "dashboard.js must not fabricate random KPI values"
+
+
+def test_satellite_page_has_demo_disclaimer():
+    """UI-honesty C: satellite.html visibly marks its output as synthetic demo data."""
+    sat = (FRONTEND_DIR / "satellite.html").read_text(encoding="utf-8")
+    assert "SYNTHETIC DEMO OUTPUT" in sat or "not connected" in sat.lower()
+
+
+def test_about_page_ml_retired():
+    """UI-honesty C: about.html documents retired ML / experimental rules honestly."""
+    about = (FRONTEND_DIR / "about.html").read_text(encoding="utf-8")
+    assert "retired" in about.lower() or "experimental rule" in about.lower()

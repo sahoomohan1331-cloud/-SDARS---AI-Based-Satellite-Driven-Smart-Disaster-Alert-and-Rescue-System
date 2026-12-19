@@ -939,7 +939,7 @@ function populateHazardScroll(records) {
         { id: 'landslide', name: 'Landslide', icon: 'mountain', tag: 'Slope/Rain' },
         { id: 'drought', name: 'Drought', icon: 'sun', tag: 'NDVI Index' },
         { id: 'storm_surge', name: 'Storm Surge', icon: 'waves', tag: 'Inundation' },
-        { id: 'lightning', name: 'Lightning', icon: 'zap', tag: 'CAPE Convective' }
+        { id: 'lightning', name: 'Lightning', icon: 'zap', tag: 'Temp/Dew Proxy' }
     ];
 
     const scores = {};
@@ -1822,7 +1822,7 @@ async function runMobileScan() {
                 <i data-lucide="satellite" style="width:36px; height:36px; stroke-width:1.8;"></i>
             </div>
             <div style="font-family:var(--font-display); font-weight:700; font-size:15px; margin-bottom:4px; color:var(--text-white);">Analyzing ${loc}...</div>
-            <div style="font-size:11px; color:var(--text-secondary);">Fusing Sentinel-2 spectral indices, NASA FIRMS hotspots & weather ML models</div>
+            <div style="font-size:11px; color:var(--text-secondary);">Fusing Open-Meteo weather &amp; NASA FIRMS feeds</div>
         </div>
     `;
     refreshIcons();
@@ -2132,9 +2132,9 @@ function openHubSection(sec) {
             <div class="feed-card" style="margin-bottom:8px;">
                 <div class="feed-icon"><i data-lucide="satellite" style="width:18px; height:18px;"></i></div>
                 <div class="feed-body">
-                    <div class="feed-title">Sentinel-2A / 2B (ESA)</div>
-                    <div class="feed-desc">Multispectral 13-band MSI • Orbit Altitude: 786 km</div>
-                    <div class="feed-time">Status: <span style="color:var(--accent-green);">OPERATIONAL</span> • Next Pass: 42m</div>
+                    <div class="feed-title">Demo Satellite Pass (not connected)</div>
+                    <div class="feed-desc">Illustrative orbital metadata only — Sentinel Hub API not connected</div>
+                    <div class="feed-time">Status: <span style="color:var(--text-secondary);">DEMO / DISCONNECTED</span></div>
                 </div>
             </div>
             <div class="feed-card" style="margin-bottom:8px;">

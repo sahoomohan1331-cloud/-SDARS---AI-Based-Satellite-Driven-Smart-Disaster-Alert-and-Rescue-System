@@ -7,7 +7,7 @@ const prototypeBannerHTML = `
     </div>
     <div style="display: flex; align-items: center; gap: 10px;">
         <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; background: rgba(0, 229, 255, 0.08); border: 1px solid rgba(0, 229, 255, 0.25); color: #00e5ff; padding: 2px 8px; border-radius: 4px;">PHYSICS RULE ENGINE</span>
-        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #94a3b8;">ERA5 2024 ACTIVE</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #94a3b8;">LIVE FEEDS ACTIVE</span>
     </div>
 </div>
 `;
@@ -54,7 +54,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const footerHTML = `
 <footer class="footer">
     <p>ORION - Global Real-Time Disaster Decision Support System</p>
-    <p>Transparent Physics-Rule Decision Engine | Real 2024 ERA5 Telemetry</p>
+    <p>Transparent Physics-Rule Decision Engine | External Agency Feeds + Experimental Physics Rules</p>
 </footer>
 `;
 

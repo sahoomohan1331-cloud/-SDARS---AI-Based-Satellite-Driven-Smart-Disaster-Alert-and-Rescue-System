@@ -30,9 +30,9 @@
                 <span style="color: var(--accent-signal); font-family: var(--font-display, sans-serif);">How It Works</span>
 </h1>
 <p class="hero-lead">
-                ORION (Orbital Risk &amp; Intelligent Observation Network) combines calibrated XGBoost hazard models,
-                NASA FIRMS active-fire telemetry, SRTM terrain slope analysis, Open-Meteo atmospheric profiles, and
-                GloFAS river discharge feeds into a unified multi-hazard early warning platform.
+                ORION (Orbital Risk &amp; Intelligent Observation Network) evaluates 8 hazards using 4 external agency feeds
+                (GDACS, GloFAS, NASA FIRMS, NASA EONET) paired with 8 experimental rule checks. Four historical XGBoost
+                models were retired with documented reasons (see AUDIT.md Section 2).
             </p>
 </section>
 <!-- How It Works -->
@@ -59,16 +59,17 @@
 <div class="step">
 <div class="step-number">3</div>
 <div class="step-content">
-<h3>Calibrated XGBoost + Physics Engine</h3>
-<p>Calibrated XGBoost classifiers trained on historical ERA5 reanalysis (1990–2018) and evaluated on a
-                            strict temporal holdout (2019–2025) run alongside physical guardrails across all 8 hazard vectors.</p>
+<h3>Experimental Rule Engine (ML Retired)</h3>
+<p>All 4 historical XGBoost models (cyclone, flood, heatwave, drought) were retired after independent relabeling
+                            and diagnostics showed they were not viable at current coverage. Live scoring uses agency feeds and deterministic
+                            experimental rules across all 8 hazards (see AUDIT.md Sections 1.a–1.d).</p>
 </div>
 </div>
 <div class="step">
 <div class="step-number">4</div>
 <div class="step-content">
 <h3>Tactical Alerting &amp; Safe Routing</h3>
-<p>Elevated threats generate explainable factor breakdowns, verified holdout metrics in Analytics, SQLite
+<p>Elevated threats generate explainable factor breakdowns, retired-ML diagnostics in Analytics, SQLite
                             audit trails, road-obstruction-aware evacuation routes, and configurable SMTP alerts.</p>
 </div>
 </div>
@@ -80,8 +81,8 @@
 <div class="features-grid">
 <div class="feature-card">
 <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 4.24 4.24"/><path d="m14.83 9.17 4.24-4.24"/><path d="m14.83 14.83 4.24 4.24"/><path d="m9.17 14.83-4.24 4.24"/></svg></div>
-<h3>Multi-Modal Analysis</h3>
-<p>Combines satellite imagery and weather data for comprehensive disaster risk assessment</p>
+<h3>Agency Feeds &amp; Rule Checks</h3>
+<p>Combines live agency feeds and weather telemetry with transparent rule-based screening</p>
 </div>
 <div class="feature-card">
 <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
@@ -91,7 +92,7 @@
 <div class="feature-card">
 <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
 <h3>Real-Time Processing</h3>
-<p>Analyzes data and generates predictions in under 1 second</p>
+<p>Agency feeds and rule evaluation typically return in a few seconds</p>
 </div>
 <div class="feature-card">
 <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" x2="22" y1="12" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
@@ -100,8 +101,8 @@
 </div>
 <div class="feature-card">
 <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg></div>
-<h3>Explainable AI</h3>
-<p>Provides detailed reasoning for each prediction</p>
+<h3>Transparent Factor Breakdown</h3>
+<p>Shows the exact feed signal and rule factors behind each assessment</p>
 </div>
 <div class="feature-card">
 <div class="feature-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2"><line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/></svg></div>
@@ -119,7 +120,7 @@
 <div class="tech-tags">
 <span class="tech-tag">Python 3.8+</span>
 <span class="tech-tag">FastAPI</span>
-<span class="tech-tag">XGBoost</span>
+<span class="tech-tag">Retired ML (diagnostic)</span>
 <span class="tech-tag">NumPy &amp; Pandas</span>
 <span class="tech-tag">Scikit-learn</span>
 </div>
@@ -138,7 +139,7 @@
 <h3>Data Sources</h3>
 <div class="tech-tags">
 <span class="tech-tag">NASA FIRMS</span>
-<span class="tech-tag">Open-Meteo ERA5</span>
+<span class="tech-tag">Open-Meteo Forecast + ERA5 Archive</span>
 <span class="tech-tag">GloFAS Hydrology</span>
 <span class="tech-tag">SRTM 30m DEM</span>
 </div>
@@ -158,12 +159,12 @@
 <p>Hazard Vectors Monitored</p>
 </div>
 <div class="stat-item">
-<h3>4 ML + 4 Rules</h3>
-<p>Calibrated XGBoost &amp; Physics Guardrails</p>
+<h3>4 Feeds + 8 Rules</h3>
+<p>Agency Feeds &amp; Experimental Rules (4 ML Retired)</p>
 </div>
 <div class="stat-item">
-<h3>2019–2025</h3>
-<p>Temporal Holdout Verification</p>
+<h3>Retired ML</h3>
+<p>Documented Historical Diagnostics</p>
 </div>
 </div>
 </section>
@@ -185,7 +186,7 @@
 <div class="use-case-card">
 <div class="use-case-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="2"><path d="M9 3h6"/><path d="M10 3v5.172a2 2 0 0 1-.586 1.414L4 15v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5l-5.414-5.414A2 2 0 0 1 14 8.172V3"/></svg></div>
 <h3>Research &amp; Academia</h3>
-<p>Climate pattern analysis and temporal holdout evaluation across multi-decade ERA5 reanalysis</p>
+<p>Documented retired-ML diagnostics and reproducible data-pipeline audit logs</p>
 </div>
 <div class="use-case-card">
 <div class="use-case-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg></div>
@@ -198,7 +199,7 @@
 <section class="cta-section">
 <div class="cta-content">
 <h2>Ready to See ORION in Action?</h2>
-<p>Inspect live hazard telemetry, terrain slopes, evacuation routes, and verified model metrics</p>
+<p>Inspect live hazard telemetry, terrain slopes, evacuation routes, and retired-ML diagnostics</p>
 <div class="cta-buttons">
 <a class="btn-cta primary" href="prediction.html">Run Prediction</a>
 <a class="btn-cta secondary" href="map.html">View Live Map</a>
