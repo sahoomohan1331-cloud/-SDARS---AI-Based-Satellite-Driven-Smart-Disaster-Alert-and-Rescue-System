@@ -772,7 +772,8 @@ async def analyze_route_safety(request: Request, payload: RouteAnalyzeRequest, d
                 sat_corr = {
                     'source': 'Open-Meteo Telemetry Correlation',
                     'analysis': {'thermal': {'hotspot_count': 0}},
-                    'indices': {'ndvi': [0.45], 'ndwi': [0.0]},
+                    'indices': {'ndvi': None, 'ndwi': None},
+                    'metadata': {'indices_available': False},
                 }
                 light_hist = pd.DataFrame()
                 weather_changes = {}

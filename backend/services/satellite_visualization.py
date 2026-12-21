@@ -88,20 +88,10 @@ class SatelliteVisualization:
         Returns:
             Dictionary with NDVI values and classification
         """
-        # Generate synthetic NDVI data for demo
-        # In production, this would use real NIR and Red band data
-        
-        # Simulate NDVI based on location (simplified)
-        base_ndvi = 0.5  # Default moderate vegetation
-        
-        # Vary by latitude (more vegetation near equator)
+        # Deterministic demo NDVI approximation based on latitude (no random jitter)
+        base_ndvi = 0.5
         lat_factor = 1.0 - abs(lat) / 90.0
-        ndvi_value = base_ndvi + (lat_factor * 0.2)
-        
-        # Add some randomness
-        import random
-        ndvi_value += random.uniform(-0.1, 0.1)
-        ndvi_value = max(-1.0, min(1.0, ndvi_value))
+        ndvi_value = max(-1.0, min(1.0, base_ndvi + (lat_factor * 0.2)))
         
         # Classify vegetation health
         classification = self._classify_ndvi(ndvi_value)
@@ -115,7 +105,9 @@ class SatelliteVisualization:
             'color': color,
             'location': {'lat': lat, 'lon': lon},
             'date': date or datetime.now().strftime('%Y-%m-%d'),
-            'interpretation': self._interpret_ndvi(ndvi_value)
+            'interpretation': self._interpret_ndvi(ndvi_value),
+            'data_source': 'demo_synthetic',
+            'simulated': True,
         }
     
     def get_thermal_data(
@@ -125,23 +117,20 @@ class SatelliteVisualization:
         radius_km: int = 50
     ) -> Dict:
         """
-        Get thermal hotspot data from NASA FIRMS/VIIRS
-        
-        Returns fire hotspots with brightness temperature
+        Placeholder thermal endpoint — real active fire hotspots are served by
+        GET /api/fires/{lat}/{lon} using NASA FIRMS. Never fabricates hotspots.
         """
-        # This would call NASA FIRMS API
-        # For now, return demo data
-        
-        hotspots = self._generate_demo_hotspots(lat, lon, radius_km)
-        
         return {
-            'hotspots': hotspots,
-            'count': len(hotspots),
-            'max_brightness': max([h['brightness'] for h in hotspots]) if hotspots else 0,
-            'avg_brightness': np.mean([h['brightness'] for h in hotspots]) if hotspots else 0,
+            'hotspots': [],
+            'count': 0,
+            'max_brightness': None,
+            'avg_brightness': None,
             'location': {'lat': lat, 'lon': lon},
             'radius_km': radius_km,
-            'timestamp': datetime.now().isoformat()
+            'timestamp': datetime.now().isoformat(),
+            'data_source': 'unavailable_use_api_fires',
+            'simulated': False,
+            'note': 'Use GET /api/fires/{lat}/{lon} for real NASA FIRMS thermal hotspots.',
         }
     
     def get_time_series(
@@ -172,22 +161,17 @@ class SatelliteVisualization:
         while current <= end:
             dates.append(current.strftime('%Y-%m-%d'))
             
-            # Generate synthetic data
+            # Deterministic seasonal demo curve (no random noise)
+            day_of_year = current.timetuple().tm_yday
+            seasonal_factor = np.sin(day_of_year / 365.0 * 2 * np.pi)
             if metric == 'NDVI':
-                # Simulate seasonal variation
-                day_of_year = current.timetuple().tm_yday
-                seasonal_factor = np.sin(day_of_year / 365.0 * 2 * np.pi)
-                value = 0.5 + (seasonal_factor * 0.2) + np.random.uniform(-0.05, 0.05)
-                value = max(0, min(1, value))
+                value = max(0, min(1, 0.5 + (seasonal_factor * 0.2)))
             elif metric == 'TEMPERATURE':
-                # Simulate temperature variation
-                day_of_year = current.timetuple().tm_yday
-                seasonal_factor = np.sin(day_of_year / 365.0 * 2 * np.pi)
-                value = 20 + (seasonal_factor * 10) + np.random.uniform(-3, 3)
+                value = 20 + (seasonal_factor * 10)
             else:
-                value = np.random.uniform(0, 100)
+                value = 50 + (seasonal_factor * 25)
             
-            values.append(round(value, 2))
+            values.append(round(float(value), 2))
             current += timedelta(days=7)  # Weekly samples
         
         return {
@@ -198,11 +182,13 @@ class SatelliteVisualization:
             'start_date': start_date,
             'end_date': end_date,
             'statistics': {
-                'mean': round(np.mean(values), 2),
-                'max': round(np.max(values), 2),
-                'min': round(np.min(values), 2),
-                'std': round(np.std(values), 2)
-            }
+                'mean': round(float(np.mean(values)), 2),
+                'max': round(float(np.max(values)), 2),
+                'min': round(float(np.min(values)), 2),
+                'std': round(float(np.std(values)), 2)
+            },
+            'data_source': 'demo_synthetic',
+            'simulated': True,
         }
     
     def compare_imagery(
@@ -222,11 +208,12 @@ class SatelliteVisualization:
         img1 = self.get_sentinel_imagery(lat, lon, date1, layer_type)
         img2 = self.get_sentinel_imagery(lat, lon, date2, layer_type)
         
-        # Calculate change detection
         changes = {
-            'significant_change': np.random.random() > 0.5,
-            'change_percentage': round(np.random.uniform(5, 40), 1),
-            'change_type': np.random.choice(['vegetation_loss', 'water_increase', 'urban_expansion', 'burn_scar'])
+            'available': False,
+            'significant_change': None,
+            'change_percentage': None,
+            'change_type': None,
+            'note': 'Change detection requires calibrated multi-date reflectance bands.',
         }
         
         return {
@@ -239,7 +226,9 @@ class SatelliteVisualization:
                 'image': img2
             },
             'changes': changes,
-            'location': {'lat': lat, 'lon': lon}
+            'location': {'lat': lat, 'lon': lon},
+            'data_source': 'demo_synthetic',
+            'simulated': True,
         }
     
     def get_layer_options(self) -> List[Dict]:
@@ -330,10 +319,7 @@ class SatelliteVisualization:
             # Default grayscale
             img = np.ones((img_size, img_size, 3), dtype=np.uint8) * 128
         
-        # Add some noise for realism
-        noise = np.random.randint(-20, 20, img.shape, dtype=np.int16)
-        img = np.clip(img.astype(np.int16) + noise, 0, 255).astype(np.uint8)
-        
+        # Deterministic demo tile (no synthetic random pixel noise)
         # Convert to base64 for transmission
         pil_img = Image.fromarray(img)
         buffer = io.BytesIO()
@@ -347,6 +333,7 @@ class SatelliteVisualization:
             'location': {'lat': lat, 'lon': lon},
             'date': datetime.now().strftime('%Y-%m-%d'),
             'source': 'Demo/Synthetic',
+            'simulated': True,
             'resolution': f'{img_size}x{img_size}'
         }
     

@@ -128,50 +128,37 @@ class RealTimeMonitor:
           - indices.ndwi  (flat list of floats, -1..1)
           - data_quality  (string)
         """
-        import numpy as np
-
         data_quality = nasa_data.get('data_quality', 'ZERO_SIGNAL')
 
         # ── Thermal block ────────────────────────────────────────────────────
         nasa_thermal = nasa_data.get('analysis', {}).get('thermal', {})
-        mean_temp  = nasa_thermal.get('mean_temperature', 25.0)
-        max_temp   = nasa_thermal.get('max_temperature', 30.0)
+        mean_temp = nasa_thermal.get('mean_temperature')
+        max_temp = nasa_thermal.get('max_temperature')
+        std_temp = nasa_thermal.get('std_temperature')
         hotspot_pct = nasa_thermal.get('hotspot_percentage', 0.0)
 
-        # Incorporate real FIRMS fire count into hotspot percentage
-        # Each confirmed FIRMS fire point adds ~0.5% to hotspot density
+        # Incorporate confirmed FIRMS fire count cleanly
         firms_boost = min(len(fire_data) * 0.5, 20.0)
         hotspot_pct = min(hotspot_pct + firms_boost, 100.0)
         hotspot_count = len(fire_data)
 
         thermal = {
             'mean_temperature': mean_temp,
-            'max_temperature':  max_temp,
-            'std_temperature':  abs(max_temp - mean_temp) / 3.0,  # Estimated std
-            'hotspot_count':    hotspot_count,
+            'max_temperature': max_temp,
+            'std_temperature': std_temp,
+            'hotspot_count': hotspot_count,
             'hotspot_percentage': round(hotspot_pct, 2),
             'fire_risk': nasa_thermal.get('fire_risk', 'LOW'),
         }
 
-        # ── NDVI proxy ───────────────────────────────────────────────────────
-        # NASA MODIS doesn't give raw NDVI arrays, so we derive a proxy from
-        # the thermal fire_risk and any EONET vegetation events.
-        fire_risk_str = nasa_thermal.get('fire_risk', 'LOW')
-        # Low NDVI (dry/damaged vegetation) correlates with high fire risk
-        ndvi_center = {'LOW': 0.55, 'MODERATE': 0.35, 'HIGH': 0.18}.get(fire_risk_str, 0.5)
-        rng = np.random.default_rng(seed=int(abs(lat * 100) + abs(lon * 100)))
-        ndvi_array = np.clip(rng.normal(ndvi_center, 0.08, 256), -1.0, 1.0).tolist()
-
-        # ── NDWI proxy ───────────────────────────────────────────────────────
-        # Check EONET events for flood/water events to raise NDWI
+        # NASA GIBS WMS returns rendered 8-bit PNG tiles, not calibrated
+        # reflectance bands — omit NDVI/NDWI rather than generating rng.normal proxies.
         natural_events = nasa_data.get('natural_events', [])
         water_event = any(
-            'flood' in e.get('category', '').lower() or
-            'water' in e.get('title', '').lower()
+            'flood' in e.get('category', '').lower()
+            or 'water' in e.get('title', '').lower()
             for e in natural_events
         )
-        ndwi_center = 0.45 if water_event else 0.05
-        ndwi_array = np.clip(rng.normal(ndwi_center, 0.10, 256), -1.0, 1.0).tolist()
 
         # ── Assemble result ──────────────────────────────────────────────────
         bridged = {
@@ -181,13 +168,16 @@ class RealTimeMonitor:
             'timestamp': nasa_data.get('timestamp', ''),
             'analysis': {
                 'thermal': thermal,
-                'vegetation_health': 'Poor' if ndvi_center < 0.3 else
-                                     'Fair' if ndvi_center < 0.5 else 'Good',
+                'vegetation_health': 'Unavailable',
                 'water_bodies_detected': water_event,
             },
             'indices': {
-                'ndvi': ndvi_array,
-                'ndwi': ndwi_array,
+                'ndvi': None,
+                'ndwi': None,
+            },
+            'metadata': {
+                'indices_available': False,
+                'indices_note': 'Calibrated reflectance bands unavailable; NDVI/NDWI proxies removed.',
             },
             # Pass through EONET events for downstream use
             'natural_events': natural_events,

@@ -219,7 +219,62 @@ def test_official_alerts_endpoint_and_predict_attach(monkeypatch):
     async def _fake_alerts(*args, **kwargs):
         return fake_summary
 
+    async def _fake_cyclone(*args, **kwargs):
+        return None
+
+    import pandas as pd
+
     monkeypatch.setattr(prediction_routes, "get_official_alerts_for_location", _fake_alerts)
+    monkeypatch.setattr(prediction_routes, "get_cyclone_summary_for_location", _fake_cyclone)
+    monkeypatch.setattr(
+        prediction_routes.weather_collector,
+        "get_current_weather",
+        lambda *a, **kw: {
+            "temperature": 29.0,
+            "humidity": 65.0,
+            "pressure": 1011.0,
+            "wind_speed": 10.0,
+            "wind_gusts": 14.0,
+            "soil_moisture": 0.25,
+            "elevation": 44.0,
+            "cape": 0.0,
+            "lifted_index": 8.0,
+            "convective_inhibition": 0.0,
+            "weather_condition": "Clear",
+            "location": {"lat": 20.2961, "lon": 85.8245},
+            "source": "TestMock",
+        },
+    )
+    monkeypatch.setattr(
+        prediction_routes.weather_collector,
+        "get_historical_weather",
+        lambda *a, **kw: pd.DataFrame(),
+    )
+    monkeypatch.setattr(
+        prediction_routes.satellite_collector,
+        "get_nasa_firms_data",
+        lambda *a, **kw: [],
+    )
+    monkeypatch.setattr(
+        prediction_routes.satellite_collector,
+        "get_real_satellite_data",
+        lambda *a, **kw: {"source": "TestMock", "indices": {"ndvi": None, "ndwi": None}},
+    )
+    monkeypatch.setattr(
+        prediction_routes.real_shelter_finder,
+        "get_nearest_shelters",
+        lambda *a, **kw: [],
+    )
+    monkeypatch.setattr(
+        prediction_routes.terrain_service,
+        "get_terrain_profile",
+        lambda *a, **kw: {
+            "elevation_m": 44.0,
+            "slope_deg": 1.0,
+            "slope_available": True,
+            "terrain_source": "TestMock",
+        },
+    )
     prediction_routes.PREDICTION_CACHE.clear()
     client = TestClient(app)
 

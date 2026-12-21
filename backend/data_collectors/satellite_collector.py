@@ -417,10 +417,12 @@ class SatelliteDataCollector:
             'location': {'lat': lat, 'lon': lon},
             'date': date,
             'satellite': 'Sentinel-2',
-            'cloud_coverage': np.random.uniform(0, 30),  # Simulated
+            'cloud_coverage': None,
             'resolution': '10m',
             'bands_available': ['B02', 'B03', 'B04', 'B08', 'B11', 'B12'],
-            'status': 'available'
+            'status': 'unavailable_placeholder',
+            'simulated': False,
+            'note': 'Placeholder metadata — Sentinel-2 imagery API is not configured.',
         }
         
         return metadata

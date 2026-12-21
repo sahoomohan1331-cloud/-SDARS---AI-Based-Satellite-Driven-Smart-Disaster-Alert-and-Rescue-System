@@ -13,7 +13,6 @@ from typing import Optional, List, Dict
 from datetime import datetime, timezone
 import asyncio
 import math
-import random
 
 from db.database import get_db, log_audit, CrowdReport, RiverGauge, Resource, HistoricalDisaster, RoadStatus
 from services.river_gauge_service import river_gauge_service
@@ -623,22 +622,18 @@ async def report_road_block(
 @router.get("/vehicles/live")
 async def get_live_vehicles():
     """
-    Sprint 4: Emergency vehicle real-time GPS telemetry stream
-    Tracks NDRF boats, ambulances, fire tenders, and rescue vans.
-    Adds slight random drift to simulate real movement during demo.
+    Emergency vehicle fleet positions.
+    No live GPS telemetry broker is connected, so seeded positions are returned
+    deterministically without random-walk drift and explicitly marked simulated.
     """
-    for v in MOCK_LIVE_VEHICLES:
-        if v["status"] in ("EN_ROUTE", "PATROL"):
-            # Subtle random walk (approx 10-20 meters per poll)
-            v["latitude"] += (random.random() - 0.5) * 0.0004
-            v["longitude"] += (random.random() - 0.5) * 0.0004
-            v["speed_kmh"] = round(max(5.0, v["speed_kmh"] + (random.random() - 0.5) * 2.0), 1)
-
     return {
         "status": "success",
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "telemetry_source": "static_seed_demo",
+        "simulated": True,
+        "note": "No live vehicle GPS feed connected; returning static seeded positions.",
         "count": len(MOCK_LIVE_VEHICLES),
-        "vehicles": MOCK_LIVE_VEHICLES
+        "vehicles": MOCK_LIVE_VEHICLES,
     }
 
 # ═══════════════════════════════════════════════════════════════════════

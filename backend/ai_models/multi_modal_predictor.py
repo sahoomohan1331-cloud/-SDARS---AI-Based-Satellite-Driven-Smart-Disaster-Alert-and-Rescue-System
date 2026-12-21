@@ -685,7 +685,7 @@ class MultiModalPredictor:
         elif threat == 'cyclone':
             return [0.85, 0.88, 0.90, 0.82, 0.40, 0.30, 0.15]
             
-        return [b * (1 + (np.random.rand() * 0.1)) for b in base]
+        return list(base)
 
     def predict_heatwave_risk(self, current_weather: Dict,
                               historical_weather: pd.DataFrame,
