@@ -390,7 +390,7 @@ async def simulate_gauge_reading(
         raise HTTPException(status_code=404, detail="Gauge not found")
         
     gauge.water_level_m = round(gauge.water_level_m + req.delta_meters, 2)
-    gauge.timestamp = datetime.utcnow()
+    gauge.timestamp = datetime.now(timezone.utc)
     
     if gauge.water_level_m >= gauge.danger_level_m:
         gauge.status = "DANGER"

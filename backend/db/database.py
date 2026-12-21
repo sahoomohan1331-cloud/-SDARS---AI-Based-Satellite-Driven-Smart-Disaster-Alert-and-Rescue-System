@@ -1,11 +1,66 @@
+import logging
 import os
-from sqlalchemy import create_engine, Column, Integer, Float, String, Boolean, DateTime, JSON, ForeignKey, text
-from sqlalchemy.orm import declarative_base, sessionmaker, relationship
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    JSON,
+    String,
+    create_engine,
+    event,
+)
+from sqlalchemy.orm import declarative_base, relationship, sessionmaker
+
+logger = logging.getLogger("orion.db")
 
 
-def _utcnow():
+def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def ensure_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    """Normalize naive SQLite timestamps or aware datetimes to timezone-aware UTC."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def normalize_database_url(url: str) -> str:
+    """Normalize legacy postgres:// URLs (e.g. Neon/Heroku) for SQLAlchemy 2.0."""
+    if url.startswith("postgres://"):
+        return "postgresql://" + url[len("postgres://"):]
+    return url
+
+
+def build_engine(database_url: str):
+    """Build a SQLAlchemy engine for SQLite (with WAL mode) or PostgreSQL."""
+    norm_url = normalize_database_url(database_url)
+    is_sqlite = norm_url.lower().startswith("sqlite")
+    kwargs = {}
+    if is_sqlite:
+        kwargs["connect_args"] = {"check_same_thread": False}
+    else:
+        kwargs["pool_pre_ping"] = True
+
+    eng = create_engine(norm_url, **kwargs)
+    if is_sqlite:
+        @event.listens_for(eng, "connect")
+        def _set_sqlite_wal(dbapi_connection, _connection_record):
+            cursor = dbapi_connection.cursor()
+            try:
+                cursor.execute("PRAGMA journal_mode=WAL")
+            finally:
+                cursor.close()
+    return eng
+
 
 # Database setup
 # Absolute path to repository root based on __file__ so DB location is independent of working directory
@@ -13,11 +68,9 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 DEFAULT_DB_PATH = os.path.join(REPO_ROOT, "sdars_database.db").replace("\\", "/")
 
 # Allow override by DATABASE_URL environment variable, defaulting to canonical root SQLite DB
-DB_URL = os.getenv("DATABASE_URL")
-if not DB_URL:
-    DB_URL = f"sqlite:///{DEFAULT_DB_PATH}"
+DB_URL = normalize_database_url(os.getenv("DATABASE_URL") or f"sqlite:///{DEFAULT_DB_PATH}")
 
-engine = create_engine(DB_URL, connect_args={"check_same_thread": False})
+engine = build_engine(DB_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
@@ -25,7 +78,7 @@ class PredictionRecord(Base):
     __tablename__ = "predictions"
 
     id = Column(Integer, primary_key=True, index=True)
-    timestamp = Column(DateTime, default=_utcnow)
+    timestamp = Column(DateTime(timezone=True), default=_utcnow)
     location_name = Column(String)
     latitude = Column(Float)
     longitude = Column(Float)
@@ -48,7 +101,7 @@ class AlertRecord(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     prediction_id = Column(Integer, ForeignKey("predictions.id"))
-    timestamp = Column(DateTime, default=_utcnow)
+    timestamp = Column(DateTime(timezone=True), default=_utcnow)
     alert_type = Column(String) # SMS, Email, System
     severity = Column(String)
     recipient = Column(String)
@@ -68,7 +121,7 @@ class Zone(Base):
     recipient_emails = Column(JSON, default=[]) # List of custom emails for this zone
     user_id = Column(String, default="default_user")
     owner_id = Column(Integer, nullable=True)
-    created_at = Column(DateTime, default=_utcnow)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
     is_active = Column(Integer, default=1)
 
 class User(Base):
@@ -78,10 +131,10 @@ class User(Base):
     email = Column(String, unique=True, index=True)
     is_verified = Column(Integer, default=0) # 0=Pending, 1=Verified
     otp_code = Column(String, nullable=True) # Stores SHA-256 hash of OTP
-    otp_expiry = Column(DateTime, nullable=True)
+    otp_expiry = Column(DateTime(timezone=True), nullable=True)
     otp_attempts = Column(Integer, default=0) # Track invalid attempts (max 5)
     subscribed_zones = Column(JSON, default=[]) # List of zone IDs
-    created_at = Column(DateTime, default=_utcnow)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
 
 class SystemSettings(Base):
     __tablename__ = "system_settings"
@@ -89,14 +142,14 @@ class SystemSettings(Base):
     key = Column(String, primary_key=True)
     value = Column(JSON)
     description = Column(String, nullable=True)
-    updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
+    updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
 class CrowdReport(Base):
     """Sprint 3: Citizen ground-truth observations"""
     __tablename__ = "crowd_reports"
 
     id = Column(Integer, primary_key=True, index=True)
-    timestamp = Column(DateTime, default=_utcnow)
+    timestamp = Column(DateTime(timezone=True), default=_utcnow)
     latitude = Column(Float)
     longitude = Column(Float)
     location_name = Column(String, nullable=True)
@@ -112,7 +165,7 @@ class RiverGauge(Base):
     __tablename__ = "river_gauges"
 
     id = Column(Integer, primary_key=True, index=True)
-    timestamp = Column(DateTime, default=_utcnow)
+    timestamp = Column(DateTime(timezone=True), default=_utcnow)
     station_name = Column(String)
     latitude = Column(Float)
     longitude = Column(Float)
@@ -134,7 +187,7 @@ class Resource(Base):
     current_occupancy = Column(Integer, default=0)
     status = Column(String, default="AVAILABLE")  # AVAILABLE, FULL, DAMAGED, OFFLINE
     contact_info = Column(String, nullable=True)
-    last_updated = Column(DateTime, default=_utcnow, onupdate=_utcnow)
+    last_updated = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
 class HistoricalDisaster(Base):
     """Sprint 5: Past disaster events for frequency analysis & benchmarking"""
@@ -167,7 +220,7 @@ class RoadStatus(Base):
     reason = Column(String)
     detour = Column(String, nullable=True)
     source = Column(String, default="field_report")  # field_report, baseline_corridor
-    timestamp = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    timestamp = Column(DateTime(timezone=True), default=_utcnow)
 
 
 class CommandDispatch(Base):
@@ -199,7 +252,7 @@ class AuditLog(Base):
     __tablename__ = "audit_log"
 
     id = Column(Integer, primary_key=True, index=True)
-    timestamp = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
+    timestamp = Column(DateTime(timezone=True), default=_utcnow, index=True)
     actor_id = Column(Integer, nullable=True)
     actor_email = Column(String, nullable=True)
     actor_role = Column(String, nullable=True)
@@ -254,48 +307,82 @@ def log_audit(
         logging.getLogger("orion.audit").warning("audit log failed: %s", e)
 
 
-# Create all tables
-def _migrate_predictions_table():
-    """Add honesty/provenance columns to predictions table if absent. Idempotent."""
-    with engine.connect() as conn:
-        existing = {
-            row[1] for row in conn.execute(text("PRAGMA table_info(predictions)"))
-        }
-        migrations = {
-            'pre_override_risk_level':
-                'ALTER TABLE predictions ADD COLUMN pre_override_risk_level TEXT',
-            'override_applied':
-                'ALTER TABLE predictions ADD COLUMN override_applied BOOLEAN DEFAULT 0',
-            'model_source':
-                'ALTER TABLE predictions ADD COLUMN model_source TEXT',
-            'raw_hazard_confidence':
-                'ALTER TABLE predictions ADD COLUMN raw_hazard_confidence REAL',
-        }
-        for col, sql in migrations.items():
-            if col not in existing:
-                conn.execute(text(sql))
-        conn.commit()
-
-def _migrate_zones_table():
-    """Add owner_id column to zones table if absent. Idempotent."""
-    with engine.connect() as conn:
-        existing = {
-            row[1] for row in conn.execute(text("PRAGMA table_info(zones)"))
-        }
-        if "owner_id" not in existing:
-            conn.execute(text("ALTER TABLE zones ADD COLUMN owner_id INTEGER"))
-            conn.commit()
-
-def init_db():
-    Base.metadata.create_all(bind=engine)
-    _migrate_predictions_table()
-    _migrate_zones_table()
-    # Ensure otp_attempts exists on users table if already created
+def get_retention_days() -> int:
+    """Return prediction history retention window in days (default 90)."""
+    raw = os.getenv("RETENTION_DAYS", "90")
     try:
-        with engine.begin() as conn:
-            conn.execute(text("ALTER TABLE users ADD COLUMN otp_attempts INTEGER DEFAULT 0"))
+        days = int(raw)
+    except (TypeError, ValueError):
+        days = 90
+    return max(1, days)
+
+
+def prune_old_predictions(db=None, retention_days: Optional[int] = None) -> int:
+    """
+    Delete PredictionRecord rows older than RETENTION_DAYS (default 90).
+
+    AlertRecord rows linked to pruned predictions are preserved with
+    prediction_id set to NULL so alert history stays intact across SQLite
+    and PostgreSQL. Safe no-op when no rows exceed the retention window.
+    """
+    days = get_retention_days() if retention_days is None else max(1, int(retention_days))
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    owns_session = db is None
+    session = SessionLocal() if owns_session else db
+    try:
+        rows = session.query(PredictionRecord.id, PredictionRecord.timestamp).all()
+        old_ids = [
+            row_id
+            for row_id, ts in rows
+            if ts is not None and ensure_utc(ts) < cutoff
+        ]
+        if not old_ids:
+            return 0
+        session.query(AlertRecord).filter(
+            AlertRecord.prediction_id.in_(old_ids)
+        ).update({AlertRecord.prediction_id: None}, synchronize_session=False)
+        deleted = (
+            session.query(PredictionRecord)
+            .filter(PredictionRecord.id.in_(old_ids))
+            .delete(synchronize_session=False)
+        )
+        session.commit()
+        logger.info(
+            "Pruned %d prediction record(s) older than %d days (cutoff=%s)",
+            deleted,
+            days,
+            cutoff.isoformat(),
+        )
+        return int(deleted)
     except Exception:
-        pass
+        session.rollback()
+        raise
+    finally:
+        if owns_session:
+            session.close()
+
+
+def init_db(target_engine=None):
+    """Run Alembic upgrade head against the database (with safe fallback)."""
+    eng = target_engine or engine
+    alembic_ini = os.path.join(REPO_ROOT, "alembic.ini")
+    migrations_dir = os.path.join(REPO_ROOT, "backend", "db", "migrations")
+    try:
+        from alembic import command
+        from alembic.config import Config
+
+        alembic_cfg = Config(alembic_ini)
+        alembic_cfg.set_main_option("script_location", migrations_dir)
+        alembic_cfg.attributes["skip_logging_config"] = True
+        with eng.begin() as conn:
+            alembic_cfg.attributes["connection"] = conn
+            command.upgrade(alembic_cfg, "head")
+    except Exception as exc:
+        logger.warning(
+            "Alembic upgrade failed (%s); falling back to Base.metadata.create_all",
+            exc,
+        )
+        Base.metadata.create_all(bind=eng)
 
 def get_db():
     db = SessionLocal()
