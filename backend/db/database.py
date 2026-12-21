@@ -3,6 +3,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from dotenv import load_dotenv
 from sqlalchemy import (
     Boolean,
     Column,
@@ -66,6 +67,11 @@ def build_engine(database_url: str):
 # Absolute path to repository root based on __file__ so DB location is independent of working directory
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEFAULT_DB_PATH = os.path.join(REPO_ROOT, "sdars_database.db").replace("\\", "/")
+
+# Load backend/.env (without overriding explicit env vars) so Neon DATABASE_URL works from any cwd
+_BACKEND_ENV = os.path.join(REPO_ROOT, "backend", ".env")
+if os.path.exists(_BACKEND_ENV):
+    load_dotenv(_BACKEND_ENV, override=False)
 
 # Allow override by DATABASE_URL environment variable, defaulting to canonical root SQLite DB
 DB_URL = normalize_database_url(os.getenv("DATABASE_URL") or f"sqlite:///{DEFAULT_DB_PATH}")
@@ -374,13 +380,17 @@ def init_db(target_engine=None):
         alembic_cfg = Config(alembic_ini)
         alembic_cfg.set_main_option("script_location", migrations_dir)
         alembic_cfg.attributes["skip_logging_config"] = True
+        dialect_name = getattr(getattr(eng, "dialect", None), "name", "unknown")
         with eng.begin() as conn:
             alembic_cfg.attributes["connection"] = conn
             command.upgrade(alembic_cfg, "head")
+        logger.info("Database migrations ready (dialect=%s)", dialect_name)
     except Exception as exc:
+        dialect_name = getattr(getattr(eng, "dialect", None), "name", "unknown")
         logger.warning(
-            "Alembic upgrade failed (%s); falling back to Base.metadata.create_all",
-            exc,
+            "Alembic upgrade failed for dialect=%s (%s); falling back to Base.metadata.create_all",
+            dialect_name,
+            type(exc).__name__,
         )
         Base.metadata.create_all(bind=eng)
 

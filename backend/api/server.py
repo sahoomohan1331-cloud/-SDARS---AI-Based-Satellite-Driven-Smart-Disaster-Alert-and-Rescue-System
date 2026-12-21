@@ -35,7 +35,15 @@ from data_collectors.weather_collector import WeatherDataCollector
 from data_collectors.satellite_collector import SatelliteDataCollector
 from ai_models.multi_modal_predictor import MultiModalPredictor, EXPERIMENTAL_HAZARDS
 from ai_models.physics_predictor import physics_predictor
-from db.database import init_db, get_db, log_audit, PredictionRecord, engine
+from db.database import (
+    init_db,
+    get_db,
+    get_retention_days,
+    log_audit,
+    prune_old_predictions,
+    PredictionRecord,
+    engine,
+)
 from services.geocoder import geocode_city, reverse_geocode
 from services.real_shelters import real_shelter_finder
 from services.route_optimizer import route_optimizer
@@ -52,7 +60,20 @@ from api.events_routes import router as events_router
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    print("[+] System Startup: Database initialized.")
+    retention_days = get_retention_days()
+    dialect_name = getattr(getattr(engine, "dialect", None), "name", "unknown")
+    logger.info(
+        "Database initialized (dialect=%s, retention_days=%d)",
+        dialect_name,
+        retention_days,
+    )
+    try:
+        pruned = prune_old_predictions(retention_days=retention_days)
+        if pruned:
+            logger.info("Startup retention pruned %d prediction record(s)", pruned)
+    except Exception as ret_err:
+        logger.warning("Startup retention pruning failed: %s", ret_err)
+    print(f"[+] System Startup: Database initialized (dialect={dialect_name}).")
     try:
         from services.gdacs_service import get_cached_gdacs_events
         from services.sachet_service import get_cached_sachet_alerts

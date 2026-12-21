@@ -26,7 +26,7 @@ See [`AUDIT.md`](AUDIT.md) Section 2 for the full "prediction via integration" a
 
 ## Stack
 
-- **Backend:** FastAPI 0.141.1, Uvicorn 0.51.0, SQLAlchemy 2.0.54, SQLite ([`sdars_database.db`](backend/db/database.py))
+- **Backend:** FastAPI 0.141.1, Uvicorn 0.51.0, SQLAlchemy 2.0.54, SQLite (WAL) / PostgreSQL via `DATABASE_URL` + Alembic migrations ([`backend/db/database.py`](backend/db/database.py))
 - **Rules & Retired Models:** Rule-based hazard scoring across all 8 hazards (`multi_modal_predictor.py`, fallback in `physics_predictor.py` — all experimental and unvalidated); retired provenance `.joblib` artifacts stored in `backend/models/` (see `backend/models/RETIRED.md`)
 - **Frontend:** Vanilla HTML/CSS/JS (11 pages), Leaflet 1.9.4, Leaflet Draw 1.0.4, Chart.js 4.4.0, CesiumJS 1.114
 - **External data:** Open-Meteo (weather, archive, DEM, GloFAS), NASA FIRMS, GDACS, NASA EONET, NDMA SACHET CAP (official India alerts), Open-Meteo SPEI-1/SPEI-3 drought index (FAO-56), NASA LHASA v2 (XGBoost NRT landslide), live CAPE/LI/CIN in Open-Meteo forecast, OSM Overpass & Nominatim, OSRM, Gmail SMTP
@@ -52,6 +52,13 @@ python run.py
 ```
 
 Interactive OpenAPI documentation is served at `http://127.0.0.1:8000/docs`.
+
+### Database & retention
+
+- **Local default:** SQLite at `sdars_database.db` (repository root) with `PRAGMA journal_mode=WAL` enabled automatically.
+- **PostgreSQL / Neon:** set `DATABASE_URL=postgresql://...` (with `?sslmode=require` for Neon) in `backend/.env` or the runtime environment. Legacy `postgres://` URLs are normalized to `postgresql://`. Never commit or print the connection URL.
+- **Migrations:** `init_db()` runs Alembic `upgrade head` (`alembic.ini`, `backend/db/migrations/versions/0001_baseline.py`) on startup, logging only the dialect (`sqlite` / `postgresql`). Manual run from repo root: `alembic upgrade head`.
+- **Retention:** `RETENTION_DAYS` (default `90`) controls `prune_old_predictions()`, invoked safely inside server startup `lifespan` (never at module import time). Linked `alerts` rows are kept with `prediction_id = NULL`.
 
 ## Tests
 
