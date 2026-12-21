@@ -23,7 +23,6 @@ try:
 except Exception:
     pass
 
-import joblib
 from .causal_features import extract_live_causal_row
 
 import sys
@@ -88,6 +87,7 @@ class MultiModalPredictor:
             model_path = os.path.join(models_dir, f"real_{hazard}_model.joblib")
             if os.path.exists(model_path):
                 try:
+                    import joblib
                     self.models[hazard] = joblib.load(model_path)
                     print(f"[+] AI CORE: Loaded calibrated real XGBoost model for {hazard.upper()}")
                 except Exception as e:

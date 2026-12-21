@@ -154,7 +154,7 @@ class RealShelterFinder:
                     } for r in results]
                     return {'hospitals': hospitals, 'total_count': len(hospitals), 'source': 'Tier 2 Recovery'}
             return self._get_fallback_facilities(lat, lon)
-        except:
+        except Exception:
             return self._get_fallback_facilities(lat, lon)
     
     def get_nearest_shelters(self, lat: float, lon: float, limit: int = 10) -> List[Dict]:

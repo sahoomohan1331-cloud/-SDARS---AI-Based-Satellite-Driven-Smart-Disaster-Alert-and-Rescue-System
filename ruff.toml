@@ -5,4 +5,22 @@ exclude = [
 ]
 
 [lint]
-select = ["F"]  # pyflakes baseline — expanded in Phase 2.2
+select = ["F", "E", "W", "B", "I", "S"]
+ignore = [
+    "E402",  # scripts/tests prepend backend/ to sys.path before imports
+    "E501",  # legacy line lengths exceed 120 chars; tighten during refactors
+    "E701",  # compact one-line guards in legacy scripts
+    "W291",  # legacy trailing whitespace (avoid noisy mass reformatting)
+    "W293",  # legacy blank-line whitespace (avoid noisy mass reformatting)
+    "B008",  # FastAPI Depends()/Body()/Query() calls in parameter defaults
+    "B905",  # zip() strict= omitted in legacy array/date helpers
+    "I001",  # import sorting deferred to a dedicated formatting pass
+    "S110",  # best-effort cleanup try/except pass in legacy paths; audit incrementally
+    "S311",  # non-crypto random used only in demo/offline helpers (auth uses secrets)
+]
+
+[lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S603"]         # pytest asserts, sentinel values, fixed argv subprocess
+"backend/tests/**" = ["S101", "S105", "S603"] # pytest asserts, sentinel values, fixed argv subprocess
+"start.py" = ["S104", "S603"]                 # opt-in --dev/--lan bind + fixed uvicorn argv
+"run.py" = ["S104"]                           # container bind 0.0.0.0:$PORT

@@ -191,7 +191,7 @@ async def get_settings(
         else:
             out[k] = s.value
     # Security: smtp_password is env-only and always redacted on read
-    out["smtp_password"] = "***"
+    out["smtp_password"] = "***"  # noqa: S105 - redaction mask, not a password
     out["smtp_password_configured"] = bool(os.getenv("SMTP_PASSWORD"))
     return out
 
@@ -421,7 +421,7 @@ async def detect_client_geolocation():
             "https://ipinfo.io/json",
             headers={"User-Agent": "SDARS/2.0"}
         )
-        with urllib.request.urlopen(req, timeout=3.5) as resp:
+        with urllib.request.urlopen(req, timeout=3.5) as resp:  # noqa: S310 - fixed https://ipinfo.io URL
             data = json.loads(resp.read().decode())
             loc_str = data.get("loc", "").split(",")
             if len(loc_str) == 2:
@@ -648,7 +648,7 @@ async def autocomplete_location(request: Request, query: str, limit: int = 5):
         for f in fuzzy:
             gaz_matches.append((f, SDARS_GAZETTEER[f]))
     
-    for key, data in gaz_matches[:limit]:
+    for _key, data in gaz_matches[:limit]:
         risk_info = _get_lite_risk(data['lat'], data['lon'])
         suggestions.append({
             "name": data['display_name'].split(',')[0],
@@ -1022,7 +1022,7 @@ def _parse_alert_severity(severity: str) -> AlertSeverity:
         raise HTTPException(
             status_code=422,
             detail=f"Invalid severity '{severity}'. Valid values: {valid}",
-        )
+        ) from None
 
 
 @app.post("/api/alerts/create")

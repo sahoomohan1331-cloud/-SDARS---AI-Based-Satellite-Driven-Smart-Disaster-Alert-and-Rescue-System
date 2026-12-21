@@ -398,7 +398,7 @@ class SatelliteVisualization:
         num_hotspots = random.randint(0, 5)
         hotspots = []
         
-        for i in range(num_hotspots):
+        for _i in range(num_hotspots):
             # Random point within radius
             angle = random.uniform(0, 2 * np.pi)
             distance = random.uniform(0, radius_km)

@@ -1,0 +1,8 @@
+# Offline ML training & relabeling dependencies only.
+# ORION's 4 own XGBoost models are retired (predictor.models == {} at runtime);
+# production serving installs requirements.txt only (pyarrow stays in runtime
+# because terrain_service.py and physics_predictor.py read parquet files).
+-r requirements.txt
+joblib==1.5.3
+scikit-learn==1.9.0
+xgboost==3.4.1

@@ -114,7 +114,7 @@ async def login(request: Request, payload: dict = Body(...), db: Session = Depen
     except Exception as e:
         logger.error(f"SMTP dispatch failure for {email}: {e}")
         # DO NOT save or create any OTP in the database on sending failure
-        raise HTTPException(status_code=503, detail="Email provider not configured")
+        raise HTTPException(status_code=503, detail="Email provider not configured") from e
 
     # 4. Only after successful dispatch: get/create user and save hashed OTP
     user = db.query(User).filter(User.email == email).first()

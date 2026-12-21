@@ -167,7 +167,7 @@ def parse_cap_alert_xml(xml_bytes: bytes) -> Optional[Dict[str, Any]]:
         logger.warning("Rejected CAP XML containing DTD/ENTITY declaration")
         return None
     try:
-        root = ET.fromstring(xml_bytes)
+        root = ET.fromstring(xml_bytes)  # noqa: S314 - DOCTYPE/ENTITY explicitly rejected above
     except ET.ParseError as exc:
         logger.warning("Failed to parse CAP XML: %s", exc)
         return None

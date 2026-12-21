@@ -145,7 +145,7 @@ class WeatherDataCollector:
                         }
                         self.cache[cache_key] = (result, datetime.now())
                         return result
-            except:
+            except Exception:
                 pass
 
             logger.warning("All Weather APIs failed. Using simulated fallback.")

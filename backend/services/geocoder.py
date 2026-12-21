@@ -396,7 +396,8 @@ class RealGeocoder:
                         }
                         self.cache[cache_key] = coords
                         return coords
-            except Exception:
+            except Exception as exc:
+                logger.debug("Nominatim geocoding attempt failed: %s", exc)
                 continue
 
         return None
@@ -408,7 +409,7 @@ class RealGeocoder:
             return self.cache[cache_key]
 
         # Check if close to any known gazetteer place (< 3km)
-        for place, data in SDARS_GAZETTEER.items():
+        for _place, data in SDARS_GAZETTEER.items():
             if abs(data['lat'] - lat) < 0.03 and abs(data['lon'] - lon) < 0.03:
                 res = {'name': data['display_name'].split(',')[0], 'display_name': data['display_name'], 'lat': lat, 'lon': lon}
                 self.cache[cache_key] = res
