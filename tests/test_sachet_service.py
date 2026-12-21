@@ -193,8 +193,10 @@ def test_get_cached_sachet_alerts_filters_expired_and_reuses_etag(monkeypatch):
     assert len(res["matched_alerts"]) == 1
     assert res["matched_alerts"][0]["event"] == "Heat Wave"
 
-    # Force TTL expiration and verify If-None-Match returns 304 seamlessly
-    sachet_service._SACHET_CACHE["odisha"]["fetched_at"] = 0.0
+    # Force TTL expiration independent of host uptime (time.monotonic() can be < 600s in CI VMs)
+    sachet_service._SACHET_CACHE["odisha"]["fetched_at"] -= (
+        sachet_service.SACHET_CACHE_TTL_SECONDS + 1.0
+    )
     res2 = asyncio.run(
         sachet_service.get_official_alerts_for_location(20.2961, 85.8245, "Bhubaneswar", timeout=3.0)
     )
