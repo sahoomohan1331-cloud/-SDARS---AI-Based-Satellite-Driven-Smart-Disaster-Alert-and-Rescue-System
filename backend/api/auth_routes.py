@@ -91,7 +91,7 @@ async def login(request: Request, payload: dict = Body(...), db: Session = Depen
 
         demo_code = "123456"
         user.otp_code = _hash_otp(demo_code)
-        user.otp_expiry = datetime.utcnow() + timedelta(minutes=10)
+        user.otp_expiry = datetime.now(timezone.utc) + timedelta(minutes=10)
         user.otp_attempts = 0
         db.commit()
 
@@ -128,7 +128,7 @@ async def login(request: Request, payload: dict = Body(...), db: Session = Depen
         db.refresh(user)
 
     user.otp_code = _hash_otp(raw_otp)
-    user.otp_expiry = datetime.utcnow() + timedelta(minutes=10)
+    user.otp_expiry = datetime.now(timezone.utc) + timedelta(minutes=10)
     user.otp_attempts = 0
     db.commit()
 
@@ -191,12 +191,14 @@ async def verify_otp(request: Request, payload: dict = Body(...), db: Session = 
             detail="Too many failed attempts. This code has been invalidated. Please request a new code."
         )
 
-    # Check expiration (10 minutes)
-    if user.otp_expiry and datetime.utcnow() > user.otp_expiry:
-        user.otp_code = None
-        user.otp_expiry = None
-        db.commit()
-        raise HTTPException(status_code=400, detail="Verification code has expired. Please request a new one.")
+    # Check expiration (10 minutes; handle naive datetimes returned by SQLite)
+    if user.otp_expiry:
+        expiry = user.otp_expiry if user.otp_expiry.tzinfo is not None else user.otp_expiry.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) > expiry:
+            user.otp_code = None
+            user.otp_expiry = None
+            db.commit()
+            raise HTTPException(status_code=400, detail="Verification code has expired. Please request a new one.")
 
     # Validate constant-time hash comparison
     submitted_hash = _hash_otp(otp_str)

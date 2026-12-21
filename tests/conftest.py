@@ -1,6 +1,6 @@
 import os
 
-os.environ.setdefault("JWT_SECRET", "pytest-secret-not-for-prod")
+os.environ.setdefault("JWT_SECRET", "pytest-secret-not-for-prod-32bytes-minimum!")
 
 from datetime import datetime, timedelta, timezone  # noqa: E402
 import jwt  # noqa: E402

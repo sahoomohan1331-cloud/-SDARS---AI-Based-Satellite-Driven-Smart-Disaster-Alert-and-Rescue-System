@@ -139,11 +139,11 @@ class AdvancedAlertSystem:
         self.smtp_server = get_setting('smtp_server', 'SMTP_SERVER', 'smtp.gmail.com')
         self.smtp_port = int(get_setting('smtp_port', 'SMTP_PORT', '587'))
         self.smtp_user = get_setting('smtp_user', 'SMTP_EMAIL', '')
-        self.smtp_password = get_setting('smtp_password', 'SMTP_PASSWORD', '')
+        # Security: SMTP password is env-only and never loaded from plaintext DB rows
+        self.smtp_password = os.getenv('SMTP_PASSWORD', '')
 
-        # Double check: if they are empty strings, fallback to env
+        # Double check: if user is empty string, fallback to env
         if not self.smtp_user: self.smtp_user = os.getenv('SMTP_EMAIL', '')
-        if not self.smtp_password: self.smtp_password = os.getenv('SMTP_PASSWORD', '')
         
         # Update user preferences with alert email
         alert_email = get_setting('alert_email_to', 'ALERT_EMAIL_TO', os.getenv('SMTP_EMAIL', 'admin@sdars.com'))

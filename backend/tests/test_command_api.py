@@ -23,6 +23,11 @@ def test_command_impact():
     assert "infrastructure_at_risk" in data
 
 def test_command_dispatch(admin_headers):
+    from db.database import CommandDispatch, SessionLocal
+
+    before_status = client.get("/api/command/status").json()
+    before_deployed = before_status["resource_counters"]["rescue_teams_deployed"]
+
     payload = {
         "action_type": "DEPLOY_RESCUE_TEAM",
         "target_zone": "Coastal Sector 4",
@@ -35,4 +40,18 @@ def test_command_dispatch(admin_headers):
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "DISPATCH_EXECUTED"
-    assert "dispatch_id" in data
+    dispatch_id = data["dispatch_id"]
+
+    # Confirm dispatch and counter increment are persisted in SQLAlchemy DB (not RAM)
+    after_status = client.get("/api/command/status").json()
+    assert after_status["active_dispatches_count"] >= before_status["active_dispatches_count"] + 1
+    assert after_status["resource_counters"]["rescue_teams_deployed"] == min(
+        before_deployed + 1, after_status["resource_counters"]["total_rescue_teams"]
+    )
+    db = SessionLocal()
+    try:
+        row = db.query(CommandDispatch).filter(CommandDispatch.dispatch_id == dispatch_id).first()
+        assert row is not None
+        assert row.target_zone == "Coastal Sector 4"
+    finally:
+        db.close()

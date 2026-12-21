@@ -217,7 +217,7 @@ async def submit_crowd_report(report: CrowdReportCreate, db: Session = Depends(g
         reporter_id=report.reporter_id,
         is_verified=0,  # Requires authority verification
         photo_url=report.photo_url,
-        timestamp=datetime.utcnow()
+        timestamp=datetime.now(timezone.utc)
     )
     db.add(new_report)
     db.commit()

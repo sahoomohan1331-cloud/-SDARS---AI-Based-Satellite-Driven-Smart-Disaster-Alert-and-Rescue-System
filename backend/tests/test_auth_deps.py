@@ -289,7 +289,7 @@ def test_get_zones_strips_emails_for_non_owner():
 
 
 def test_audit_log_records_admin_action_and_redacts_secrets(admin_headers, _isolated_auth_test_env):
-    """Admin actions write audit_log rows without storing smtp_password values."""
+    """Admin actions write audit_log rows; smtp_password DB writes are rejected without storing values."""
     db = _isolated_auth_test_env()
     before = db.query(AuditLog).count()
     db.close()
@@ -298,9 +298,16 @@ def test_audit_log_records_admin_action_and_redacts_secrets(admin_headers, _isol
     assert resp.status_code == 200
 
     secret_val = "SUPER_SECRET_SMTP_PW_12345"
-    resp2 = client.post(
+    resp_rej = client.post(
         "/api/settings/update",
         json={"smtp_server": "smtp.example.com", "smtp_password": secret_val},
+        headers=admin_headers,
+    )
+    assert resp_rej.status_code == 400
+
+    resp2 = client.post(
+        "/api/settings/update",
+        json={"smtp_server": "smtp.example.com"},
         headers=admin_headers,
     )
     assert resp2.status_code == 200
@@ -308,11 +315,13 @@ def test_audit_log_records_admin_action_and_redacts_secrets(admin_headers, _isol
     db = _isolated_auth_test_env()
     try:
         rows = db.query(AuditLog).all()
-        assert len(rows) >= before + 2
+        assert len(rows) >= before + 3
+        rej_rows = [r for r in rows if r.action == "settings.update.rejected"]
+        assert len(rej_rows) == 1
+        assert secret_val not in str(rej_rows[0].details)
         settings_rows = [r for r in rows if r.action == "settings.update"]
         assert len(settings_rows) == 1
-        assert secret_val not in str(settings_rows[0].details)
-        assert set(settings_rows[0].details["keys_updated"]) == {"smtp_server", "smtp_password"}
+        assert set(settings_rows[0].details["keys_updated"]) == {"smtp_server"}
     finally:
         db.close()
 
@@ -331,16 +340,26 @@ def test_get_settings_requires_auth():
     assert resp.status_code == 401
 
 
-def test_get_settings_redacts_smtp_password(admin_headers, operator_headers):
+def test_get_settings_redacts_smtp_password(admin_headers, operator_headers, monkeypatch):
     sentinel = "SECRET_SMTP_PASSWORD_SENTINEL_XYZ"
-    r = client.post(
+    monkeypatch.setenv("SMTP_PASSWORD", sentinel)
+
+    # Attempting to store smtp_password in DB must be rejected
+    r_reject = client.post(
         "/api/settings/update",
         json={"smtp_server": "smtp.gmail.com", "smtp_password": sentinel},
         headers=admin_headers,
     )
+    assert r_reject.status_code == 400
+
+    r = client.post(
+        "/api/settings/update",
+        json={"smtp_server": "smtp.gmail.com", "smtp_password": ""},
+        headers=admin_headers,
+    )
     assert r.status_code == 200
 
-    # Operator GET -> 200, secret redacted + configured flag
+    # Operator GET -> 200, secret redacted + configured flag from env
     r2 = client.get("/api/settings", headers=operator_headers)
     assert r2.status_code == 200
     assert sentinel not in r2.text, "smtp_password leaked to operator"
@@ -349,19 +368,17 @@ def test_get_settings_redacts_smtp_password(admin_headers, operator_headers):
     assert data.get("smtp_password_configured") is True
     assert data.get("smtp_server") == "smtp.gmail.com"
 
-    # Admin GET -> still redacted (write-only secret)
+    # Admin GET -> still redacted (env-only secret)
     r3 = client.get("/api/settings", headers=admin_headers)
     assert r3.status_code == 200
     assert sentinel not in r3.text, "smtp_password leaked to admin"
     assert r3.json().get("smtp_password") == "***"
     assert r3.json().get("smtp_password_configured") is True
 
-    # Clean up (isolated test DB)
-    client.post(
-        "/api/settings/update",
-        json={"smtp_password": ""},
-        headers=admin_headers,
-    )
+    monkeypatch.delenv("SMTP_PASSWORD", raising=False)
+    r4 = client.get("/api/settings", headers=admin_headers)
+    assert r4.status_code == 200
+    assert r4.json().get("smtp_password_configured") is False
 
 
 def test_get_settings_redacts_alert_email_to_for_operator(admin_headers, operator_headers):

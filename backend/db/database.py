@@ -1,8 +1,11 @@
 import os
 from sqlalchemy import create_engine, Column, Integer, Float, String, Boolean, DateTime, JSON, ForeignKey, text
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker, relationship
+from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 from datetime import datetime, timezone
+
+
+def _utcnow():
+    return datetime.now(timezone.utc)
 
 # Database setup
 # Absolute path to repository root based on __file__ so DB location is independent of working directory
@@ -22,7 +25,7 @@ class PredictionRecord(Base):
     __tablename__ = "predictions"
 
     id = Column(Integer, primary_key=True, index=True)
-    timestamp = Column(DateTime, default=datetime.utcnow)
+    timestamp = Column(DateTime, default=_utcnow)
     location_name = Column(String)
     latitude = Column(Float)
     longitude = Column(Float)
@@ -45,7 +48,7 @@ class AlertRecord(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     prediction_id = Column(Integer, ForeignKey("predictions.id"))
-    timestamp = Column(DateTime, default=datetime.utcnow)
+    timestamp = Column(DateTime, default=_utcnow)
     alert_type = Column(String) # SMS, Email, System
     severity = Column(String)
     recipient = Column(String)
@@ -65,7 +68,7 @@ class Zone(Base):
     recipient_emails = Column(JSON, default=[]) # List of custom emails for this zone
     user_id = Column(String, default="default_user")
     owner_id = Column(Integer, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow)
     is_active = Column(Integer, default=1)
 
 class User(Base):
@@ -78,7 +81,7 @@ class User(Base):
     otp_expiry = Column(DateTime, nullable=True)
     otp_attempts = Column(Integer, default=0) # Track invalid attempts (max 5)
     subscribed_zones = Column(JSON, default=[]) # List of zone IDs
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow)
 
 class SystemSettings(Base):
     __tablename__ = "system_settings"
@@ -86,14 +89,14 @@ class SystemSettings(Base):
     key = Column(String, primary_key=True)
     value = Column(JSON)
     description = Column(String, nullable=True)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
 
 class CrowdReport(Base):
     """Sprint 3: Citizen ground-truth observations"""
     __tablename__ = "crowd_reports"
 
     id = Column(Integer, primary_key=True, index=True)
-    timestamp = Column(DateTime, default=datetime.utcnow)
+    timestamp = Column(DateTime, default=_utcnow)
     latitude = Column(Float)
     longitude = Column(Float)
     location_name = Column(String, nullable=True)
@@ -109,7 +112,7 @@ class RiverGauge(Base):
     __tablename__ = "river_gauges"
 
     id = Column(Integer, primary_key=True, index=True)
-    timestamp = Column(DateTime, default=datetime.utcnow)
+    timestamp = Column(DateTime, default=_utcnow)
     station_name = Column(String)
     latitude = Column(Float)
     longitude = Column(Float)
@@ -131,7 +134,7 @@ class Resource(Base):
     current_occupancy = Column(Integer, default=0)
     status = Column(String, default="AVAILABLE")  # AVAILABLE, FULL, DAMAGED, OFFLINE
     contact_info = Column(String, nullable=True)
-    last_updated = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    last_updated = Column(DateTime, default=_utcnow, onupdate=_utcnow)
 
 class HistoricalDisaster(Base):
     """Sprint 5: Past disaster events for frequency analysis & benchmarking"""
@@ -165,6 +168,30 @@ class RoadStatus(Base):
     detour = Column(String, nullable=True)
     source = Column(String, default="field_report")  # field_report, baseline_corridor
     timestamp = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class CommandDispatch(Base):
+    """Persistent tactical command dispatch record (replaces in-memory RAM state)."""
+    __tablename__ = "command_dispatches"
+
+    id = Column(Integer, primary_key=True, index=True)
+    dispatch_id = Column(String, unique=True, index=True, nullable=False)
+    action_type = Column(String, nullable=False)
+    target_zone = Column(String, nullable=False)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    commander_id = Column(String, nullable=True)
+    notes = Column(String, nullable=True)
+    status = Column(String, default="EXECUTING")
+    timestamp = Column(DateTime(timezone=True), default=_utcnow, index=True)
+
+
+class CommandCounter(Base):
+    """Persistent emergency response resource counters."""
+    __tablename__ = "command_counters"
+
+    key = Column(String, primary_key=True)
+    value = Column(Integer, nullable=False, default=0)
 
 
 class AuditLog(Base):

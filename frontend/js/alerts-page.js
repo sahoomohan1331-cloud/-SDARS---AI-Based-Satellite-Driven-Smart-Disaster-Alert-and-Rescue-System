@@ -719,7 +719,7 @@ async function openSettingsModal() {
         if (response.ok) {
             const settings = await response.json();
             // Fill form (skip redacted placeholders so saving never overwrites real values)
-            const fields = ['smtp_server', 'smtp_port', 'smtp_user', 'smtp_password', 'alert_email_to'];
+            const fields = ['smtp_server', 'smtp_port', 'smtp_user', 'alert_email_to'];
             fields.forEach(field => {
                 if (settings[field] && settings[field] !== '***') {
                     document.getElementById(field).value = settings[field];
@@ -742,7 +742,6 @@ async function saveSettings(event) {
         smtp_server: document.getElementById('smtp_server').value,
         smtp_port: parseInt(document.getElementById('smtp_port').value),
         smtp_user: document.getElementById('smtp_user').value,
-        smtp_password: document.getElementById('smtp_password').value,
         alert_email_to: document.getElementById('alert_email_to').value
     };
 

@@ -2,6 +2,7 @@
 FastAPI REST API Server - RELOAD BUMP
 Provides endpoints for the frontend to access AI predictions
 """
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, BackgroundTasks, Depends, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -48,11 +49,39 @@ from api.command_routes import router as command_router
 from api.prediction_routes import router as prediction_router
 from api.events_routes import router as events_router
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    print("[+] System Startup: Database initialized.")
+    try:
+        from services.gdacs_service import get_cached_gdacs_events
+        from services.sachet_service import get_cached_sachet_alerts
+
+        async def _warm_gdacs():
+            try:
+                await get_cached_gdacs_events(timeout=5.0)
+            except Exception as warm_err:
+                logger.warning("GDACS pre-warm failed: %s", warm_err)
+
+        async def _warm_sachet():
+            try:
+                await get_cached_sachet_alerts(scope="odisha", timeout=5.0)
+            except Exception as warm_err:
+                logger.warning("SACHET pre-warm failed: %s", warm_err)
+
+        asyncio.create_task(_warm_gdacs())
+        asyncio.create_task(_warm_sachet())
+    except Exception as e:
+        logger.warning("External feed pre-warm setup failed: %s", e)
+    yield
+
+
 # Initialize FastAPI
 app = FastAPI(
     title="SDARS - Smart Disaster Alert & Rescue System",
     description="Japan-Inspired Intelligent Multi-Hazard Command & Decision Support System",
-    version="2.0.0"
+    version="2.0.0",
+    lifespan=lifespan,
 )
 app.state.limiter = limiter
 
@@ -90,31 +119,6 @@ weather_collector = WeatherDataCollector()
 satellite_collector = SatelliteDataCollector()
 predictor = MultiModalPredictor()
 physics_engine = physics_predictor
-
-@app.on_event("startup")
-async def startup_event():
-    init_db()
-    print("[+] System Startup: Database initialized.")
-    try:
-        from services.gdacs_service import get_cached_gdacs_events
-        from services.sachet_service import get_cached_sachet_alerts
-
-        async def _warm_gdacs():
-            try:
-                await get_cached_gdacs_events(timeout=5.0)
-            except Exception as warm_err:
-                logger.warning("GDACS pre-warm failed: %s", warm_err)
-
-        async def _warm_sachet():
-            try:
-                await get_cached_sachet_alerts(scope="odisha", timeout=5.0)
-            except Exception as warm_err:
-                logger.warning("SACHET pre-warm failed: %s", warm_err)
-
-        asyncio.create_task(_warm_gdacs())
-        asyncio.create_task(_warm_sachet())
-    except Exception as e:
-        logger.warning("External feed pre-warm setup failed: %s", e)
 
 # Pydantic models
 class Location(BaseModel):
@@ -156,13 +160,18 @@ async def get_settings(
         k_low = k.lower()
         is_secret = any(tok in k_low for tok in ("password", "secret", "token", "key"))
         if is_secret:
-            out[k] = "***"
-            out[f"{k}_configured"] = bool(s.value)
+            # Never expose DB values for secrets (smtp_password status is reported from env below)
+            if k_low != "smtp_password":
+                out[k] = "***"
+                out[f"{k}_configured"] = bool(s.value)
         elif k == "alert_email_to" and not is_admin:
             out[k] = "***"
             out[f"{k}_configured"] = bool(s.value)
         else:
             out[k] = s.value
+    # Security: smtp_password is env-only and always redacted on read
+    out["smtp_password"] = "***"
+    out["smtp_password_configured"] = bool(os.getenv("SMTP_PASSWORD"))
     return out
 
 @app.post("/api/settings/update")
@@ -172,10 +181,27 @@ async def update_settings(
     db: Session = Depends(get_db),
     _user=Depends(require_admin),
 ):
-    """Update system configuration dynamically (admin only)."""
+    """Update system configuration dynamically (admin only; smtp_password is env-only)."""
     from db.database import SystemSettings
     
     update_data = request.model_dump(exclude_unset=True)
+    # Refuse storing SMTP credentials in plaintext inside system_settings
+    if update_data.get("smtp_password"):
+        log_audit(
+            db,
+            _user,
+            "settings.update.rejected",
+            target_type="settings",
+            details={"keys_attempted": sorted(update_data.keys()), "reason": "smtp_password_env_only"},
+            status="denied",
+            request=http_request,
+        )
+        raise HTTPException(
+            status_code=400,
+            detail="smtp_password must be configured via the SMTP_PASSWORD environment variable and cannot be stored in the database.",
+        )
+    update_data.pop("smtp_password", None)
+
     for key, value in update_data.items():
         setting = db.query(SystemSettings).filter(SystemSettings.key == key).first()
         if setting:
@@ -187,7 +213,7 @@ async def update_settings(
     db.commit()
     # Refresh the advanced alert system instance
     advanced_alert_system.load_settings_from_db(db)
-    # Security: log key names only, never secret values such as smtp_password
+    # Security: log key names only, never secret values
     log_audit(
         db,
         _user,
