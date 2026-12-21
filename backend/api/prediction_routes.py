@@ -22,6 +22,7 @@ from services.exposure_vulnerability import exposure_engine
 from services.terrain_service import terrain_service
 from services.gdacs_service import get_cyclone_summary_for_location, _haversine_km
 from services.sachet_service import get_official_alerts_for_location
+from services.spei_service import get_spei_summary_for_location
 
 router = APIRouter(prefix="", tags=["Core Predictions"])
 
@@ -272,6 +273,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                 get_official_alerts_for_location(lat, lon, name, timeout=3.0),
                 "sachet_official_alerts",
             ),
+            run_safe(get_spei_summary_for_location, lat, lon, timeout=5.0),
         )
         
         current_weather = results[0]
@@ -296,6 +298,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
             "expired_omitted": 0,
             "matched_alerts": [],
         }
+        spei_summary = results[8]
 
         if not current_weather:
             logger.warning("Weather API timeout for %s. Using fallback.", name)
@@ -314,6 +317,8 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
             current_weather.setdefault("slope", None)
             current_weather["slope_available"] = False
         current_weather["terrain_source"] = terrain_profile.get("terrain_source", "Unavailable Offline")
+        if spei_summary is not None:
+            current_weather["spei"] = spei_summary
         if current_weather.get("elevation") is None and terrain_profile.get("elevation_m") is not None:
             current_weather["elevation"] = terrain_profile["elevation_m"]
         
@@ -612,6 +617,25 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
         raise http_e
     except Exception as e:
         _log_and_raise(e, "CRITICAL PREDICTION ERROR", detail="Prediction error")
+
+
+@router.get("/api/drought/spei")
+async def get_drought_spei(lat: float, lon: float):
+    """Return cached FAO-56 Penman-Monteith SPEI-1 / SPEI-3 summary for a coordinate."""
+    import asyncio
+    summary = await asyncio.to_thread(get_spei_summary_for_location, lat, lon, 6.0)
+    if summary is None:
+        return {
+            "source": "unavailable",
+            "spei_1": None,
+            "spei_3": None,
+            "spei_class": None,
+            "water_balance_30d_mm": None,
+            "water_balance_90d_mm": None,
+            "baseline_years": 0,
+            "location": {"lat": lat, "lon": lon},
+        }
+    return summary
 
 
 @router.get("/api/alerts/official")

@@ -908,10 +908,42 @@ class MultiModalPredictor:
         else:
             final_score = 0.45 if (ndvi_mean is not None and ndvi_mean < 0.18) else 0.05
 
+        spei_info = current_weather.get('spei') if isinstance(current_weather.get('spei'), dict) else {}
+        raw_spei_1 = spei_info.get('spei_1')
+        raw_spei_3 = spei_info.get('spei_3')
+        spei_1: Optional[float] = float(raw_spei_1) if raw_spei_1 is not None and pd.notna(raw_spei_1) else None
+        spei_3: Optional[float] = float(raw_spei_3) if raw_spei_3 is not None and pd.notna(raw_spei_3) else None
+        spei_class: Optional[str] = spei_info.get('spei_class')
+        wb_30d = spei_info.get('water_balance_30d_mm')
+        wb_90d = spei_info.get('water_balance_90d_mm')
+        spei_years = spei_info.get('baseline_years')
+        spei_source = (
+            str(spei_info.get('source'))
+            if (spei_1 is not None or spei_3 is not None) and spei_info.get('source')
+            else 'unavailable'
+        )
+
+        if spei_1 is not None:
+            yr_note = f" vs {spei_years}-yr seasonal baseline" if spei_years else ""
+            reasons.append(f"FAO-56 SPEI-1: {spei_1:.2f} ({spei_class or 'COMPUTED'}{yr_note})")
+        if spei_3 is not None:
+            reasons.append(f"FAO-56 SPEI-3: {spei_3:.2f} (90-day water balance)")
+
         is_already_dry = (
             (sm is not None and sm < 0.25)
             or (precip_30d is not None and precip_30d < 20.0)
+            or (spei_1 is not None and spei_1 <= -1.0)
+            or (spei_3 is not None and spei_3 <= -1.0)
         )
+        # Upgrade score transparently when standardized SPEI confirms severe dryness
+        worst_spei = min([v for v in (spei_1, spei_3) if v is not None], default=None)
+        if worst_spei is not None:
+            if worst_spei <= -2.0:
+                final_score = max(final_score, 0.85)
+            elif worst_spei <= -1.5:
+                final_score = max(final_score, 0.60)
+            elif worst_spei <= -1.0:
+                final_score = max(final_score, 0.35)
         if anomaly_7d > 5.0 and is_already_dry:
             final_score = min(1.0, final_score + 0.10)
             reasons.append(
@@ -930,6 +962,13 @@ class MultiModalPredictor:
             'soil_moisture': round(sm_out, 3),
             'precip_sum_30d': round(precip_30d, 1) if precip_30d is not None else None,
             'ndvi_mean': round(ndvi_mean, 3) if ndvi_mean is not None else None,
+            'spei_1': round(spei_1, 2) if spei_1 is not None else None,
+            'spei_3': round(spei_3, 2) if spei_3 is not None else None,
+            'spei_class': spei_class,
+            'water_balance_30d_mm': round(float(wb_30d), 1) if wb_30d is not None else None,
+            'water_balance_90d_mm': round(float(wb_90d), 1) if wb_90d is not None else None,
+            'spei_baseline_years': spei_years if (spei_1 is not None or spei_3 is not None) else None,
+            'spei_source': spei_source,
             'features_used': 10,
             **self._get_verified_metrics_meta('drought'),
         }

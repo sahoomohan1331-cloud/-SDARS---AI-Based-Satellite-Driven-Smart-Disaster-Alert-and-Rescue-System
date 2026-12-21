@@ -275,6 +275,11 @@ def test_official_alerts_endpoint_and_predict_attach(monkeypatch):
             "terrain_source": "TestMock",
         },
     )
+    monkeypatch.setattr(
+        prediction_routes,
+        "get_spei_summary_for_location",
+        lambda *a, **kw: None,
+    )
     prediction_routes.PREDICTION_CACHE.clear()
     client = TestClient(app)
 
