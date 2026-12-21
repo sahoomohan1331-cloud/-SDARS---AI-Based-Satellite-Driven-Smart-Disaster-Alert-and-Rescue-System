@@ -978,8 +978,9 @@ class MultiModalPredictor:
                                 weather_changes: Dict,
                                 features: Optional[pd.DataFrame] = None) -> Dict:
         """
-        HIGH-ACCURACY: Geotechnical Slope Stability & Landslide Prediction
-        Fuses Hill Slope Relief + Ground Regolith Saturation + Triggering Rainfall Burst + Trained ML Model
+        Geotechnical Slope Stability & Landslide Assessment
+        Combines DEM slope + soil moisture + rainfall triggers, plus cached
+        NASA LHASA v2 (XGBoost NRT) probability when synced locally.
         """
         reasons = []
         if features is None:
@@ -1058,6 +1059,26 @@ class MultiModalPredictor:
             else:
                 final_score = 0.08
 
+        lhasa_info = current_weather.get('lhasa') if isinstance(current_weather.get('lhasa'), dict) else {}
+        lhasa_status = lhasa_info.get('status') or 'not_synced'
+        raw_lhasa_p = lhasa_info.get('probability')
+        lhasa_prob: Optional[float] = (
+            float(raw_lhasa_p)
+            if (lhasa_status == 'ok' and raw_lhasa_p is not None and pd.notna(raw_lhasa_p))
+            else None
+        )
+        lhasa_class = lhasa_info.get('risk_class') if lhasa_prob is not None else None
+        lhasa_date = lhasa_info.get('data_date')
+        lhasa_source = str(lhasa_info.get('source')) if lhasa_prob is not None and lhasa_info.get('source') else 'unavailable'
+
+        if lhasa_prob is not None:
+            reasons.insert(
+                0,
+                f"NASA LHASA v2 (XGBoost NRT): p={lhasa_prob:.3f} ({lhasa_class or 'OK'}, {lhasa_date or 'latest'})",
+            )
+            if lhasa_prob >= 0.1:
+                final_score = max(final_score, lhasa_prob)
+
         if not reasons:
             reasons.append("Slope angle and subterranean moisture equilibrium stable")
 
@@ -1069,6 +1090,11 @@ class MultiModalPredictor:
             'elevation_m': round(elev, 1),
             'slope_deg': slope_deg,
             'terrain_source': terrain_source,
+            'lhasa_probability': round(lhasa_prob, 4) if lhasa_prob is not None else None,
+            'lhasa_risk_class': lhasa_class,
+            'lhasa_status': lhasa_status,
+            'lhasa_date': lhasa_date,
+            'lhasa_source': lhasa_source,
             'features_used': 13,
             **meta,
         }

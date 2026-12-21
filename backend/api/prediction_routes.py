@@ -23,6 +23,7 @@ from services.terrain_service import terrain_service
 from services.gdacs_service import get_cyclone_summary_for_location, _haversine_km
 from services.sachet_service import get_official_alerts_for_location
 from services.spei_service import get_spei_summary_for_location
+from services.lhasa_service import get_lhasa_hazard
 
 router = APIRouter(prefix="", tags=["Core Predictions"])
 
@@ -319,6 +320,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
         current_weather["terrain_source"] = terrain_profile.get("terrain_source", "Unavailable Offline")
         if spei_summary is not None:
             current_weather["spei"] = spei_summary
+        current_weather["lhasa"] = get_lhasa_hazard(lat, lon)
         if current_weather.get("elevation") is None and terrain_profile.get("elevation_m") is not None:
             current_weather["elevation"] = terrain_profile["elevation_m"]
         
@@ -617,6 +619,12 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
         raise http_e
     except Exception as e:
         _log_and_raise(e, "CRITICAL PREDICTION ERROR", detail="Prediction error")
+
+
+@router.get("/api/landslide/lhasa")
+async def get_landslide_lhasa(lat: float, lon: float):
+    """Return cached NASA LHASA v2 (XGBoost NRT) landslide probability for a coordinate."""
+    return get_lhasa_hazard(lat, lon)
 
 
 @router.get("/api/drought/spei")
