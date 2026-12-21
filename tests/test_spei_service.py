@@ -1,5 +1,6 @@
 import math
 import sys
+from collections import OrderedDict
 from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -13,6 +14,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 from ai_models.multi_modal_predictor import MultiModalPredictor  # noqa: E402
 from api import prediction_routes  # noqa: E402
+from api.rate_limit import limiter  # noqa: E402
 from api.server import app  # noqa: E402
 from services import spei_service  # noqa: E402
 
@@ -164,3 +166,75 @@ def test_spei_endpoint_and_cache(monkeypatch):
     r2 = client.get("/api/drought/spei", params={"lat": 20.2961, "lon": 85.8245})
     assert r2.status_code == 200
     assert len(calls) == 2
+
+
+def test_spei_route_is_rate_limited(monkeypatch):
+    """20/minute limit — send 25 rapid requests, expect at least one 429."""
+    monkeypatch.setattr(
+        prediction_routes,
+        "get_spei_summary_for_location",
+        lambda lat, lon, timeout=6.0: {
+            "source": "open_meteo_fao56",
+            "spei_1": -0.2,
+            "spei_3": 0.1,
+            "spei_class": "NEAR_NORMAL",
+            "water_balance_30d_mm": -10.0,
+            "water_balance_90d_mm": 5.0,
+            "baseline_years": 5,
+            "location": {"lat": lat, "lon": lon},
+        },
+    )
+    limiter.reset()
+    client = TestClient(app)
+    seen_429 = False
+    try:
+        for _ in range(25):
+            resp = client.get("/api/drought/spei", params={"lat": 20.2961, "lon": 85.8245})
+            if resp.status_code == 429:
+                seen_429 = True
+                assert "Rate limit exceeded" in resp.json().get("detail", "")
+                break
+    finally:
+        limiter.reset()
+    assert seen_429, "SPEI rate limit did not trigger within 25 requests"
+
+
+def test_spei_cache_evicts_oldest_beyond_limit(monkeypatch):
+    """OrderedDict LRU cache evicts oldest entries when exceeding SPEI_CACHE_MAX_ENTRIES."""
+    spei_service._SPEI_CACHE.clear()
+    assert isinstance(spei_service._SPEI_CACHE, OrderedDict)
+    dates, precip, et0 = _build_synthetic_years(years=6, current_deficit=0.0)
+
+    def fake_get(url, params=None, timeout=None):
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.raise_for_status = MagicMock()
+        if "archive-api" in url:
+            resp.json.return_value = {
+                "daily": {
+                    "time": dates[:-10],
+                    "precipitation_sum": precip[:-10],
+                    "et0_fao_evapotranspiration": et0[:-10],
+                }
+            }
+        else:
+            resp.json.return_value = {
+                "daily": {
+                    "time": dates[-20:],
+                    "precipitation_sum": precip[-20:],
+                    "et0_fao_evapotranspiration": et0[-20:],
+                }
+            }
+        return resp
+
+    monkeypatch.setattr(spei_service.requests, "get", fake_get)
+    total = spei_service.SPEI_CACHE_MAX_ENTRIES + 5
+    for idx in range(total):
+        lat = round(10.0 + idx * 0.1, 1)
+        spei_service.get_spei_summary_for_location(lat, 80.0, timeout=2.0)
+
+    assert len(spei_service._SPEI_CACHE) == spei_service.SPEI_CACHE_MAX_ENTRIES
+    assert (10.0, 80.0) not in spei_service._SPEI_CACHE
+    assert (10.4, 80.0) not in spei_service._SPEI_CACHE
+    assert (10.5, 80.0) in spei_service._SPEI_CACHE
+    spei_service._SPEI_CACHE.clear()

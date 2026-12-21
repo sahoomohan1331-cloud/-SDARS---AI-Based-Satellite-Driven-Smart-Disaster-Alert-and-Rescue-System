@@ -594,7 +594,7 @@ def test_fire_rule_ndvi_missing_defaults_to_allow():
 
 
 def test_primary_predictor_present():
-    """Plan A-1: /api/predict returns primary_predictor for feed-backed hazards."""
+    """Plan A-1 + FIX-P1: /api/predict returns primary_predictor for feed-backed hazards."""
     resp = client.post(
         "/api/predict",
         json={"lat": 18.5, "lon": 107.75, "name": "Test"},
@@ -603,14 +603,19 @@ def test_primary_predictor_present():
     data = resp.json()
     assert "primary_predictor" in data
     pp = data["primary_predictor"]
-    for h in ("cyclone", "flood", "fire", "storm_surge"):
+    for h in ("cyclone", "flood", "fire", "storm_surge", "landslide"):
         assert h in pp, f"{h} must be present in primary_predictor"
         entry = pp[h]
-        assert entry["source"] in ("GDACS", "GloFAS", "NASA FIRMS")
+        assert entry["source"] in (
+            "GDACS",
+            "GloFAS",
+            "NASA FIRMS",
+            "NASA LHASA v2 (XGBoost NRT)",
+        )
         assert entry["confidence"] in (
             "high", "medium", "low", "unavailable"
         )
-    for non_feed in ("heatwave", "drought", "landslide", "lightning"):
+    for non_feed in ("heatwave", "drought", "lightning"):
         assert non_feed not in pp, f"{non_feed} should not be in primary_predictor"
     assert data["cyclone"]["method"] == "rule"
     assert data["cyclone"]["experimental"] is True

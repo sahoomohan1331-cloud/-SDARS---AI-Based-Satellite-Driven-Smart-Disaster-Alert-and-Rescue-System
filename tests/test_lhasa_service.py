@@ -13,6 +13,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 from ai_models.multi_modal_predictor import MultiModalPredictor  # noqa: E402
 from api import prediction_routes  # noqa: E402
+from api.rate_limit import limiter  # noqa: E402
 from api.server import app  # noqa: E402
 from services import lhasa_service  # noqa: E402
 
@@ -131,3 +132,171 @@ def test_landslide_lhasa_endpoint(monkeypatch):
     assert r.status_code == 200
     assert r.json()["status"] == "not_synced"
     assert r.json()["probability"] is None
+
+
+def _mock_predict_dependencies(monkeypatch):
+    monkeypatch.setattr(
+        prediction_routes.weather_collector,
+        "get_current_weather",
+        lambda lat, lon: {
+            "temperature": 26.0,
+            "humidity": 75.0,
+            "pressure": 1010.0,
+            "wind_speed": 10.0,
+            "soil_moisture": 0.25,
+            "rain_1h": 2.0,
+            "elevation": 180.0,
+            "weather_condition": "Cloudy",
+            "location": {"lat": lat, "lon": lon},
+            "source": "TestMock",
+        },
+    )
+    monkeypatch.setattr(
+        prediction_routes.weather_collector,
+        "get_historical_weather",
+        lambda lat, lon, days_back=30: pd.DataFrame(),
+    )
+    monkeypatch.setattr(
+        prediction_routes.satellite_collector,
+        "get_nasa_firms_data",
+        lambda lat, lon, radius_km=50: [],
+    )
+    monkeypatch.setattr(
+        prediction_routes.satellite_collector,
+        "get_real_satellite_data",
+        lambda lat, lon: {
+            "source": "TestMock",
+            "data_quality": "LIVE_TELEMETRY",
+            "indices": {"ndvi": None, "ndwi": None},
+            "analysis": {"thermal": {"hotspot_count": 0, "fire_risk": "LOW"}},
+        },
+    )
+    monkeypatch.setattr(
+        prediction_routes.real_shelter_finder,
+        "get_nearest_shelters",
+        lambda *a, **kw: [],
+    )
+    monkeypatch.setattr(
+        prediction_routes.terrain_service,
+        "get_terrain_profile",
+        lambda *a, **kw: {
+            "elevation_m": 180.0,
+            "slope_deg": 12.0,
+            "slope_available": True,
+            "terrain_source": "TestMock",
+        },
+    )
+
+    async def _fake_gdacs(*a, **kw):
+        return None
+
+    async def _fake_sachet(*a, **kw):
+        return {
+            "source": "NDMA SACHET (CAP v1.2)",
+            "coverage": "india",
+            "status": "ok",
+            "active_alert_count": 0,
+            "expired_omitted": 0,
+            "matched_alerts": [],
+        }
+
+    monkeypatch.setattr(prediction_routes, "get_cyclone_summary_for_location", _fake_gdacs)
+    monkeypatch.setattr(prediction_routes, "get_official_alerts_for_location", _fake_sachet)
+    monkeypatch.setattr(prediction_routes, "get_spei_summary_for_location", lambda *a, **kw: None)
+
+
+def test_landslide_response_has_primary_predictor_when_lhasa_ok(monkeypatch):
+    _mock_predict_dependencies(monkeypatch)
+    monkeypatch.setattr(
+        prediction_routes,
+        "get_lhasa_hazard",
+        lambda lat, lon: {
+            "source": "nasa_lhasa_nrt_xgboost",
+            "model": "NASA LHASA v2 (XGBoost NRT)",
+            "status": "ok",
+            "probability": 0.72,
+            "risk_class": "HIGH",
+            "data_date": "20261220T0000",
+            "location": {"lat": lat, "lon": lon},
+        },
+    )
+    prediction_routes.PREDICTION_CACHE.clear()
+    limiter.reset()
+    client = TestClient(app)
+    resp = client.post(
+        "/api/predict",
+        json={"lat": 20.5, "lon": 84.5, "name": "LHASA-Test-OK"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    ls_pp = data["primary_predictor"]["landslide"]
+    assert ls_pp["source"] == "NASA LHASA v2 (XGBoost NRT)"
+    assert ls_pp["confidence"] == "high"
+    assert ls_pp["data"]["probability"] == 0.72
+    assert ls_pp["data"]["risk_class"] == "HIGH"
+    assert ls_pp["data"]["date"] == "20261220T0000"
+    assert ls_pp["data"]["status"] == "ok"
+    assert ls_pp["data"]["source_url"] == "https://gpm.nasa.gov/landslides/projects.html"
+    assert data["landslide"]["method"] == "external_ml"
+    assert data["landslide"]["lhasa_applied"] is True
+    assert "external validated landslide model override" in data["landslide"]["reasons"][0]
+
+
+def test_landslide_response_method_rule_when_lhasa_unavailable(monkeypatch):
+    _mock_predict_dependencies(monkeypatch)
+    monkeypatch.setattr(
+        prediction_routes,
+        "get_lhasa_hazard",
+        lambda lat, lon: {
+            "source": "unavailable",
+            "model": "NASA LHASA v2 (XGBoost NRT)",
+            "status": "not_synced",
+            "probability": None,
+            "risk_class": None,
+            "data_date": None,
+            "location": {"lat": lat, "lon": lon},
+        },
+    )
+    prediction_routes.PREDICTION_CACHE.clear()
+    limiter.reset()
+    client = TestClient(app)
+    resp = client.post(
+        "/api/predict",
+        json={"lat": 20.6, "lon": 84.6, "name": "LHASA-Test-Unsynced"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["landslide"]["method"] == "rule"
+    assert data["landslide"]["lhasa_applied"] is False
+    ls_pp = data["primary_predictor"]["landslide"]
+    assert ls_pp["source"] == "NASA LHASA v2 (XGBoost NRT)"
+    assert ls_pp["confidence"] == "unavailable"
+    assert ls_pp["data"] is None
+
+
+def test_primary_predictor_landslide_confidence_mapping():
+    assert prediction_routes._landslide_confidence(0.9, "ok") == "high"
+    assert prediction_routes._landslide_confidence(0.5, "ok") == "medium"
+    assert prediction_routes._landslide_confidence(0.2, "ok") == "low"
+    for bad_status in ("not_synced", "stale", "no_data"):
+        assert prediction_routes._landslide_confidence(0.9, bad_status) == "unavailable"
+    assert prediction_routes._landslide_confidence(None, "ok") == "unavailable"
+
+    pp_high = prediction_routes._build_primary_predictor(
+        None, {}, None, 20.5, 84.5, 180.0,
+        lhasa_info={"status": "ok", "probability": 0.9, "risk_class": "HIGH", "data_date": "20261220T0000"},
+    )
+    assert pp_high["landslide"]["confidence"] == "high"
+    assert pp_high["landslide"]["data"]["probability"] == 0.9
+
+    pp_med = prediction_routes._build_primary_predictor(
+        None, {}, None, 20.5, 84.5, 180.0,
+        lhasa_info={"status": "ok", "probability": 0.5, "risk_class": "MODERATE", "data_date": "20261220T0000"},
+    )
+    assert pp_med["landslide"]["confidence"] == "medium"
+
+    pp_low = prediction_routes._build_primary_predictor(
+        None, {}, None, 20.5, 84.5, 180.0,
+        lhasa_info={"status": "ok", "probability": 0.2, "risk_class": "LOW", "data_date": "20261220T0000"},
+    )
+    assert pp_low["landslide"]["confidence"] == "low"

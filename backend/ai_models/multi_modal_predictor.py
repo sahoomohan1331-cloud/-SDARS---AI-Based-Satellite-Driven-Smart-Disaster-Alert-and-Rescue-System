@@ -1006,6 +1006,8 @@ class MultiModalPredictor:
                 'slope_deg': slope_deg,
                 'terrain_source': terrain_source,
                 'features_used': 13,
+                'method': 'rule',
+                'lhasa_applied': False,
                 **meta,
             }
 
@@ -1020,6 +1022,8 @@ class MultiModalPredictor:
                 'slope_deg': slope_deg,
                 'terrain_source': terrain_source,
                 'features_used': 13,
+                'method': 'rule',
+                'lhasa_applied': False,
                 **meta,
             }
 
@@ -1071,13 +1075,20 @@ class MultiModalPredictor:
         lhasa_date = lhasa_info.get('data_date')
         lhasa_source = str(lhasa_info.get('source')) if lhasa_prob is not None and lhasa_info.get('source') else 'unavailable'
 
-        if lhasa_prob is not None:
+        lhasa_applied = False
+        if lhasa_prob is not None and lhasa_prob >= 0.1 and lhasa_prob >= final_score:
+            final_score = lhasa_prob
+            lhasa_applied = True
+            reasons.insert(
+                0,
+                f"NASA LHASA v2 (XGBoost NRT): probability {lhasa_prob:.2f} "
+                f"— external validated landslide model override",
+            )
+        elif lhasa_prob is not None:
             reasons.insert(
                 0,
                 f"NASA LHASA v2 (XGBoost NRT): p={lhasa_prob:.3f} ({lhasa_class or 'OK'}, {lhasa_date or 'latest'})",
             )
-            if lhasa_prob >= 0.1:
-                final_score = max(final_score, lhasa_prob)
 
         if not reasons:
             reasons.append("Slope angle and subterranean moisture equilibrium stable")
@@ -1095,6 +1106,8 @@ class MultiModalPredictor:
             'lhasa_status': lhasa_status,
             'lhasa_date': lhasa_date,
             'lhasa_source': lhasa_source,
+            'method': 'external_ml' if lhasa_applied else 'rule',
+            'lhasa_applied': lhasa_applied,
             'features_used': 13,
             **meta,
         }

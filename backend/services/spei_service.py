@@ -18,9 +18,13 @@ the upstream feed is unavailable, fields are returned as None (never fabricated)
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
+import threading
 import time
+import weakref
+from collections import OrderedDict
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -31,11 +35,25 @@ logger = logging.getLogger("orion.spei")
 OPEN_METEO_ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 SPEI_CACHE_TTL_SECONDS = 86400  # 24 hours
+SPEI_CACHE_MAX_ENTRIES = 200
 SPEI_BASELINE_YEARS = 5  # 10-yr timed out (>10s); 5-yr completes in ~3.5s with ~155 seasonal samples
 SEASONAL_HALF_WINDOW_DAYS = 15
 MIN_BASELINE_SAMPLES = 20
 
-_SPEI_CACHE: Dict[Tuple[float, float], Dict[str, Any]] = {}
+_SPEI_CACHE: "OrderedDict[Tuple[float, float], Dict[str, Any]]" = OrderedDict()
+_SYNC_CACHE_LOCK = threading.Lock()
+_LOOP_LOCKS: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _get_cache_lock() -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    lock = _LOOP_LOCKS.get(loop)
+    if lock is None:
+        lock = asyncio.Lock()
+        _LOOP_LOCKS[loop] = lock
+    return lock
 
 
 def norm_ppf(p: float) -> float:
@@ -261,9 +279,11 @@ def get_spei_summary_for_location(
     and return cached SPEI-1 / SPEI-3 summary for (lat, lon).
     """
     cache_key = (round(float(lat), 1), round(float(lon), 1))
-    cached = _SPEI_CACHE.get(cache_key)
-    if cached and (time.monotonic() - cached["fetched_at"]) < SPEI_CACHE_TTL_SECONDS:
-        return cached["payload"]
+    with _SYNC_CACHE_LOCK:
+        cached = _SPEI_CACHE.get(cache_key)
+        if cached and (time.monotonic() - cached["fetched_at"]) < SPEI_CACHE_TTL_SECONDS:
+            _SPEI_CACHE.move_to_end(cache_key)
+            return cached["payload"]
 
     today = datetime.now(timezone.utc).date()
     start_date = (today - timedelta(days=365 * SPEI_BASELINE_YEARS + 95)).isoformat()
@@ -308,11 +328,27 @@ def get_spei_summary_for_location(
         payload = compute_spei_from_series(dates, precip, et0)
         payload["location"] = {"lat": lat, "lon": lon}
         payload["fetched_at"] = datetime.now(timezone.utc).isoformat()
-        _SPEI_CACHE[cache_key] = {
-            "fetched_at": time.monotonic(),
-            "payload": payload,
-        }
+        with _SYNC_CACHE_LOCK:
+            _SPEI_CACHE[cache_key] = {
+                "fetched_at": time.monotonic(),
+                "payload": payload,
+            }
+            _SPEI_CACHE.move_to_end(cache_key)
+            while len(_SPEI_CACHE) > SPEI_CACHE_MAX_ENTRIES:
+                _SPEI_CACHE.popitem(last=False)
         return payload
     except Exception as exc:
         logger.warning("SPEI Open-Meteo fetch failed for (%.2f, %.2f): %s", lat, lon, exc)
         return cached["payload"] if cached else None
+
+
+async def get_cached_spei_summary(
+    lat: float,
+    lon: float,
+    timeout: float = 5.0,
+    fetch_fn=None,
+) -> Optional[Dict[str, Any]]:
+    """Serialize cold SPEI fetches per event loop to prevent upstream stampedes."""
+    fn = fetch_fn if fetch_fn is not None else get_spei_summary_for_location
+    async with _get_cache_lock():
+        return await asyncio.to_thread(fn, lat, lon, timeout)

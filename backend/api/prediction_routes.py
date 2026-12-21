@@ -22,7 +22,7 @@ from services.exposure_vulnerability import exposure_engine
 from services.terrain_service import terrain_service
 from services.gdacs_service import get_cyclone_summary_for_location, _haversine_km
 from services.sachet_service import get_official_alerts_for_location
-from services.spei_service import get_spei_summary_for_location
+from services.spei_service import get_cached_spei_summary, get_spei_summary_for_location
 from services.lhasa_service import get_lhasa_hazard
 
 router = APIRouter(prefix="", tags=["Core Predictions"])
@@ -79,6 +79,18 @@ def _surge_confidence(summary: Dict[str, Any], coastal_elev: Optional[float]) ->
     return "medium"
 
 
+def _landslide_confidence(
+    probability: Optional[float], status: Optional[str]
+) -> str:
+    if status != "ok" or probability is None:
+        return "unavailable"
+    if probability >= 0.7:
+        return "high"
+    if probability >= 0.4:
+        return "medium"
+    return "low"
+
+
 def _build_primary_predictor(
     gdacs_summary: Optional[Dict[str, Any]],
     flood_result: Dict[str, Any],
@@ -86,8 +98,9 @@ def _build_primary_predictor(
     lat: float,
     lon: float,
     coastal_elev: Optional[float],
+    lhasa_info: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Dict[str, Any]]:
-    """Surface validated external feed predictions (GDACS, GloFAS, NASA FIRMS)."""
+    """Surface validated external feed predictions (GDACS, GloFAS, NASA FIRMS, NASA LHASA v2)."""
     if gdacs_summary is None:
         cyclone_entry: Dict[str, Any] = {
             "source": "GDACS",
@@ -189,11 +202,36 @@ def _build_primary_predictor(
             },
         }
 
+    ls_info = lhasa_info if isinstance(lhasa_info, dict) else {}
+    ls_status = ls_info.get("status")
+    ls_prob = ls_info.get("probability")
+    ls_conf = _landslide_confidence(ls_prob, ls_status)
+    if ls_conf == "unavailable":
+        landslide_entry: Dict[str, Any] = {
+            "source": "NASA LHASA v2 (XGBoost NRT)",
+            "confidence": "unavailable",
+            "data": None,
+        }
+    else:
+        landslide_entry = {
+            "source": "NASA LHASA v2 (XGBoost NRT)",
+            "confidence": ls_conf,
+            "data": {
+                "probability": float(ls_prob),
+                "risk_class": ls_info.get("risk_class"),
+                "date": ls_info.get("data_date"),
+                "status": ls_status,
+                "model": "NASA LHASA v2 (XGBoost NRT)",
+                "source_url": "https://gpm.nasa.gov/landslides/projects.html",
+            },
+        }
+
     return {
         "cyclone": cyclone_entry,
         "flood": flood_entry,
         "fire": fire_entry,
         "storm_surge": surge_entry,
+        "landslide": landslide_entry,
     }
 
 @router.post("/api/predict")
@@ -274,7 +312,15 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                 get_official_alerts_for_location(lat, lon, name, timeout=3.0),
                 "sachet_official_alerts",
             ),
-            run_safe(get_spei_summary_for_location, lat, lon, timeout=5.0),
+            run_safe_async(
+                asyncio.wait_for(
+                    get_cached_spei_summary(
+                        lat, lon, timeout=5.0, fetch_fn=get_spei_summary_for_location
+                    ),
+                    timeout=5.5,
+                ),
+                "spei_summary",
+            ),
         )
         
         current_weather = results[0]
@@ -413,14 +459,16 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
             'physics_fallback' if _fallback_used else 'feeds_and_rules'
         )
 
-        # Per-hazard method: "ml" for trained models, "rule" for rule-based,
-        # "physics_fallback" for all hazards when the fallback ran.
+        # Per-hazard method: "external_ml" when NASA LHASA v2 overrides landslide,
+        # "rule" for local rule-based scoring, "physics_fallback" on fallback.
         for _h in ('flood', 'heatwave', 'cyclone', 'drought', 'fire',
                    'landslide', 'storm_surge', 'lightning'):
             if _h in predictions and isinstance(predictions[_h], dict):
                 if _fallback_used:
                     predictions[_h]['method'] = 'physics_fallback'
                     predictions[_h]['experimental'] = True
+                elif _h == 'landslide' and predictions[_h].get('lhasa_applied'):
+                    predictions[_h]['method'] = 'external_ml'
                 else:
                     predictions[_h]['method'] = 'rule'
 
@@ -436,6 +484,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
             lat=lat,
             lon=lon,
             coastal_elev=coastal_elev,
+            lhasa_info=current_weather.get('lhasa'),
         )
         predictions['official_alerts'] = official_alerts
 
@@ -622,16 +671,19 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
 
 
 @router.get("/api/landslide/lhasa")
-async def get_landslide_lhasa(lat: float, lon: float):
+@limiter.limit("30/minute")
+async def get_landslide_lhasa(request: Request, lat: float, lon: float):
     """Return cached NASA LHASA v2 (XGBoost NRT) landslide probability for a coordinate."""
     return get_lhasa_hazard(lat, lon)
 
 
 @router.get("/api/drought/spei")
-async def get_drought_spei(lat: float, lon: float):
+@limiter.limit("20/minute")
+async def get_drought_spei(request: Request, lat: float, lon: float):
     """Return cached FAO-56 Penman-Monteith SPEI-1 / SPEI-3 summary for a coordinate."""
-    import asyncio
-    summary = await asyncio.to_thread(get_spei_summary_for_location, lat, lon, 6.0)
+    summary = await get_cached_spei_summary(
+        lat, lon, timeout=6.0, fetch_fn=get_spei_summary_for_location
+    )
     if summary is None:
         return {
             "source": "unavailable",
@@ -647,7 +699,8 @@ async def get_drought_spei(lat: float, lon: float):
 
 
 @router.get("/api/alerts/official")
-async def get_official_alerts(lat: float, lon: float, name: str = ""):
+@limiter.limit("30/minute")
+async def get_official_alerts(request: Request, lat: float, lon: float, name: str = ""):
     """Return active, non-expired official NDMA SACHET CAP v1.2 alerts for a coordinate."""
     return await get_official_alerts_for_location(lat=lat, lon=lon, location_name=name, timeout=3.0)
 
