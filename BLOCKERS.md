@@ -60,3 +60,13 @@ Fire, drought, and landslide face the same or worse data availability and covera
 
 ### What Would Be Needed
 Coordinate-level, impact-based catalogs for each hazard (unavailable in the public domain across 1990–2025 at global coverage), denser grid coverage (500+ points coinciding with impact footprints), and hazard-specific structural features.
+
+---
+
+## 4. NASA LHASA v2 Local Grid Sync (Operational Note)
+
+**Status:** OPERATIONAL / REQUIRES ONE-TIME LOCAL SYNC  
+**Impacted Hazard:** Landslide (`GET /api/landslide/lhasa` & `primary_predictor['landslide']`)  
+**Date Logged:** 2026-12-21
+
+`backend/data_pipeline/fetch_lhasa.py` downloads the NASA NCCS LHASA v2 `.nc4` file (no API key required; optional `netCDF4` dependency) and slices India (`5..38°N, 67..98°E`) to gitignored `data/processed/lhasa_latest.npz` + `lhasa_meta.json`. Until that sync runs locally, `/api/landslide/lhasa` honestly returns `status='not_synced'` and `primary_predictor['landslide']` reports `confidence='unavailable'`, `data=null` (falling back to local slope/soil/rainfall rules). This is not a blocker for the endpoint — it degrades honestly.

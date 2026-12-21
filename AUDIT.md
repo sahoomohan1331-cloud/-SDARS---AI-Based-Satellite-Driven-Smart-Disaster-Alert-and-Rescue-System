@@ -224,14 +224,16 @@ rule-based or feed-integrated:
   - Heatwave: rule (NWS Heat Index + anomaly gate)
   - Drought: rule (soil + 30d precip + anomaly gate)
   - Fire: rule + NASA FIRMS feed
-  - Landslide: rule (slope + soil moisture)
-  - Storm surge: rule (pressure + elevation)
-  - Lightning: rule (deferred)
+  - Landslide: rule (slope + soil moisture + rain) + external NASA LHASA v2 (XGBoost NRT, when synced)
+  - Storm surge: rule (pressure + elevation) + GDACS
+  - Lightning: live Open-Meteo CAPE / lifted_index / convective_inhibition when available (dew-point proxy fallback; historical strike archive still deferred in `BLOCKERS.md`)
 
 The platform's honest identity: **trusted-feed integrator (GDACS,
-GloFAS, FIRMS, EONET) + validated rule engine + exposure/routing/
-alerting layer**. ML is not used for prediction at 66-point / 25km
-coverage — the failures are structural, not tuning problems.
+GloFAS, FIRMS, EONET, NDMA SACHET, Open-Meteo SPEI, NASA LHASA v2) +
+experimental rule engine + exposure/routing/alerting layer**. No own
+ML is loaded at runtime at 66-point / 25km coverage — the failures are
+structural, not tuning problems (external NASA LHASA v2 is consumed
+read-only when synced).
 
 ### 1.e — Rule-hazard validation against EM-DAT (2026-12-17)
 
@@ -308,10 +310,11 @@ data to justify changes.
   proxies — GDACS live storm tracks remain the authoritative source).
 
 **All 8 hazards remain experimental.** Combined with Sections 1.a-1.d
-(4 ML hazards retired), the platform has **zero validated hazards**.
-Its honest identity (updating Section 1.d): **trusted-feed integrator
-(GDACS, GloFAS, FIRMS, EONET) + rule engine (experimental, unvalidated) +
-exposure/routing/alerting layer**.
+(4 own ML hazards retired), the platform has **zero validated
+own-ML hazards**. Its honest identity (updating Section 1.d):
+**trusted-feed integrator (GDACS, GloFAS, FIRMS, EONET, NDMA SACHET,
+Open-Meteo SPEI, NASA LHASA v2) + rule engine (experimental,
+unvalidated) + exposure/routing/alerting layer**.
 
 ---
 
@@ -322,10 +325,9 @@ layers:
 
 ### 2.a — Validated feed predictions (primary)
 
-For the 4 hazards where an authoritative external forecast exists,
-the platform integrates the validated agency prediction as the
-primary predictor. These are the same predictions FEMA, Google
-Crisis Response, and national disaster systems use.
+For hazards where an authoritative external forecast or validated
+agency model exists, the platform integrates it as the primary
+predictor:
 
 | Hazard | Primary predictor | What the feed provides |
 |---|---|---|
@@ -333,20 +335,36 @@ Crisis Response, and national disaster systems use.
 | Flood | **GloFAS** | River discharge forecast, ratio vs baseline, DANGER/ALERT/NORMAL |
 | Fire | **NASA FIRMS** | Active hotspot detections within 50 km |
 | Storm surge | **GDACS** | Cyclone track + intensity + coastal elevation |
+| Landslide | **NASA LHASA v2 (XGBoost NRT)** | Near-real-time probability, risk class, and data date when synced locally (`primary_predictor['landslide']`; requires one-time `python backend/data_pipeline/fetch_lhasa.py`) |
 
 The platform surfaces these via `/api/predict`'s `primary_predictor`
-field (commit `295d75a`) and renders them as the headline in the
-prediction UI (Plan A-2).
+field (`295d75a`; LHASA added in `06df6b0`) and renders the core feeds
+as the headline in the prediction UI (Plan A-2; UI wiring for
+LHASA/SACHET/SPEI/CAPE is tracked separately).
+
+**External XGBoost vs retired own-ML:** NASA LHASA v2 is an **external
+validated XGBoost model** published by NASA — ORION consumes NASA's
+model output rather than training its own. This does not contradict
+Sections `1.a–1.d`: all 4 of ORION's own XGBoost models remain retired
+(`predictor.models == {}` at runtime).
+
+#### Additional validated external signals
+
+- **Official alerts — NDMA SACHET CAP v1.2 (India):** `GET /api/alerts/official` (`@limiter.limit("30/minute")`) and attached to `/api/predict` as `official_alerts`. Cached 600s with per-event-loop `asyncio.Lock`, `ETag`/`If-None-Match`, DTD/ENTITY rejection, and expired/`Cancel` filtering.
+- **Drought index — FAO-56 Penman-Monteith SPEI-1 / SPEI-3:** `GET /api/drought/spei` (`@limiter.limit("20/minute")`) from Open-Meteo 5-year Archive + trailing 92-day forecast (`P - ET0` seasonal window), with 24h TTL, per-event-loop `asyncio.Lock`, and bounded 200-entry LRU cache.
+- **Live convective instability (lightning):** Open-Meteo `/v1/forecast` live `cape`, `lifted_index`, and `convective_inhibition` (commit `3345683`; historical ERA5 archive remains null in `BLOCKERS.md` Section 2).
 
 GDACS fetch details: `backend/services/gdacs_service.py` — 900s TTL
-cache, per-event-loop `asyncio.Lock` stampede guard, 3s non-blocking
-timeout inside `/api/predict`, `iscurrent` filter (only currently-active
-tropical cyclones are surfaced), Saffir-Simpson category derivation
-from max wind, ray-casting point-in-polygon cone check.
+cache, per-event-loop `asyncio.Lock` stampede guard, startup pre-warm,
+4.0s non-blocking timeout inside `/api/predict`, `iscurrent` filter
+(only currently-active tropical cyclones are surfaced), Saffir-Simpson
+category derivation from max wind, ray-casting point-in-polygon cone
+check.
 
-When a feed is unavailable: `primary_predictor.<hazard>.confidence =
-"unavailable"` and `data = null` — the UI shows `"feed unavailable —
-rule check only"`, and the rule score becomes the sole signal.
+When a feed is unavailable (or LHASA is `not_synced` / `stale` /
+`no_data`): `primary_predictor.<hazard>.confidence = "unavailable"` and
+`data = null` — the UI shows `"feed unavailable — rule check only"`,
+and the rule score becomes the sole signal.
 
 ### 2.b — Rule-based local checks (supporting)
 
@@ -360,10 +378,10 @@ conditions, or providing a fallback when the feed is unavailable.
 | Flood | GloFAS + precip thresholds + soil moisture gate | experimental (1.b) |
 | Fire | NDVI-gated (`> 0.25`) temp/RH rule + FIRMS hotspot | experimental (1.e) |
 | Heatwave | NWS Heat Index (Rothfusz/Steadman) + sustained-anomaly gate | experimental (1.c) |
-| Drought | soil + 30d precip + anomaly gate | experimental (1.d) |
-| Landslide | slope + soil moisture + rain thresholds | experimental (1.e) |
+| Drought | FAO-56 SPEI-1 / SPEI-3 water-balance index (when available) + soil + 30d precip + anomaly gate | experimental (1.d) |
+| Landslide | slope + soil moisture + rain thresholds; overridden by NASA LHASA v2 (XGBoost NRT) when synced (`method='external_ml'`, `lhasa_applied=True`) | experimental (1.e) |
 | Storm surge | pressure + elevation thresholds | experimental (1.e) |
-| Lightning | dew point + wind gusts + precip storm thresholds (untested in EM-DAT) | experimental (1.e) |
+| Lightning | Open-Meteo live CAPE / `lifted_index` / `convective_inhibition` when available (dew-point proxy fallback when CAPE is `None`) | experimental (1.e; archive deferred) |
 
 All 8 rules remain `experimental: true` — per Sections 1.a-1.e, no
 rule has been validated against historical events (EM-DAT validation
@@ -374,9 +392,12 @@ cyclone/flood/heatwave/drought).
 
 The platform's value is the **last mile**, not the forecast:
 
-- **Integration** — 4 validated external predictions + 4 rule checks
-  + exposure/vulnerability weighting + geofenced alerting + evacuation
-  routing + shelter lookup in one API and UI
+- **Integration** — 4 agency feed predictions (GDACS, GloFAS, NASA FIRMS)
+  + external NASA LHASA v2 (XGBoost NRT, when synced) + 3 rule checks
+  (with FAO-56 SPEI-1/SPEI-3 for drought and live CAPE/LI/CIN for
+  lightning) + NDMA SACHET CAP official alerts + exposure/vulnerability
+  weighting + geofenced alerting + evacuation routing + shelter lookup
+  in one API and UI
 - **Exposure weighting** — population density, infrastructure,
   historical disaster frequency combined with hazard score into an
   impact risk level (`pre_override_risk_level` / `override_applied`
@@ -385,6 +406,12 @@ The platform's value is the **last mile**, not the forecast:
 - **Routing** — OSRM pathfinding penalized by road obstructions and
   crowd reports
 - **Shelters** — Overpass emergency shelter lookup
+- **Recent honesty & hardening updates** — removed fake PNG-brightness
+  NDVI/NDWI/temperature proxies (`7f5572c`), removed remaining silent
+  random/hardcoded runtime fallbacks (`da26393`), persisted command
+  dispatch state in SQL and made `smtp_password` env-only (`4ccdd33`),
+  and added rate limits + bounded LRU caching on SPEI + LHASA
+  `primary_predictor` framing (`06df6b0`)
 
 The platform does not attempt to beat meteorological agencies at
 their own forecast. It integrates their validated predictions and
@@ -395,23 +422,35 @@ work.
 
 Every hazard prediction has a clear, honest source:
 
-- **4 feed-backed hazards** (cyclone, flood, fire, storm_surge):
-  validated agency prediction surfaced as `primary_predictor` +
-  rule check as supporting evidence
-- **4 rule-only hazards** (heatwave, drought, landslide, lightning):
-  deterministic rule score, marked `experimental: true`, no
-  external feed
+- **4 feed-backed hazards** (`cyclone`, `flood`, `fire`, `storm_surge`)
+  via GDACS, GloFAS, and NASA FIRMS + **external NASA LHASA v2
+  (XGBoost NRT)** for `landslide` when synced locally (5 external
+  hazard sources surfaced in `primary_predictor`, paired with local
+  rule checks as supporting evidence)
+- **3 rule-only hazards** (`heatwave`, `drought`, `lightning`):
+  deterministic rule scores marked `experimental: true` — `drought`
+  incorporates FAO-56 SPEI-1/SPEI-3 when available, and `lightning`
+  incorporates live Open-Meteo CAPE/LI/CIN when available
+- **Additional validated external alerts:** NDMA SACHET CAP v1.2
+  official alerts (India) via `GET /api/alerts/official` and
+  `/api/predict`'s `official_alerts`
 
-The platform's honest claim: *"ORION predicts all 8 disasters —
-4 via validated agency feeds (GDACS, GloFAS, NASA FIRMS), 4 via
-experimental rule checks — combined with exposure weighting,
-geofenced alerting, evacuation routing, and shelter lookup."*
+Note: NASA LHASA v2 is an **external validated XGBoost model** — ORION
+consumes NASA's published output rather than training its own ML model.
+
+The platform's honest claim: *"ORION monitors all 8 disasters — 4 via
+validated agency feeds (GDACS, GloFAS, NASA FIRMS), 1 via external
+validated NASA LHASA v2 (XGBoost NRT, when synced), and 3 via
+experimental rule checks (augmented by FAO-56 SPEI for drought and live
+CAPE/LI/CIN for lightning) — alongside NDMA SACHET official alerts,
+exposure weighting, geofenced alerting, evacuation routing, and shelter
+lookup."*
 
 This is the "prediction via integration" architecture. Own ML was
 tested for 3 hazards with independent labels (cyclone/flood/heatwave)
 and retired after structural failures (Sections 1.a-1.c); drought
 retired preemptively (1.d); rule validation failed for 3 more
-hazards (1.e). The feed-based prediction is the validated layer.
+hazards (1.e). External agency feeds and models are the validated layer.
 
 ### 2.e — Plan B (own ML) data availability check — blocked
 
@@ -462,9 +501,11 @@ this data scale.
 
 - **Plan A (prediction via integration)** — **complete.** All 8
   hazards evaluated: 4 via validated agency feeds (GDACS, GloFAS,
-  NASA FIRMS), 4 via experimental rule checks, plus exposure
-  weighting, geofenced alerting, evacuation routing, and shelter
-  lookup. Documented in Section 2.
+  NASA FIRMS), 1 via external NASA LHASA v2 (XGBoost NRT, when synced),
+  and 3 via experimental rule checks (with FAO-56 SPEI-1/SPEI-3 for
+  drought and live CAPE/LI/CIN for lightning), plus NDMA SACHET
+  official alerts, exposure weighting, geofenced alerting, evacuation
+  routing, and shelter lookup. Documented in Section 2.
 - **Plan B (own ML)** — **closed.** 3 hazards tested with independent
   labels -> all failed structurally (Sections 1.a–1.c); 1 retired
   preemptively (1.d); 3 rule validations failed (1.e); the last
@@ -483,10 +524,12 @@ this data scale.
    DEM slope for landslide)
 
 **The honest platform identity:** trusted-feed integrator (GDACS,
-GloFAS, FIRMS, EONET) + rule engine (experimental, unvalidated) +
-exposure/routing/alerting layer. Own ML is not used for prediction
-at 66-point / 25km coverage — the failures are structural, not
-tuning problems, and the last viable data path is blocked.
+GloFAS, FIRMS, EONET, NDMA SACHET, Open-Meteo SPEI, NASA LHASA v2) +
+rule engine (experimental, unvalidated) + exposure/routing/alerting
+layer. Own ML is not used for prediction at 66-point / 25km coverage —
+the failures are structural, not tuning problems, and the last viable
+data path is blocked (external NASA LHASA v2 is consumed read-only when
+synced).
 
 ---
 

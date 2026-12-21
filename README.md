@@ -1,6 +1,6 @@
 # ORION — Orbital Risk & Intelligent Observation Network
 
-ORION is a multi-hazard disaster monitoring and decision-support platform combining live meteorological and satellite feeds (Open-Meteo, NASA FIRMS, GDACS, NASA EONET, OSM Overpass, OSRM, Open-Meteo GloFAS), deterministic rule-based hazard scoring (all marked experimental; historical XGBoost models retired), and an exposure/vulnerability risk overlay. The backend exposes a FastAPI REST API serving hazard evaluations, geofenced alert dispatch, evacuation routing, and emergency shelter lookup across an 11-page web interface.
+ORION is a multi-hazard disaster monitoring and decision-support platform combining live meteorological and satellite feeds (Open-Meteo incl. live CAPE/LI/CIN & FAO-56 SPEI-1/SPEI-3, NASA FIRMS, GDACS, NASA EONET, NDMA SACHET CAP v1.2, NASA LHASA v2, OSM Overpass, OSRM, Open-Meteo GloFAS), deterministic rule-based hazard scoring (all marked experimental; own historical XGBoost models retired), and an exposure/vulnerability risk overlay. The backend exposes a FastAPI REST API serving hazard evaluations, geofenced alert dispatch, evacuation routing, and emergency shelter lookup across an 11-page web interface.
 
 ## Current status
 
@@ -14,8 +14,11 @@ ORION is a multi-hazard disaster monitoring and decision-support platform combin
 
 ORION predicts all 8 disasters via two layers:
 
-- **Validated feed predictions (primary)** — 4 hazards use authoritative external forecasts integrated as the headline prediction: cyclone and storm surge via GDACS, flood via GloFAS, fire via NASA FIRMS. Surfaced in `/api/predict` as `primary_predictor` (source, confidence, data) and rendered as the headline in the prediction UI.
-- **Rule-based local checks (supporting)** — all 8 hazards have deterministic rule scores that confirm the feed prediction locally or provide a fallback when the feed is unavailable. Marked `experimental: true` (see [`AUDIT.md`](AUDIT.md) Sections `1.a–1.e`).
+- **Validated feed predictions (primary)** — 4 hazards use authoritative external forecasts integrated as the headline prediction: cyclone and storm surge via GDACS, flood via GloFAS, fire via NASA FIRMS. In addition, **landslide** surfaces **NASA LHASA v2 (XGBoost NRT)** when synced locally (`method="external_ml"` when overriding the local rule; note this is NASA's external validated model, not ORION's retired own-ML models). All 5 are surfaced in `/api/predict` under `primary_predictor` (source, confidence, data).
+- **Additional validated external signals** — **NDMA SACHET CAP v1.2** official India alerts (`GET /api/alerts/official`, `30/min`, attached as `official_alerts` on `/api/predict`), **FAO-56 Penman-Monteith SPEI-1/SPEI-3** drought index (`GET /api/drought/spei`, `20/min`, 5-year Open-Meteo Archive baseline + bounded LRU cache), and **live Open-Meteo CAPE / `lifted_index` / `convective_inhibition`** for lightning.
+- **Rule-based local checks (supporting)** — all 8 hazards have deterministic rule scores that confirm external signals locally or provide a fallback when feeds are unavailable. Marked `experimental: true` (see [`AUDIT.md`](AUDIT.md) Sections `1.a–1.e`).
+
+> **LHASA sync note:** NASA LHASA v2 requires a one-time sync via `python backend/data_pipeline/fetch_lhasa.py` (downloads NASA NCCS `.nc4` with no API key; optional `netCDF4` package). Without it, `/api/landslide/lhasa` returns `status='not_synced'` and `primary_predictor['landslide']` reports `confidence='unavailable'`, `data=null`.
 
 When a feed is unavailable, `primary_predictor.<hazard>.confidence` is `"unavailable"` — the rule score becomes the sole signal.
 
@@ -26,7 +29,7 @@ See [`AUDIT.md`](AUDIT.md) Section 2 for the full "prediction via integration" a
 - **Backend:** FastAPI 0.141.1, Uvicorn 0.51.0, SQLAlchemy 2.0.54, SQLite ([`sdars_database.db`](backend/db/database.py))
 - **Rules & Retired Models:** Rule-based hazard scoring across all 8 hazards (`multi_modal_predictor.py`, fallback in `physics_predictor.py` — all experimental and unvalidated); retired provenance `.joblib` artifacts stored in `backend/models/` (see `backend/models/RETIRED.md`)
 - **Frontend:** Vanilla HTML/CSS/JS (11 pages), Leaflet 1.9.4, Leaflet Draw 1.0.4, Chart.js 4.4.0, CesiumJS 1.114
-- **External data:** Open-Meteo (weather, archive, DEM, GloFAS), NASA FIRMS, GDACS, NASA EONET, OSM Overpass & Nominatim, OSRM, Gmail SMTP
+- **External data:** Open-Meteo (weather, archive, DEM, GloFAS), NASA FIRMS, GDACS, NASA EONET, NDMA SACHET CAP (official India alerts), Open-Meteo SPEI-1/SPEI-3 drought index (FAO-56), NASA LHASA v2 (XGBoost NRT landslide), live CAPE/LI/CIN in Open-Meteo forecast, OSM Overpass & Nominatim, OSRM, Gmail SMTP
 
 ## Run locally
 
