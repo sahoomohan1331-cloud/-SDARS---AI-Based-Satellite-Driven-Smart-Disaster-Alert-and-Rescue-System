@@ -739,7 +739,7 @@
 }
 
 .loading-info h3 {
-    font-family: 'Syne', sans-serif;
+    font-family: 'Space Grotesk', sans-serif;
     font-size: 14px;
     margin: 0 0 4px 0;
     color: #00f2ff;
@@ -816,7 +816,7 @@
     color: #ff4d00;
     border-radius: 4px;
     cursor: pointer;
-    font-family: 'Syne', sans-serif;
+    font-family: 'Space Grotesk', sans-serif;
     font-size: 12px;
 }
 
@@ -852,7 +852,7 @@
 
 .target-title h3 {
     margin: 0 !important;
-    font-family: 'Syne', sans-serif !important;
+    font-family: 'Space Grotesk', sans-serif !important;
     font-size: 16px !important;
     color: white !important;
     text-transform: uppercase;
@@ -998,7 +998,7 @@
     background: #ff4d00;
     color: white;
     border: none;
-    font-family: 'Syne', sans-serif;
+    font-family: 'Space Grotesk', sans-serif;
     font-weight: 800;
     font-size: 12px;
     cursor: pointer;

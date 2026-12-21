@@ -323,3 +323,47 @@ def test_demo_mode_501_handled_gracefully():
     assert "handleSatelliteResponse(" in sat_js
     assert "escapeHtml(DEMO_DISABLED_MSG)" in sat_js
     assert "escapeHtml(detailText" in sat_js
+
+
+def test_no_legacy_syne_or_outfit_fonts():
+    """Phase 4: enforce Space Grotesk / Inter / JetBrains Mono — ban legacy Syne/Outfit."""
+    files = (
+        list(FRONTEND_DIR.glob("*.html"))
+        + list((FRONTEND_DIR / "css").glob("*.css"))
+        + list((FRONTEND_DIR / "js").glob("*.js"))
+    )
+    hits = []
+    for f in files:
+        if f.name.endswith(".min.js"):
+            continue
+        text = f.read_text(encoding="utf-8")
+        if re.search(r"\b(Syne|Outfit)\b", text):
+            hits.append(f.name)
+    assert hits == [], f"Legacy Syne/Outfit font references remain in: {hits}"
+
+
+def test_focus_visible_and_key_aria_labels():
+    """Phase 4: global :focus-visible outline and aria-label attributes on key controls."""
+    main_css = (FRONTEND_DIR / "css" / "main.css").read_text(encoding="utf-8")
+    index_html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+    pred_html = (FRONTEND_DIR / "prediction.html").read_text(encoding="utf-8")
+
+    assert ":focus-visible" in main_css
+    assert "aria-label=" in index_html
+    assert 'id="scanRegionsBtn"' in index_html
+    assert 'aria-label="Search location' in pred_html
+    assert 'aria-label="Use current GPS location"' in pred_html
+
+
+def test_dashboard_no_auto_18_city_predict_storm():
+    """Phase 4: dashboard loadMonitoredRegions reads cached history instead of auto-POST /predict."""
+    js = (FRONTEND_DIR / "js" / "dashboard.js").read_text(encoding="utf-8")
+    start = js.index("async function loadMonitoredRegions()")
+    end = js.index("async function scanMonitoredRegions()")
+    load_block = js[start:end]
+    assert "/predictions/history" in load_block
+    assert "fetch(`${API_BASE_URL}/predict`" not in load_block
+
+    scan_block = js[end : js.index("function animateValue")]
+    assert "predResp.status === 429" in scan_block
+    assert ".slice(0, 6)" in scan_block

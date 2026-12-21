@@ -9,7 +9,7 @@
 <link href="css/dashboard.css" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com" rel="preconnect"/>
 <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&amp;family=Outfit:wght@300;400;500;600;700&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap" rel="stylesheet"/>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2300f2ff%22 stroke-width=%222%22><path d=%22M13 2 3 14h9l-1 8 10-12h-9l1-8z%22/></svg>"/>
 </head>
 <body>
@@ -28,7 +28,7 @@
 <div class="tactical-line"></div>
 <h1 class="page-title">
                     SYSTEM HEARTBEAT
-                    <span style="color: var(--accent-signal); font-family: var(--font-display, 'Syne', sans-serif); letter-spacing: 1px;">ACTIVE MONITORING</span>
+                    <span style="color: var(--accent-signal); font-family: var(--font-display, 'Space Grotesk', sans-serif); letter-spacing: 1px;">ACTIVE MONITORING</span>
 </h1>
 <p class="page-subtitle" style="font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--accent-signal);">
                     [STATUS: OPERATIONAL] • [EXTERNAL FEEDS: GDACS / GLOFAS / FIRMS] • [PHYSICS RULE ENGINE: ACTIVE (EXPERIMENTAL)]
@@ -198,8 +198,14 @@
 </div>
 </section>
 <!-- Dynamic Monitored Regions -->
-<section class="locations-section">
-<h2 class="section-title">Global Monitored Regions</h2>
+<section class="locations-section" aria-label="Global Monitored Regions">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;">
+<h2 class="section-title" style="margin:0;">Global Monitored Regions</h2>
+<div style="display:flex;align-items:center;gap:10px;">
+<span id="regionsScanStatus" role="status" aria-live="polite" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#94a3b8;">Cached snapshots</span>
+<button id="scanRegionsBtn" type="button" aria-label="Run on-demand scan of monitored regions" style="background:#0F172A;border:1px solid #00E5FF;color:#00E5FF;padding:6px 12px;border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:11px;cursor:pointer;">Scan Live (On-Demand)</button>
+</div>
+</div>
 <div class="locations-grid" id="liveLocationsGrid">
 <!-- Populated dynamically by dashboard.js -->
 <div style="text-align: center; padding: 40px; grid-column: 1/-1; color: #6b7a99;">

@@ -72,44 +72,114 @@ async function loadGlobalFeed() {
 
 async function loadMonitoredRegions() {
     const grid = document.getElementById('liveLocationsGrid');
+    const statusEl = document.getElementById('regionsScanStatus');
+    const scanBtn = document.getElementById('scanRegionsBtn');
     if (!grid) return;
 
+    if (scanBtn && !scanBtn.dataset.bound) {
+        scanBtn.dataset.bound = 'true';
+        scanBtn.addEventListener('click', () => scanMonitoredRegions());
+    }
+
     try {
-        const response = await fetch(`${API_BASE_URL}/locations`);
-        const dataRes = await response.json();
-        const locations = dataRes.locations;
+        const [locResp, histResp] = await Promise.all([
+            fetch(`${API_BASE_URL}/locations`),
+            fetch(`${API_BASE_URL}/predictions/history?limit=100`),
+        ]);
+        if (!locResp.ok) throw new Error(`Locations fetch failed (${locResp.status})`);
+        const dataRes = await locResp.json();
+        const locations = dataRes.locations || [];
+        const history = histResp.ok ? await histResp.json() : [];
+
+        const latestByName = new Map();
+        for (const item of history) {
+            if (item && item.name && !latestByName.has(item.name)) {
+                latestByName.set(item.name, item);
+            }
+        }
 
         grid.innerHTML = '';
-
         for (const loc of locations) {
-            // Fetch live data for each card
-            const predResp = await fetch(`${API_BASE_URL}/predict`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ lat: loc.lat, lon: loc.lon, name: loc.name })
-            });
-            const data = await predResp.json();
+            const snap = latestByName.get(loc.name);
+            const risk = snap ? (snap.overall_risk || 'LOW') : 'UNKNOWN';
+            const threat = snap ? (snap.primary_threat || 'NONE').toUpperCase() : 'NOT SCANNED YET';
+            const temp = snap && snap.weather && snap.weather.temperature != null ? `${snap.weather.temperature}°C` : '--';
+            const hum = snap && snap.weather && snap.weather.humidity != null ? `${snap.weather.humidity}%` : '--';
+            const pres = snap && snap.weather && snap.weather.pressure != null ? `${snap.weather.pressure} hPa` : '--';
 
             const card = document.createElement('div');
             card.className = 'location-card';
+            card.setAttribute('role', 'button');
+            card.setAttribute('tabindex', '0');
+            card.setAttribute('aria-label', `Inspect ${loc.name}`);
             card.onclick = () => viewLocation(loc.name, loc.lat, loc.lon);
+            card.onkeydown = (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    viewLocation(loc.name, loc.lat, loc.lon);
+                }
+            };
 
             card.innerHTML = `
                 <div class="location-header">
                     <h3>${escapeHtml(loc.name)}</h3>
-                    <span class="risk-badge ${escapeHtml(data.overall_risk_level.toLowerCase())}">${escapeHtml(data.overall_risk_level)}</span>
+                    <span class="risk-badge ${escapeHtml(risk.toLowerCase())}">${escapeHtml(risk)}</span>
                 </div>
                 <div class="location-stats">
-                    <div class="location-stat"><span class="stat-icon">️</span><span>${escapeHtml(data.current_weather.temperature)}°C</span></div>
-                    <div class="location-stat"><span class="stat-icon"></span><span>${escapeHtml(data.current_weather.humidity)}%</span></div>
-                    <div class="location-stat"><span class="stat-icon"></span><span>${escapeHtml(data.current_weather.pressure)} hPa</span></div>
+                    <div class="location-stat"><span>Temp: ${escapeHtml(temp)}</span></div>
+                    <div class="location-stat"><span>RH: ${escapeHtml(hum)}</span></div>
+                    <div class="location-stat"><span>Pres: ${escapeHtml(pres)}</span></div>
                 </div>
-                <p class="location-status">Status: ${escapeHtml(data.primary_threat.toUpperCase())}</p>
+                <p class="location-status">Status: ${escapeHtml(threat)}</p>
             `;
             grid.appendChild(card);
         }
+        if (statusEl) {
+            statusEl.textContent = `Cached snapshots (${latestByName.size} recent) — zero auto-predict load`;
+        }
     } catch (err) {
-        console.error("Regions Error:", err);
+        console.error('Regions Error:', err);
+        if (statusEl) statusEl.textContent = 'Unable to load monitored regions';
+        grid.innerHTML = '<div style="text-align:center;padding:24px;grid-column:1/-1;color:#EF4444;">Failed to load monitored region snapshots.</div>';
+    }
+}
+
+async function scanMonitoredRegions() {
+    const grid = document.getElementById('liveLocationsGrid');
+    const statusEl = document.getElementById('regionsScanStatus');
+    const scanBtn = document.getElementById('scanRegionsBtn');
+    if (!grid) return;
+
+    if (scanBtn) scanBtn.disabled = true;
+    if (statusEl) statusEl.textContent = 'Running throttled live scan (max 6 regions)...';
+
+    try {
+        const locResp = await fetch(`${API_BASE_URL}/locations`);
+        if (!locResp.ok) throw new Error(`Locations fetch failed (${locResp.status})`);
+        const locations = ((await locResp.json()).locations || []).slice(0, 6);
+        let done = 0;
+
+        for (const loc of locations) {
+            const predResp = await fetch(`${API_BASE_URL}/predict`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ lat: loc.lat, lon: loc.lon, name: loc.name }),
+            });
+            if (predResp.status === 429) {
+                if (statusEl) statusEl.textContent = `Rate limit reached after ${done} region(s) — retry shortly`;
+                return;
+            }
+            if (!predResp.ok) continue;
+            done += 1;
+            if (statusEl) statusEl.textContent = `Scanned ${done}/${locations.length}...`;
+        }
+        await loadMonitoredRegions();
+        if (statusEl) statusEl.textContent = `Live scan complete (${done} regions updated)`;
+    } catch (err) {
+        console.error('On-demand scan error:', err);
+        if (statusEl) statusEl.textContent = 'Live scan failed — showing cached data';
+    } finally {
+        if (scanBtn) scanBtn.disabled = false;
     }
 }
 
