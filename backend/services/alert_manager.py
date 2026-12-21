@@ -1,5 +1,8 @@
 from datetime import datetime
+import logging
 from typing import List, Dict
+
+logger = logging.getLogger(__name__)
 
 class AlertManager:
     """
@@ -44,19 +47,24 @@ class AlertManager:
             }
             alerts_triggered.append(alert)
 
-        # 🚨 THRESHOLD 2: EMERGENCY SMS (High Risk > 0.7)
+        # 🚨 THRESHOLD 2: EMERGENCY SMS (High Risk > 0.7) — unimplemented until provider configured
         if confidence >= 0.7:
             shelters = self.get_nearest_shelters(location)
             shelter_msg = f"Nearest Shelter: {shelters[0]['name']}" if shelters else ""
-            
+
             sms_alert = {
                 "type": "SMS/PUSH",
+                "channel": "sms",
+                "status": "unimplemented",
+                "reason": "SMS/push provider not configured",
                 "severity": "CRITICAL",
-                "message": f"CRITICAL: High {primary_threat} risk in {location}! Evacute to safe zone immediately. {shelter_msg}",
-                "timestamp": datetime.now().isoformat()
+                "message": f"CRITICAL: High {primary_threat} risk in {location}! Evacuate to safe zone immediately. {shelter_msg}",
+                "timestamp": datetime.now().isoformat(),
             }
+            sms_result = self._send_mock_sms(sms_alert)
+            sms_alert["channel"] = sms_result["channel"]
+            sms_alert["status"] = sms_result["status"]
             alerts_triggered.append(sms_alert)
-            self._send_mock_sms(sms_alert)
 
         return alerts_triggered
 
@@ -64,11 +72,14 @@ class AlertManager:
         """Return list of shelters for the given location"""
         return self.shelters.get(location_name, self.shelters["Default"])
 
-    def _send_mock_sms(self, alert: Dict):
-        """Simulate sending an SMS via Twilio/Firebase"""
-        print("\n📱 [MOCK SMS SENT] To: Emergency Broadcast Group")
-        print(f"   Message: {alert['message']}")
-        print(f"   Severity: {alert['severity']}\n")
+    def _send_mock_sms(self, alert: Dict) -> Dict:
+        """Honest stub: no SMS/push provider is configured."""
+        logger.info("SMS/push channel unimplemented — alert not sent (severity=%s)", alert.get("severity"))
+        return {
+            "channel": "sms",
+            "status": "unimplemented",
+            "reason": "SMS/push provider not configured",
+        }
 
 # Global instance
 alert_manager = AlertManager()

@@ -313,17 +313,21 @@ class AdvancedAlertSystem:
         
         return message
     
-    def _send_notifications(self, alert: Alert):
-        """Send notifications through all specified channels"""
+    def _send_notifications(self, alert: Alert) -> List[Dict]:
+        """Send notifications through all specified channels and report honest statuses."""
+        results: List[Dict] = []
         for channel in alert.channels:
             if channel == AlertChannel.SYSTEM:
                 self._send_system_notification(alert)
+                results.append({"channel": "system", "status": "logged"})
             elif channel == AlertChannel.EMAIL:
                 self._send_email_notification(alert)
+                results.append({"channel": "email", "status": "attempted"})
             elif channel == AlertChannel.SMS:
-                self._send_sms_notification(alert)
+                results.append(self._send_sms_notification(alert))
             elif channel == AlertChannel.PUSH:
-                self._send_push_notification(alert)
+                results.append(self._send_push_notification(alert))
+        return results
     
     def _send_system_notification(self, alert: Alert):
         """Log system notification"""
@@ -562,26 +566,23 @@ class AdvancedAlertSystem:
         </html>
         """
     
-    def _send_sms_notification(self, alert: Alert):
-        """Send SMS notification (mock/Twilio integration)"""
-        phone = self.user_preferences['default_user']['phone']
-        
-        # Abbreviated message for SMS (160 char limit)
-        sms_message = f"{alert.severity.value} {alert.disaster_type.upper()} ALERT: {alert.location['name']}. "
-        sms_message += f"Confidence: {alert.metadata.get('confidence', 0)*100:.0f}%. "
-        sms_message += "Check SDARS app for details."
-        
-        print("📱 [SMS NOTIFICATION - MOCK]")
-        print(f"   To: {phone}")
-        print(f"   Message: {sms_message}")
-        print("   (Configure Twilio to enable real SMS)")
-    
-    def _send_push_notification(self, alert: Alert):
-        """Send push notification (mock/Firebase integration)"""
-        print("🔔 [PUSH NOTIFICATION - MOCK]")
-        print(f"   Title: {alert.title}")
-        print(f"   Body: {alert.disaster_type.upper()} risk detected in {alert.location['name']}")
-        print("   (Configure Firebase to enable real push notifications)")
+    def _send_sms_notification(self, alert: Alert) -> Dict:
+        """Report SMS channel as unimplemented (no SMS provider configured)."""
+        logger.info("SMS channel unimplemented for alert %s — not sent", alert.alert_id)
+        return {
+            "channel": "sms",
+            "status": "unimplemented",
+            "reason": "SMS provider not configured",
+        }
+
+    def _send_push_notification(self, alert: Alert) -> Dict:
+        """Report push channel as unimplemented (no push provider configured)."""
+        logger.info("Push channel unimplemented for alert %s — not sent", alert.alert_id)
+        return {
+            "channel": "push",
+            "status": "unimplemented",
+            "reason": "Push provider not configured",
+        }
     
     def get_active_alerts(self, severity_filter: Optional[AlertSeverity] = None) -> List[Dict]:
         """Get all active (unacknowledged) alerts"""
