@@ -237,7 +237,7 @@ async def root():
         "message": "SDARS API is running",
         "version": "2.0.0",
         "status": "operational",
-        "demo_mode": os.getenv("DEMO_MODE", "false").lower() == "true",
+        "demo_mode": config.is_demo_mode(),
         "timestamp": datetime.now().isoformat()
     }
 
@@ -311,7 +311,7 @@ async def api_status():
         "message": "SDARS API is running",
         "version": "2.0.0",
         "status": "operational",
-        "demo_mode": os.getenv("DEMO_MODE", "false").lower() == "true",
+        "demo_mode": config.is_demo_mode(),
         "timestamp": datetime.now().isoformat()
     }
 
@@ -1389,6 +1389,16 @@ class CompareRequest(BaseModel):
     layer_type: Optional[str] = 'TRUE_COLOR'
 
 
+_DEMO_DISABLED_DETAIL = (
+    "Synthetic demo endpoint disabled (set DEMO_MODE=true to enable)"
+)
+
+
+def _require_demo_mode() -> None:
+    if not config.is_demo_mode():
+        raise HTTPException(status_code=501, detail=_DEMO_DISABLED_DETAIL)
+
+
 @app.post("/api/satellite/imagery")
 async def get_satellite_imagery(request: SatelliteRequest):
     """
@@ -1396,6 +1406,7 @@ async def get_satellite_imagery(request: SatelliteRequest):
     
     Layer types: TRUE_COLOR, FALSE_COLOR, NDVI, TEMPERATURE, etc.
     """
+    _require_demo_mode()
     try:
         imagery = satellite_viz.get_sentinel_imagery(
             lat=request.lat,
@@ -1421,6 +1432,7 @@ async def calculate_ndvi(request: NDVIRequest):
     
     Returns vegetation health analysis and color coding
     """
+    _require_demo_mode()
     try:
         ndvi_data = satellite_viz.calculate_ndvi(
             lat=request.lat,
@@ -1444,6 +1456,7 @@ async def get_thermal_data(request: ThermalRequest):
     
     Uses NASA FIRMS/VIIRS data
     """
+    _require_demo_mode()
     try:
         thermal = satellite_viz.get_thermal_data(
             lat=request.lat,
@@ -1467,6 +1480,7 @@ async def get_time_series(request: TimeSeriesRequest):
     
     Metrics: NDVI, TEMPERATURE, MOISTURE
     """
+    _require_demo_mode()
     try:
         timeseries = satellite_viz.get_time_series(
             lat=request.lat,
@@ -1492,6 +1506,7 @@ async def compare_imagery(request: CompareRequest):
     
     Useful for before/after disaster analysis
     """
+    _require_demo_mode()
     try:
         comparison = satellite_viz.compare_imagery(
             lat=request.lat,
@@ -1517,6 +1532,7 @@ async def get_layer_options():
     
     Returns list of supported visualization layers
     """
+    _require_demo_mode()
     try:
         layers = satellite_viz.get_layer_options()
         

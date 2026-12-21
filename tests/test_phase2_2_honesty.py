@@ -56,7 +56,8 @@ def test_satellite_metadata_placeholder_is_honest():
     assert meta["status"] == "unavailable_placeholder"
 
 
-def test_vehicles_live_is_static_and_marked_simulated():
+def test_vehicles_live_is_static_and_marked_simulated(monkeypatch):
+    monkeypatch.setenv("DEMO_MODE", "true")
     client = TestClient(app)
     r1 = client.get("/api/vehicles/live")
     r2 = client.get("/api/vehicles/live")

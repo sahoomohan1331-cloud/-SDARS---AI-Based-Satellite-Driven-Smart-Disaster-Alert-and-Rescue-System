@@ -31,6 +31,11 @@ API_PORT = int(os.getenv('API_PORT', 8000))
 DEBUG_MODE = os.getenv('DEBUG_MODE', 'False').lower() == 'true'
 DEMO_MODE = os.getenv('DEMO_MODE', 'False').lower() == 'true'
 
+
+def is_demo_mode() -> bool:
+    """Return True only when DEMO_MODE is explicitly set to 'true' in the environment."""
+    return os.getenv("DEMO_MODE", "false").lower() == "true"
+
 # Model Storage Directory
 MODELS_DIR = os.path.join(os.path.dirname(__file__), 'models')
 

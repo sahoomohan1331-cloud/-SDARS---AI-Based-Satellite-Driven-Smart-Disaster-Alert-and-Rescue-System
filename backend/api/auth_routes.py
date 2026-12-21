@@ -9,6 +9,7 @@ import secrets
 import time
 import jwt
 
+from config import is_demo_mode
 from db.database import get_db, log_audit, User
 from services.email_service import EmailService
 from api.auth_deps import JWT_SECRET, JWT_ALGORITHM, require_operator
@@ -45,10 +46,6 @@ def _is_rate_limited(history_dict: dict, key: str, max_limit: int) -> bool:
 def _hash_otp(code: str) -> str:
     """Compute SHA-256 hash of plaintext OTP code"""
     return hashlib.sha256(code.strip().encode("utf-8")).hexdigest()
-
-def is_demo_mode() -> bool:
-    """Checks if DEMO_MODE is actively enabled via environment"""
-    return os.getenv("DEMO_MODE", "false").lower() == "true"
 
 @router.post("/login")
 async def login(request: Request, payload: dict = Body(...), db: Session = Depends(get_db)):

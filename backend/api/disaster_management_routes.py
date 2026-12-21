@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 import asyncio
 import math
 
+from config import is_demo_mode
 from db.database import get_db, log_audit, CrowdReport, RiverGauge, Resource, HistoricalDisaster, RoadStatus
 from services.river_gauge_service import river_gauge_service
 from api.auth_deps import require_operator
@@ -625,7 +626,13 @@ async def get_live_vehicles():
     Emergency vehicle fleet positions.
     No live GPS telemetry broker is connected, so seeded positions are returned
     deterministically without random-walk drift and explicitly marked simulated.
+    Gated behind DEMO_MODE=true; returns HTTP 501 otherwise.
     """
+    if not is_demo_mode():
+        raise HTTPException(
+            status_code=501,
+            detail="Synthetic demo endpoint disabled (set DEMO_MODE=true to enable)",
+        )
     return {
         "status": "success",
         "timestamp": datetime.now(timezone.utc).isoformat(),
