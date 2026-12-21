@@ -1468,6 +1468,12 @@ async function loadMapRoads() {
 async function loadMapVehicles() {
     try {
         const res = await fetch(`${API}/vehicles/live`);
+        if (res.status === 501) {
+            cachedVehicles = [];
+            vehicleLayerGroup.clearLayers();
+            showToast('Demo disabled (set DEMO_MODE=true)', '#f59e0b');
+            return;
+        }
         if (res.ok) {
             const data = await res.json();
             cachedVehicles = data.vehicles || [];

@@ -258,7 +258,10 @@ function renderDetailedResults(data, name) {
     // 2. Primary Threat Banner
     renderThreatBanner(data);
 
-    // 2b. Validated External Feed Headline (Plan A-2)
+    // 2a. Official NDMA SACHET CAP Alerts
+    renderOfficialAlerts(data.official_alerts);
+
+    // 2b. Validated External Feed Headline (Plan A-2 + LHASA)
     renderPrimaryPrediction(data);
 
     // 3. Risk Cards - ALL 8 HAZARDS
@@ -311,6 +314,12 @@ function _primaryIconSvg(kind) {
     if (kind === 'fire') {
         return `<svg ${common}><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`;
     }
+    if (kind === 'landslide') {
+        return `<svg ${common}><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>`;
+    }
+    if (kind === 'alert') {
+        return `<svg ${common}><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`;
+    }
     return `<svg ${common}><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>`;
 }
 
@@ -320,10 +329,14 @@ function _formatStormCategory(category) {
     return '';
 }
 
-function _formatFeedHeadline(hazard, entry, cycloneData) {
+function _formatFeedHeadline(hazard, entry, cycloneData, ruleData) {
     const src = entry.source || 'FEED';
     const conf = entry.confidence || 'unavailable';
     const d = entry.data;
+
+    if (hazard === 'landslide' && (conf === 'unavailable' || !d)) {
+        return 'NASA LHASA v2: LHASA unavailable (sync via fetch_lhasa.py)';
+    }
 
     if (conf === 'unavailable' || !d) {
         return `${src}: feed unavailable — rule check only`;
@@ -372,6 +385,17 @@ function _formatFeedHeadline(hazard, entry, cycloneData) {
         return `GDACS: ${cat}${d.nearest_storm_name}${dist}${elev}${cone}`;
     }
 
+    if (hazard === 'landslide') {
+        const prob = d.probability != null ? Number(d.probability).toFixed(2) : 'n/a';
+        const riskCls = d.risk_class || 'UNKNOWN';
+        const dt = d.date ? `, date ${d.date}` : '';
+        const lhasaOverride = Boolean(
+            ruleData && (ruleData.method === 'external_ml' || ruleData.lhasa_applied === true)
+        );
+        const overrideTag = lhasaOverride ? ' — external ML override' : '';
+        return `NASA LHASA v2 (XGBoost NRT): p=${prob}, risk ${riskCls}${dt}${overrideTag}`;
+    }
+
     return `${src}: ${conf}`;
 }
 
@@ -379,6 +403,9 @@ function _formatSupportingRuleLine(hazard, ruleData, feedConf) {
     const score = ruleData && typeof ruleData.confidence === 'number'
         ? ruleData.confidence.toFixed(2)
         : '0.00';
+    if (hazard === 'landslide' && ruleData && (ruleData.method === 'external_ml' || ruleData.lhasa_applied === true)) {
+        return `External ML override active (NASA LHASA v2 XGBoost NRT); local slope/soil/rainfall rule check supporting (score ${score})`;
+    }
     if (feedConf === 'unavailable') {
         return `Local rule check: no feed data — rule score is the sole signal (confidence ${score})`;
     }
@@ -386,6 +413,71 @@ function _formatSupportingRuleLine(hazard, ruleData, feedConf) {
         ? ruleData.reasons[0]
         : 'nominal local thresholds';
     return `Local rule check: ${reasons} (supporting confidence ${score})`;
+}
+
+function renderOfficialAlerts(officialAlerts) {
+    let panel = document.getElementById('officialAlertsPanel');
+    if (!panel) {
+        const anchor = document.getElementById('primaryPredictionPanel')
+            || document.querySelector('#results .risk-grid')
+            || document.querySelector('.risk-grid');
+        if (!anchor || !anchor.parentNode) return;
+        panel = document.createElement('section');
+        panel.id = 'officialAlertsPanel';
+        panel.className = 'official-alerts-panel';
+        panel.setAttribute('style', 'display:none;margin:0 0 20px 0;');
+        anchor.parentNode.insertBefore(panel, anchor);
+    }
+
+    const alerts = officialAlerts && Array.isArray(officialAlerts.matched_alerts)
+        ? officialAlerts.matched_alerts
+        : [];
+    if (!officialAlerts || officialAlerts.status !== 'ok' || alerts.length === 0) {
+        panel.style.display = 'none';
+        panel.innerHTML = '';
+        return;
+    }
+
+    const sevStyles = {
+        Extreme: { color: '#EF4444', border: 'rgba(239, 68, 68, 0.50)', bg: 'rgba(239, 68, 68, 0.14)' },
+        Severe: { color: '#EF4444', border: 'rgba(239, 68, 68, 0.40)', bg: 'rgba(239, 68, 68, 0.12)' },
+        Moderate: { color: '#F59E0B', border: 'rgba(245, 158, 11, 0.40)', bg: 'rgba(245, 158, 11, 0.12)' },
+        Minor: { color: '#00E5FF', border: 'rgba(0, 229, 255, 0.35)', bg: 'rgba(0, 229, 255, 0.08)' },
+    };
+
+    const itemsHtml = alerts.map(a => {
+        const title = escapeHtml(a.headline || a.event || 'Official Alert');
+        const eventName = escapeHtml(a.event || 'Advisory');
+        const severity = escapeHtml(a.severity || 'Unknown');
+        const locality = escapeHtml(a.area_desc || 'Location matched');
+        const expires = escapeHtml(a.expires || 'unspecified');
+        const st = sevStyles[a.severity] || { color: '#F59E0B', border: 'rgba(245, 158, 11, 0.35)', bg: 'rgba(245, 158, 11, 0.10)' };
+        return `
+            <div class="official-alert-item" style="padding:10px 12px;border:1px solid #334155;border-radius:6px;background:rgba(15,23,42,0.9);">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+                    <span style="font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;color:#F8FAFC;">${title}</span>
+                    <span style="font-family:'JetBrains Mono',monospace;font-size:10px;text-transform:uppercase;color:${st.color};background:${st.bg};border:1px solid ${st.border};padding:2px 7px;border-radius:3px;">${severity}</span>
+                </div>
+                <div style="font-family:'Inter',sans-serif;font-size:12px;color:#CBD5E1;line-height:1.45;">Event: ${eventName} &bull; Locality: ${locality}</div>
+                <div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#94A3B8;margin-top:4px;">Expires: ${expires}</div>
+            </div>
+        `;
+    }).join('');
+
+    const sourceLabel = escapeHtml(officialAlerts.source || 'NDMA SACHET (CAP v1.2)');
+    panel.innerHTML = `
+        <div style="background:#0F172A;border:1px solid rgba(239, 68, 68, 0.45);border-radius:8px;padding:14px 18px;">
+            <div style="display:flex;align-items:center;gap:8px;color:#EF4444;margin-bottom:10px;">
+                ${_primaryIconSvg('alert')}
+                <h3 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;letter-spacing:0.02em;color:#F8FAFC;">OFFICIAL ALERTS — ${sourceLabel}</h3>
+                <span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:#EF4444;border:1px solid rgba(239, 68, 68, 0.45);padding:1px 6px;border-radius:3px;">${escapeHtml(alerts.length)} active</span>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr;gap:8px;">
+                ${itemsHtml}
+            </div>
+        </div>
+    `;
+    panel.style.display = 'block';
 }
 
 function renderPrimaryPrediction(data) {
@@ -419,27 +511,35 @@ function renderPrimaryPrediction(data) {
         flood: 'Flood',
         fire: 'Wildfire',
         storm_surge: 'Storm Surge',
+        landslide: 'Landslide',
     };
 
     const cycloneData = pp.cyclone && pp.cyclone.data ? pp.cyclone.data : null;
-    const rowsHtml = ['cyclone', 'flood', 'fire', 'storm_surge']
+    const rowsHtml = ['cyclone', 'flood', 'fire', 'storm_surge', 'landslide']
         .filter(h => pp[h])
         .map(h => {
             const entry = pp[h];
             const conf = entry.confidence || 'unavailable';
             const st = confStyles[conf] || confStyles.unavailable;
+            const ruleData = data[h];
             const src = escapeHtml(entry.source || 'FEED');
-            const headline = escapeHtml(_formatFeedHeadline(h, entry, cycloneData));
-            const ruleLine = escapeHtml(_formatSupportingRuleLine(h, data[h], conf));
+            const headline = escapeHtml(_formatFeedHeadline(h, entry, cycloneData, ruleData));
+            const ruleLine = escapeHtml(_formatSupportingRuleLine(h, ruleData, conf));
+            const isLhasaOverride = h === 'landslide' && ruleData
+                && (ruleData.method === 'external_ml' || ruleData.lhasa_applied === true);
+            const overrideBadge = isLhasaOverride
+                ? `<span class="external-ml-override-badge" style="font-family:'JetBrains Mono',monospace;text-transform:uppercase;font-size:10px;letter-spacing:0.05em;color:#F59E0B;border:1px solid rgba(245,158,11,0.45);background:rgba(245,158,11,0.10);padding:1px 5px;border-radius:3px;">external ML override</span>`
+                : '';
 
             return `
                 <div class="primary-feed-row" data-hazard="${h}" style="padding:12px 14px;border:1px solid #334155;border-radius:6px;background:#0F172A;transition:border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);">
                     <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-                        <div style="display:flex;align-items:center;gap:8px;">
+                        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
                             <span style="color:#00E5FF;display:inline-flex;align-items:center;">${_primaryIconSvg(h)}</span>
                             <span style="font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;color:#F8FAFC;">${labels[h]}</span>
                             <span class="primary-feed-source" style="font-family:'JetBrains Mono',monospace;font-variant:small-caps;text-transform:uppercase;font-size:11px;letter-spacing:0.06em;color:#00E5FF;border:1px solid #334155;padding:1px 6px;border-radius:3px;">${src}</span>
                             <span class="primary-feed-badge" style="font-family:'JetBrains Mono',monospace;text-transform:uppercase;font-size:10px;letter-spacing:0.05em;color:#00E5FF;border:1px solid #00E5FF;padding:1px 5px;border-radius:3px;">primary</span>
+                            ${overrideBadge}
                         </div>
                         <span class="primary-confidence-tag" style="font-family:'JetBrains Mono',monospace;font-size:11px;text-transform:uppercase;color:${st.color};background:${st.bg};border:1px solid ${st.border};padding:2px 8px;border-radius:3px;">${st.label}</span>
                     </div>
@@ -464,7 +564,7 @@ function renderPrimaryPrediction(data) {
                         ${_primaryIconSvg('header')}
                         <h3 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;letter-spacing:0.02em;color:#F8FAFC;text-align:left;">PRIMARY PREDICTION — VALIDATED EXTERNAL FEEDS</h3>
                     </div>
-                    <p style="margin:4px 0 0 0;font-family:'Inter',sans-serif;font-size:12px;color:#94A3B8;text-align:left;">Headline forecast signals from GDACS, Open-Meteo GloFAS, and NASA FIRMS; experimental local rule checks appear below as supporting evidence.</p>
+                    <p style="margin:4px 0 0 0;font-family:'Inter',sans-serif;font-size:12px;color:#94A3B8;text-align:left;">Headline signals from GDACS, Open-Meteo GloFAS, NASA FIRMS, and NASA LHASA v2 (XGBoost NRT when synced); experimental local rule checks appear below as supporting evidence.</p>
                 </div>
             </div>
             <div style="display:grid;grid-template-columns:1fr;gap:10px;">
@@ -506,6 +606,14 @@ function updateRiskCard(type, riskData) {
             }
         } else if (existingBadge) {
             existingBadge.remove();
+        }
+    }
+
+    if (type === 'landslide' && (riskData.method === 'external_ml' || riskData.lhasa_applied === true)) {
+        const metaEl = document.getElementById('landslideModelMeta');
+        if (metaEl) {
+            metaEl.textContent = 'External ML override: NASA LHASA v2 (XGBoost NRT)';
+            metaEl.style.color = '#F59E0B';
         }
     }
 

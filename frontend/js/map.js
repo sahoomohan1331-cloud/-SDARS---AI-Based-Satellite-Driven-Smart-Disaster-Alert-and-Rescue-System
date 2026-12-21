@@ -1146,7 +1146,22 @@ async function loadEmergencyResources() {
             });
         }
 
-        if (vehResp.ok) {
+        const existingVehBadge = document.getElementById('vehiclesDemoDisabledBadge');
+        if (vehResp.status === 501) {
+            if (!existingVehBadge) {
+                const badge = document.createElement('div');
+                badge.id = 'vehiclesDemoDisabledBadge';
+                badge.setAttribute('role', 'status');
+                badge.setAttribute(
+                    'style',
+                    'position:fixed;bottom:16px;right:16px;z-index:1000;background:#0F172A;border:1px solid rgba(245,158,11,0.45);border-radius:6px;padding:8px 12px;font-family:"JetBrains Mono",monospace;font-size:11px;color:#F8FAFC;'
+                );
+                badge.textContent = 'Fleet telemetry: Demo disabled (set DEMO_MODE=true)';
+                document.body.appendChild(badge);
+            }
+            console.info('Vehicle telemetry: Demo disabled (set DEMO_MODE=true)');
+        } else if (vehResp.ok) {
+            if (existingVehBadge) existingVehBadge.remove();
             const data = await vehResp.json();
             data.vehicles.forEach(v => {
                 const icon = L.divIcon({

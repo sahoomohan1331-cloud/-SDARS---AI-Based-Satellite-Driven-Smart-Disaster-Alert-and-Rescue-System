@@ -273,3 +273,53 @@ def test_mobile_app_alerts_and_predictions_escaped():
         "${v.mission}",
     ]:
         assert raw not in c, f"raw interpolation still present in mobile_app.html: {raw}"
+
+
+def test_prediction_js_wires_lhasa_primary_predictor():
+    """Option B: prediction.js renders primary_predictor['landslide'] / LHASA safely."""
+    pred_js = (FRONTEND_DIR / "js" / "prediction.js").read_text(encoding="utf-8")
+    assert "'landslide'" in pred_js
+    assert "NASA LHASA v2" in pred_js
+    assert "LHASA unavailable (sync via fetch_lhasa.py)" in pred_js
+    assert "external_ml" in pred_js and "lhasa_applied" in pred_js
+    assert "external ML override" in pred_js
+    assert "escapeHtml(_formatFeedHeadline(" in pred_js
+    assert "escapeHtml(_formatSupportingRuleLine(" in pred_js
+    assert "escapeHtml(entry.source" in pred_js
+
+
+def test_prediction_js_wires_sachet_official_alerts():
+    """Option B: prediction UI renders NDMA SACHET official_alerts with escapeHtml."""
+    pred_html = (FRONTEND_DIR / "prediction.html").read_text(encoding="utf-8")
+    pred_js = (FRONTEND_DIR / "js" / "prediction.js").read_text(encoding="utf-8")
+    assert 'id="officialAlertsPanel"' in pred_html
+    assert "renderOfficialAlerts(data.official_alerts)" in pred_js
+    assert "NDMA SACHET (CAP v1.2)" in pred_js
+    for expr in (
+        "escapeHtml(a.headline || a.event",
+        "escapeHtml(a.event",
+        "escapeHtml(a.severity",
+        "escapeHtml(a.area_desc",
+        "escapeHtml(a.expires",
+    ):
+        assert expr in pred_js, f"missing escapeHtml guard for {expr}"
+
+
+def test_demo_mode_501_handled_gracefully():
+    """Option B: satellite.js and /api/vehicles/live callers handle HTTP 501 visibly."""
+    sat_js = (FRONTEND_DIR / "js" / "satellite.js").read_text(encoding="utf-8")
+    map_js = (FRONTEND_DIR / "js" / "map.js").read_text(encoding="utf-8")
+    mobile_html = (FRONTEND_DIR / "mobile_app.html").read_text(encoding="utf-8")
+
+    for name, src in (
+        ("satellite.js", sat_js),
+        ("map.js", map_js),
+        ("mobile_app.html", mobile_html),
+    ):
+        assert "status === 501" in src, f"{name} must check response status === 501"
+        assert "Demo disabled (set DEMO_MODE=true)" in src, (
+            f"{name} must show visible demo-disabled message on 501"
+        )
+    assert "handleSatelliteResponse(" in sat_js
+    assert "escapeHtml(DEMO_DISABLED_MSG)" in sat_js
+    assert "escapeHtml(detailText" in sat_js

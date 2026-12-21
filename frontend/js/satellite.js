@@ -66,13 +66,58 @@ function initMap() {
     console.log('[SATELLITE] Map initialized');
 }
 
+const DEMO_DISABLED_MSG = 'Demo disabled (set DEMO_MODE=true)';
+
+function showDemoDisabledBanner(detailText) {
+    let banner = document.getElementById('demoDisabledBanner');
+    if (!banner) {
+        const host = document.querySelector('.satellite-main') || document.body;
+        banner = document.createElement('div');
+        banner.id = 'demoDisabledBanner';
+        banner.setAttribute('role', 'status');
+        banner.setAttribute(
+            'style',
+            'background:#0F172A;border:1px solid rgba(245,158,11,0.5);border-radius:6px;padding:12px 16px;margin:12px 16px 0 16px;color:#F8FAFC;font-family:"Inter",sans-serif;font-size:13px;line-height:1.45;'
+        );
+        host.parentNode.insertBefore(banner, host);
+    }
+    const detail = escapeHtml(detailText || 'Synthetic satellite endpoints are disabled on this server.');
+    banner.innerHTML = `<strong style="color:#F59E0B;font-family:'JetBrains Mono',monospace;">${escapeHtml(DEMO_DISABLED_MSG)}</strong> — ${detail}`;
+}
+
+async function handleSatelliteResponse(response, label) {
+    if (response.status === 501) {
+        let detail = '';
+        try {
+            const body = await response.json();
+            detail = body && body.detail ? body.detail : '';
+        } catch (_) {}
+        showDemoDisabledBanner(detail || `${label} unavailable while demo mode is off.`);
+        console.info(`[SATELLITE] ${label}: ${DEMO_DISABLED_MSG}`);
+        return null;
+    }
+    if (!response.ok) {
+        throw new Error(`${label} failed with HTTP ${response.status}`);
+    }
+    return await response.json();
+}
+
 /**
  * Load available layer options from API
  */
 async function loadLayerOptions() {
     try {
         const response = await fetch(`${API_BASE_URL}/satellite/layers`);
-        const data = await response.json();
+        if (response.status === 501) {
+            await handleSatelliteResponse(response, 'Satellite layers');
+            const container = document.getElementById('layerOptions');
+            if (container) {
+                container.innerHTML = `<div style="color:#94A3B8;font-size:12px;padding:10px;border:1px solid #334155;border-radius:6px;">${escapeHtml(DEMO_DISABLED_MSG)}</div>`;
+            }
+            return;
+        }
+        const data = await handleSatelliteResponse(response, 'Satellite layers');
+        if (!data) return;
 
         if (data.status === 'success') {
             const container = document.getElementById('layerOptions');
@@ -152,7 +197,8 @@ async function loadSatelliteImagery() {
             })
         });
 
-        const data = await response.json();
+        const data = await handleSatelliteResponse(response, 'Satellite imagery');
+        if (!data) return;
 
         if (data.status === 'success') {
             displayImagery(data.data);
@@ -215,9 +261,11 @@ async function calculateNDVI() {
             body: JSON.stringify({ lat, lon, date })
         });
 
-        const data = await response.json();
+        const data = await handleSatelliteResponse(response, 'NDVI');
+        if (!data) return;
 
         if (data.status === 'success') {
+            displayNDVIResult(data.data);
             displayNDVIResult(data.data);
             showSuccess('NDVI calculated successfully');
         }
@@ -291,9 +339,11 @@ async function getThermalData() {
             body: JSON.stringify({ lat, lon, radius_km: 50 })
         });
 
-        const data = await response.json();
+        const data = await handleSatelliteResponse(response, 'Thermal data');
+        if (!data) return;
 
         if (data.status === 'success') {
+            displayThermalData(data.data);
             displayThermalData(data.data);
             showSuccess(`Found ${data.data.count} thermal hotspots`);
         }
@@ -400,9 +450,11 @@ async function loadTimeSeries() {
             })
         });
 
-        const data = await response.json();
+        const data = await handleSatelliteResponse(response, 'Time-series');
+        if (!data) return;
 
         if (data.status === 'success') {
+            displayTimeSeriesChart(data.data);
             displayTimeSeriesChart(data.data);
             showSuccess('Time-series data loaded');
         }
@@ -521,9 +573,11 @@ async function loadComparison() {
             })
         });
 
-        const data = await response.json();
+        const data = await handleSatelliteResponse(response, 'Comparison');
+        if (!data) return;
 
         if (data.status === 'success') {
+            displayComparison(data.data);
             displayComparison(data.data);
             showSuccess('Comparison loaded');
         }
