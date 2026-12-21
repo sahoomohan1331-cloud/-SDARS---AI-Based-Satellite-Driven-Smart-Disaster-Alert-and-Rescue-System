@@ -5,8 +5,8 @@ services:
     region: oregon
     plan: free
     # Note: On Render free tier, the local SQLite database file is ephemeral and
-    # will reset across instance spins down or redeployments. For production persistence,
-    # use Render Persistent Disks or set DATABASE_URL to a managed PostgreSQL database.
+    # will reset across instance spin-downs or redeployments. In production, set
+    # DATABASE_URL to a managed PostgreSQL database (e.g. Neon with ?sslmode=require).
     healthCheckPath: /api/health
     buildCommand: pip install -r requirements.txt
     startCommand: python run.py
@@ -16,6 +16,14 @@ services:
       - key: ADMIN_EMAILS
         sync: false
       - key: CORS_ORIGINS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: RETENTION_DAYS
+        value: "90"
+      - key: DEMO_MODE
+        value: "false"
+      - key: SENTRY_DSN
         sync: false
       - key: PORT
         value: 10000

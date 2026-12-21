@@ -14,6 +14,7 @@ import sys
 import os
 import json
 import asyncio
+import time
 import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -50,7 +51,13 @@ from services.route_optimizer import route_optimizer
 import config
 from api.rate_limit import limiter
 from api.auth_deps import maybe_decode_bearer, require_admin, require_operator, safe_actor_id
-from api.error_logging import logger, _log_and_raise
+from api.error_logging import (
+    logger,
+    _log_and_raise,
+    init_optional_sentry,
+    log_access_event,
+    sanitize_request_id,
+)
 from api.auth_routes import router as auth_router # New Auth Router
 from api.disaster_management_routes import router as dm_router, get_effective_road_statuses
 from api.command_routes import router as command_router
@@ -59,6 +66,7 @@ from api.events_routes import router as events_router
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    init_optional_sentry()
     init_db()
     retention_days = get_retention_days()
     dialect_name = getattr(getattr(engine, "dialect", None), "name", "unknown")
@@ -112,6 +120,27 @@ async def _ratelimit_handler(request: Request, exc: RateLimitExceeded):
         status_code=429,
         content={"detail": "Rate limit exceeded. Please slow down."},
     )
+
+
+@app.middleware("http")
+async def request_id_and_access_log_middleware(request: Request, call_next):
+    request_id = sanitize_request_id(request.headers.get("X-Request-ID"))
+    request.state.request_id = request_id
+    started = time.perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        response.headers["X-Request-ID"] = request_id
+        return response
+    finally:
+        log_access_event(
+            request_id=request_id,
+            method=request.method,
+            path=request.url.path,
+            status_code=status_code,
+            duration_ms=(time.perf_counter() - started) * 1000.0,
+        )
 
 # Enable CORS for frontend (env-driven allowlist)
 _cors_raw = os.getenv(

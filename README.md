@@ -110,6 +110,13 @@ Confirm manually that the alert email arrives in `TEST_EMAIL_INBOX` with the exp
 - Frontend pages and client scripts: [`frontend/README.md`](frontend/README.md)
 - Training and terrain datasets: [`data/DATASETS.md`](data/DATASETS.md) and [`data/README.md`](data/README.md)
 
+## Deployment, observability & API versioning
+
+- **Render (`render.yaml`):** configure `JWT_SECRET`, `ADMIN_EMAILS`, `CORS_ORIGINS`, `DATABASE_URL` (managed PostgreSQL such as Neon with `?sslmode=require` — Render free-tier local disk is ephemeral), and optional `SENTRY_DSN`. `RETENTION_DAYS` defaults to `"90"` and `DEMO_MODE` defaults to `"false"` (returns HTTP `501` on `/api/satellite/*` and `/api/vehicles/live`).
+- **Health checks:** `/api/health` (liveness) and `/api/ready` (DB readiness).
+- **Observability:** every HTTP response includes an `X-Request-ID` header (sanitized caller value or minted UUID) and emits a single-line JSON access log on `orion.access` containing `request_id`, `method`, `path` (no query string), `status_code`, and `duration_ms` — never headers, bodies, or secrets. Optional Sentry tracking activates only when both `SENTRY_DSN` and the optional `sentry-sdk` package are present (`send_default_pii=False`).
+- **API versioning policy:** `/api/*` is the stable contract consumed by the 11-page web frontend; any future breaking API changes will be introduced under `/api/v2/*` rather than breaking `/api/*` in place.
+
 ## Environment variables
 
 Every environment variable referenced in code is documented in [`.env.example`](.env.example). Copy `.env.example` to `.env` before configuring SMTP alerts, NASA FIRMS keys, or Cesium Ion tokens.
