@@ -411,7 +411,11 @@ The platform's value is the **last mile**, not the forecast:
   random/hardcoded runtime fallbacks (`da26393`), persisted command
   dispatch state in SQL and made `smtp_password` env-only (`4ccdd33`),
   and added rate limits + bounded LRU caching on SPEI + LHASA
-  `primary_predictor` framing (`06df6b0`)
+  `primary_predictor` framing (`06df6b0`), plus thread-safe circuit
+  breakers (`overpass_api`, `nominatim`, `open_meteo_archive`) and
+  300s SPEI negative caching (`fafeb79`), `DATABASE_URL_UNPOOLED` direct
+  migration support with `pool_recycle=300` (`02cb431`), and Phase 3 CI
+  `security` job (`pip-audit` + `gitleaks`, report-only; `40fb925`)
 
 The platform does not attempt to beat meteorological agencies at
 their own forecast. It integrates their validated predictions and

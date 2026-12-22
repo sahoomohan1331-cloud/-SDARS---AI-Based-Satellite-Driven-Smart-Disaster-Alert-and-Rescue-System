@@ -56,7 +56,7 @@ Interactive OpenAPI documentation is served at `http://127.0.0.1:8000/docs`.
 ### Database & retention
 
 - **Local default:** SQLite at `sdars_database.db` (repository root) with `PRAGMA journal_mode=WAL` enabled automatically.
-- **PostgreSQL / Neon:** set `DATABASE_URL=postgresql://...` (with `?sslmode=require` for Neon) in `backend/.env` or the runtime environment. Legacy `postgres://` URLs are normalized to `postgresql://`. Never commit or print the connection URL.
+- **PostgreSQL / Neon:** set `DATABASE_URL=postgresql://...` (pooled, with `?sslmode=require` for Neon) and optional `DATABASE_URL_UNPOOLED=postgresql://...` (direct endpoint used for Alembic DDL migrations; `pool_recycle=300` handles Neon idle suspend) in `backend/.env` or the runtime environment. Legacy `postgres://` URLs are normalized to `postgresql://`. Never commit or print the connection URL.
 - **Migrations:** `init_db()` runs Alembic `upgrade head` (`alembic.ini`, `backend/db/migrations/versions/0001_baseline.py`) on startup, logging only the dialect (`sqlite` / `postgresql`). Manual run from repo root: `alembic upgrade head`.
 - **Retention:** `RETENTION_DAYS` (default `90`) controls `prune_old_predictions()`, invoked safely inside server startup `lifespan` (never at module import time). Linked `alerts` rows are kept with `prediction_id = NULL`.
 
@@ -115,6 +115,8 @@ Confirm manually that the alert email arrives in `TEST_EMAIL_INBOX` with the exp
 - **Render (`render.yaml`):** configure `JWT_SECRET`, `ADMIN_EMAILS`, `CORS_ORIGINS`, `DATABASE_URL` (managed PostgreSQL such as Neon with `?sslmode=require` — Render free-tier local disk is ephemeral), and optional `SENTRY_DSN`. `RETENTION_DAYS` defaults to `"90"` and `DEMO_MODE` defaults to `"false"` (returns HTTP `501` on `/api/satellite/*` and `/api/vehicles/live`).
 - **Health checks:** `/api/health` (liveness) and `/api/ready` (DB readiness).
 - **Observability:** every HTTP response includes an `X-Request-ID` header (sanitized caller value or minted UUID) and emits a single-line JSON access log on `orion.access` containing `request_id`, `method`, `path` (no query string), `status_code`, and `duration_ms` — never headers, bodies, or secrets. Optional Sentry tracking activates only when both `SENTRY_DSN` and the optional `sentry-sdk` package are present (`send_default_pii=False`).
+- **Resilience:** `backend/services/circuit_breaker.py` opens per-service breakers after 2 consecutive failures (`120s`–`180s` cooldown) for `overpass_api`, `nominatim`, and `open_meteo_archive`; SPEI adds a 300s negative cache on upstream failures while preserving stale positive payloads.
+- **CI security checks:** GitHub Actions runs a `security` job alongside `test` (`pip-audit` runtime dependency audit + `gitleaks` secret scan, report-only).
 - **API versioning policy:** `/api/*` is the stable contract consumed by the 11-page web frontend; any future breaking API changes will be introduced under `/api/v2/*` rather than breaking `/api/*` in place.
 
 ## Environment variables
