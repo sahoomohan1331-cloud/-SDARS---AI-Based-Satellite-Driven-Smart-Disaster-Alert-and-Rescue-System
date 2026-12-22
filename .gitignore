@@ -94,3 +94,4 @@ data/checkpoints/
 neon.ts
 .agents/skills/
 skills-lock.json
+graphify-out/
