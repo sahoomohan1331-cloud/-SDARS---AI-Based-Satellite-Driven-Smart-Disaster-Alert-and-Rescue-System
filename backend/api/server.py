@@ -107,7 +107,7 @@ async def lifespan(_app: FastAPI):
 
 # Initialize FastAPI
 app = FastAPI(
-    title="SDARS - Smart Disaster Alert & Rescue System",
+    title="ORION - Orbital Risk & Intelligent Observation Network",
     description="Japan-Inspired Intelligent Multi-Hazard Command & Decision Support System",
     version="2.0.0",
     lifespan=lifespan,
@@ -284,7 +284,7 @@ async def root():
     if os.path.exists(index_path):
         return FileResponse(index_path)
     return {
-        "message": "SDARS API is running",
+        "message": "ORION API is running",
         "version": "2.0.0",
         "status": "operational",
         "demo_mode": config.is_demo_mode(),
@@ -358,7 +358,7 @@ async def get_navigation_page():
 async def api_status():
     """API status endpoint"""
     return {
-        "message": "SDARS API is running",
+        "message": "ORION API is running",
         "version": "2.0.0",
         "status": "operational",
         "demo_mode": config.is_demo_mode(),
@@ -1618,7 +1618,7 @@ if __name__ == "__main__":
     print(f"""
     ╔══════════════════════════════════════════════════════════╗
     ║                                                          ║
-    ║   🛰️  SDARS API SERVER                                   ║
+    ║   🛰️  ORION API SERVER                                   ║
     ║   AI-Based Disaster Prediction System                   ║
     ║                                                          ║
     ╚══════════════════════════════════════════════════════════╝

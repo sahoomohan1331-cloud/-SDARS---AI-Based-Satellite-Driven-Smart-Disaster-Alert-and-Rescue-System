@@ -1,5 +1,5 @@
 """
-SDARS One-Command Starter Script
+ORION One-Command Starter Script
 Starts both the FastAPI backend and serves the frontend
 """
 import subprocess
@@ -113,7 +113,7 @@ def open_browser():
     webbrowser.open(f"http://127.0.0.1:{FRONTEND_PORT}")
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="SDARS - Complete System Launcher")
+    parser = argparse.ArgumentParser(description="ORION - Complete System Launcher")
     parser.add_argument(
         "--dev", 
         action="store_true", 
@@ -133,7 +133,7 @@ if __name__ == "__main__":
     print("""
     ╔══════════════════════════════════════════════════════════════╗
     ║                                                              ║
-    ║   🛰️  SDARS - Complete System Launcher                       ║
+    ║   🛰️  ORION - Complete System Launcher                       ║
     ║   AI-Based Satellite-Driven Smart Disaster Alert System     ║
     ║                                                              ║
     ╚══════════════════════════════════════════════════════════════╝
@@ -158,5 +158,5 @@ if __name__ == "__main__":
     try:
         start_backend(is_dev=args.dev, lan=args.lan)
     except KeyboardInterrupt:
-        print("\n\n🛑 Shutting down SDARS...")
+        print("\n\n🛑 Shutting down ORION...")
         print("Goodbye! 👋")

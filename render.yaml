@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: sdars-disaster-system
+    name: orion-disaster-system
     env: python
     region: oregon
     plan: free
