@@ -81,9 +81,18 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 # SEEDING HELPERS FOR REALISTIC DEMO
 # ═══════════════════════════════════════════════════════════════════════
 
+_SEEDED_BINDS: set[str] = set()
+
+
 def seed_default_data_if_empty(db: Session):
-    from db.database import init_db
-    init_db()
+    # Tables are initialized at startup; never run Alembic migrations inside HTTP handlers.
+    try:
+        bind = db.get_bind()
+        bind_key = str(getattr(bind, "url", id(bind))) if bind is not None else "default"
+    except Exception:
+        bind_key = "default"
+    if bind_key in _SEEDED_BINDS:
+        return
     
     # 1. Seed River Gauges
     if db.query(RiverGauge).count() == 0:
@@ -140,6 +149,8 @@ def seed_default_data_if_empty(db: Session):
         for seed in INITIAL_ROAD_SEED:
             db.add(RoadStatus(**seed))
         db.commit()
+
+    _SEEDED_BINDS.add(bind_key)
 
 # Simulated live vehicle tracking database
 MOCK_LIVE_VEHICLES = [

@@ -781,7 +781,9 @@ class MultiModalPredictor:
             if final_score > 0.05:
                 reasons.append(f"Absolute Temperature Rule (RH missing): Surface temp {temp:.1f}°C")
 
-        if anomaly_7d > 5.0:
+        # Only apply the sustained-anomaly bonus when it is actually warm (NWS >= 80F / ~26.7C).
+        # A +5C anomaly in freezing weather (e.g. -19C -> -13C in Tibet) is not a heatwave.
+        if anomaly_7d > 5.0 and hi_f >= 80.0:
             final_score = min(1.0, final_score + 0.15)
             reasons.append(
                 f"Sustained Anomaly Gate: +{anomaly_7d:.1f}°C above 7-day baseline ({temp_mean_7d:.1f}°C)"

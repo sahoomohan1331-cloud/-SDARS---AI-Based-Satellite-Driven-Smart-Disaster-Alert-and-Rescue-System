@@ -400,6 +400,16 @@ def test_heatwave_rule_nws_heat_index():
         {},
     )
 
+    # Freezing location with a +6C warm anomaly (e.g. Tibet -19C -> -13.2C) is NOT a heatwave
+    freezing_warm_anomaly = predictor.predict_heatwave_risk(
+        {
+            "2m_temperature": -13.2,
+            "relative_humidity_2m": 48.0,
+        },
+        pd.DataFrame({"timestamp": [recent_ts], "temperature": [-19.2]}),
+        {},
+    )
+
     # Missing humidity falls back to absolute temperature rule
     missing_rh_hot = predictor.predict_heatwave_risk(
         {"2m_temperature": 40.5},
@@ -415,6 +425,8 @@ def test_heatwave_rule_nws_heat_index():
     assert hot_sustained["risk_level"] == "HIGH"
     assert cold_humid["confidence"] == 0.05
     assert cold_humid["risk_level"] == "LOW"
+    assert freezing_warm_anomaly["confidence"] == 0.05
+    assert freezing_warm_anomaly["risk_level"] == "LOW"
     assert missing_rh_hot["confidence"] == 0.85
     assert missing_rh_hot["risk_level"] == "HIGH"
 
