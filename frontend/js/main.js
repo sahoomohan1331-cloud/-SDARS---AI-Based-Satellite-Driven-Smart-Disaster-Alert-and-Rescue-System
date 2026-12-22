@@ -193,7 +193,7 @@
     Object.assign(window, {
         fetchPrediction: async (lat, lon, name) => {
             const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 12000);
+            const timer = setTimeout(() => controller.abort(), 30000);
             try {
                 const r = await fetch(`${API_BASE_URL}/predict`, {
                     method: 'POST',

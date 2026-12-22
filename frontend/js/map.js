@@ -172,63 +172,63 @@ function setTerrain(type) {
     }
 }
 
-// Load all monitored and historical locations
+// Load all monitored and historical locations (never fire a 17-city /predict storm on load)
 async function loadAllLocations() {
-    // 1. Parallel load all primary strategic monitored locations
-    console.log(" Map: Parallel intelligence gathering for global monitored locations...");
+    console.log("Map: Loading monitored nodes and historical intelligence from DB...");
 
-    // Create an array of promises for monitored locations
-    const monitoredPromises = monitoredLocations.map(location => addLocationMarker(location));
-
-    // Wait for all monitored locations to at least start/finish loading
-    await Promise.allSettled(monitoredPromises);
-
-    // 2. ⭐ NEW: Fetch ALL historical predictions from the database
+    let history = [];
     try {
-        const response = await fetch(`${API_BASE_URL}/predictions/history`);
+        const response = await fetch(`${API_BASE_URL}/predictions/history?limit=100`);
         if (response.ok) {
-            const history = await response.json();
-
-            history.forEach(record => {
-                // Skip if it's already in monitoredLocations (based on name)
-                if (monitoredLocations.some(m => m.name === record.name)) return;
-
-                //  CLEANUP: Skip generic waypoints/sectors from the main map history
-                if (record.name.includes('Route Waypoint') || record.name.includes('Sector')) {
-                    return;
-                }
-
-                const historyLoc = {
-                    name: record.name,
-                    lat: record.lat,
-                    lon: record.lon,
-                    isHistory: true
-                };
-
-                if (historyLoc.lat == null || historyLoc.lon == null) return;
-
-                const pseudoPrediction = {
-                    overall_risk_level: record.overall_risk,
-                    primary_threat: record.primary_threat,
-                    timestamp: record.timestamp,
-                    fire: { confidence: record.risk_scores.fire, risk_level: record.overall_risk, reasons: ["Archived Prediction Record"] },
-                    flood: { confidence: record.risk_scores.flood, risk_level: record.overall_risk, reasons: [] },
-                    cyclone: { confidence: record.risk_scores.cyclone, risk_level: record.overall_risk, reasons: [] },
-                    current_weather: record.weather || {
-                        temperature: 25,
-                        humidity: 60,
-                        pressure: 1013,
-                        wind_speed: 10,
-                        weather_condition: "Snapshot Incomplete"
-                    }
-                };
-
-                addLocationMarker(historyLoc, pseudoPrediction);
-            });
+            history = await response.json();
         }
     } catch (err) {
         console.error("Failed to load historical sensor data:", err);
     }
+
+    const latestByName = new Map();
+    for (const record of history) {
+        if (record && record.name && !latestByName.has(record.name)) {
+            latestByName.set(record.name, record);
+        }
+    }
+
+    const toPseudoPrediction = (record) => ({
+        overall_risk_level: record.overall_risk,
+        primary_threat: record.primary_threat,
+        timestamp: record.timestamp,
+        fire: { confidence: record.risk_scores?.fire ?? 0, risk_level: record.overall_risk, reasons: ["Archived Prediction Record"] },
+        flood: { confidence: record.risk_scores?.flood ?? 0, risk_level: record.overall_risk, reasons: [] },
+        cyclone: { confidence: record.risk_scores?.cyclone ?? 0, risk_level: record.overall_risk, reasons: [] },
+        current_weather: record.weather || {}
+    });
+
+    // 1. Render monitored locations using cached DB history, or on-click live scan marker
+    for (const location of monitoredLocations) {
+        const cached = latestByName.get(location.name);
+        if (cached) {
+            addLocationMarker(location, toPseudoPrediction(cached));
+        } else {
+            addFallbackMarker(location);
+        }
+    }
+
+    // 2. Render additional historical predictions from the database
+    history.forEach(record => {
+        if (monitoredLocations.some(m => m.name === record.name)) return;
+        if (!record.name || record.name.includes('Route Waypoint') || record.name.includes('Sector')) {
+            return;
+        }
+        if (record.lat == null || record.lon == null) return;
+
+        const historyLoc = {
+            name: record.name,
+            lat: record.lat,
+            lon: record.lon,
+            isHistory: true
+        };
+        addLocationMarker(historyLoc, toPseudoPrediction(record));
+    });
 }
 
 // ⭐ ENHANCED: Faster popups with parallel data fetching, closeButton, and progressive fallback
@@ -267,28 +267,40 @@ async function showWeatherForLocation(lat, lon, latlng) {
             console.warn("Prediction fetch error, using tactical estimation:", predErr);
         }
 
-        // Resilient fallback if predictive API takes too long or errors
+        // Honest unavailable state if predictive API times out or errors (never fabricate data)
         if (!prediction) {
-            prediction = {
-                overall_risk_level: 'MODERATE',
-                primary_threat: 'MONITORING',
-                confidence: 0.65,
-                timestamp: new Date().toISOString(),
-                current_weather: {
-                    temperature: 24,
-                    humidity: 68,
-                    pressure: 1012,
-                    wind_speed: 14,
-                    soil_moisture: 0.28,
-                    elevation: 15,
-                    weather_condition: "Remote Oceanic / Rural Sector"
-                },
-                exposure: { population_density: 0 },
-                vulnerability: { vulnerability_index: 0.20 },
-                fire: { confidence: 0.05, reasons: [] },
-                flood: { confidence: 0.15, reasons: [] },
-                cyclone: { confidence: 0.25, reasons: [] }
-            };
+            const displayName = `${lat.toFixed(4)}°, ${lon.toFixed(4)}°`;
+            loadingPopup.setContent(`
+                <div class="location-popup clicked-location">
+                    <div class="popup-header">
+                        <div class="target-title">
+                            <span style="display:flex; align-items:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></span>
+                            <h3>${escapeHtml(displayName)}</h3>
+                        </div>
+                        <div class="overall-badge" style="background: #475569; color: #f8fafc; font-weight: 700; padding: 3px 8px; border-radius: 4px; font-size: 11px;">
+                            UNAVAILABLE
+                        </div>
+                    </div>
+                    <div class="popup-telem" style="display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; margin-bottom: 8px;">
+                        <span>COORDS: ${lat.toFixed(4)}, ${lon.toFixed(4)}</span>
+                        <span style="color: #94a3b8; font-weight: 600;">No live data returned</span>
+                    </div>
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 10px; margin-bottom: 10px; font-size: 11px; color: #cbd5e1; line-height: 1.5;">
+                        Live prediction request timed out or failed. No placeholder weather or risk numbers are shown.
+                    </div>
+                    <button data-map-action="retry-predict" data-lat="${lat}" data-lon="${lon}"
+                            class="btn-popup-detail btn-popup-primary" style="width: 100%; margin-bottom: 5px; padding: 8px; font-size: 12px;">
+                        RETRY LIVE PREDICTION
+                    </button>
+                </div>
+            `);
+            locationPromise.then(realName => {
+                if (realName) {
+                    const el = document.querySelector('.leaflet-popup-content .target-title h3');
+                    if (el) el.innerText = realName;
+                }
+            });
+            return;
         }
 
         // 3. Render content immediately with coordinates as fallback name
@@ -420,11 +432,13 @@ function createClickPopupContent(location, prediction) {
         { name: 'BASELINE STABLE', val: 0.05, color: '#10b981' }
     ];
 
-    // Exposure & Vulnerability
+    // Exposure & Vulnerability (never substitute fabricated defaults)
     const exp = prediction.exposure || {};
     const vuln = prediction.vulnerability || {};
-    const popDensity = exp.population_density ? exp.population_density.toLocaleString() + ' /km²' : 'Moderate Urban';
-    const vulnScore = vuln.vulnerability_index != null ? Math.round(vuln.vulnerability_index * 100) + '%' : '35%';
+    const popDensity = exp.population_density > 0
+        ? exp.population_density.toLocaleString() + ' /km²'
+        : (exp.population_density === 0 ? 'Remote / Unpopulated' : 'N/A');
+    const vulnScore = vuln.vulnerability_index != null ? Math.round(vuln.vulnerability_index * 100) + '%' : 'N/A';
 
     return `
         <div class="location-popup clicked-location">
@@ -470,7 +484,7 @@ function createClickPopupContent(location, prediction) {
                 </div>
                 <div class="grid-item" style="padding: 4px 6px;">
                     <span class="item-label" style="font-size: 8px;">PRESSURE</span>
-                    <span class="item-val" style="font-size: 11px; color: #a78bfa; font-weight: 700;">${weather.pressure || 1013}hPa</span>
+                    <span class="item-val" style="font-size: 11px; color: #a78bfa; font-weight: 700;">${weather.pressure != null ? weather.pressure + 'hPa' : '--'}</span>
                 </div>
                 <div class="grid-item" style="padding: 4px 6px;">
                     <span class="item-label" style="font-size: 8px;">WIND</span>
@@ -482,7 +496,7 @@ function createClickPopupContent(location, prediction) {
                 </div>
                 <div class="grid-item" style="padding: 4px 6px;">
                     <span class="item-label" style="font-size: 8px;">SOIL H₂O</span>
-                    <span class="item-val" style="font-size: 11px; color: #34d399;">${weather.soil_moisture != null ? weather.soil_moisture.toFixed(2) : '0.25'}</span>
+                    <span class="item-val" style="font-size: 11px; color: #34d399;">${weather.soil_moisture != null ? weather.soil_moisture.toFixed(2) : '--'}</span>
                 </div>
                 <div class="grid-item" style="padding: 4px 6px;">
                     <span class="item-label" style="font-size: 8px;">HUMIDITY</span>
@@ -519,7 +533,7 @@ function createClickPopupContent(location, prediction) {
 
             <div class="physics-logic-compact" style="margin-top: 8px; font-size: 11px; color: #94a3b8; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(0, 229, 255, 0.2); padding: 8px; border-radius: 6px;">
                 <div style="margin-bottom: 2px;">> THREAT CLASSIFICATION: <strong style="color: #00e5ff;">${(prediction.primary_threat || 'STABLE').toUpperCase()}</strong> (${prediction.overall_risk_level || 'LOW'})</div>
-                <div>> PHYSICS RULE: <span style="color: #f8fafc;">${(prediction[prediction.primary_threat] && prediction[prediction.primary_threat].reasons && prediction[prediction.primary_threat].reasons[0]) || (prediction.reasons && prediction.reasons[0]) || 'Atmospheric parameters within nominal physical limits.'}</span></div>
+                <div>> PHYSICS RULE: <span style="color: #f8fafc;">${(prediction[prediction.primary_threat] && prediction[prediction.primary_threat].reasons && prediction[prediction.primary_threat].reasons[0]) || (prediction.reasons && prediction.reasons[0]) || 'No rule explanation returned.'}</span></div>
             </div>
 
             <button data-map-action="view-detailed" data-name="${escapeHtml(location.name)}" data-lat="${escapeHtml(location.lat)}" data-lon="${escapeHtml(location.lon)}"
@@ -673,7 +687,9 @@ function addFallbackMarker(location) {
     });
 
     const marker = L.marker([location.lat, location.lon], { icon }).addTo(map);
-    marker.bindPopup(`<strong>${location.name}</strong><br>Data loading...`);
+    marker.on('click', (e) => {
+        showWeatherForLocation(location.lat, location.lon, e.latlng);
+    });
     markers[location.name] = marker;
 }
 
@@ -1102,13 +1118,43 @@ async function loadCrowdReports() {
     }
 }
 
+// Cached runtime demo_mode flag fetched once from /api/status (avoids noisy 501 polling)
+let _orionDemoMode = null;
+
+async function ensureDemoModeFlag() {
+    if (_orionDemoMode !== null) return _orionDemoMode;
+    try {
+        const resp = await fetch(`${API_BASE_URL}/status`);
+        if (resp.ok) {
+            const data = await resp.json();
+            _orionDemoMode = Boolean(data.demo_mode);
+            return _orionDemoMode;
+        }
+    } catch (_err) {
+        // Leave null so caller handles offline gracefully
+    }
+    return false;
+}
+
+function renderVehiclesDemoDisabledBadge() {
+    if (document.getElementById('vehiclesDemoDisabledBadge')) return;
+    const badge = document.createElement('div');
+    badge.id = 'vehiclesDemoDisabledBadge';
+    badge.setAttribute('role', 'status');
+    badge.setAttribute(
+        'style',
+        'position:fixed;bottom:16px;right:16px;z-index:1000;background:#0F172A;border:1px solid rgba(245,158,11,0.45);border-radius:6px;padding:8px 12px;font-family:"JetBrains Mono",monospace;font-size:11px;color:#F8FAFC;'
+    );
+    badge.textContent = 'Fleet telemetry: Demo disabled (set DEMO_MODE=true)';
+    document.body.appendChild(badge);
+}
+
 // Load Emergency Resources & Deployed Fleet
 async function loadEmergencyResources() {
     try {
-        const [resResp, vehResp] = await Promise.all([
-            fetch(`${API_BASE_URL}/resources`),
-            fetch(`${API_BASE_URL}/vehicles/live`)
-        ]);
+        const demoEnabled = await ensureDemoModeFlag();
+        const resResp = await fetch(`${API_BASE_URL}/resources`);
+        const vehResp = demoEnabled ? await fetch(`${API_BASE_URL}/vehicles/live`) : null;
 
         resourceMarkers.forEach(m => map.removeLayer(m));
         resourceMarkers = [];
@@ -1147,18 +1193,10 @@ async function loadEmergencyResources() {
         }
 
         const existingVehBadge = document.getElementById('vehiclesDemoDisabledBadge');
-        if (vehResp.status === 501) {
-            if (!existingVehBadge) {
-                const badge = document.createElement('div');
-                badge.id = 'vehiclesDemoDisabledBadge';
-                badge.setAttribute('role', 'status');
-                badge.setAttribute(
-                    'style',
-                    'position:fixed;bottom:16px;right:16px;z-index:1000;background:#0F172A;border:1px solid rgba(245,158,11,0.45);border-radius:6px;padding:8px 12px;font-family:"JetBrains Mono",monospace;font-size:11px;color:#F8FAFC;'
-                );
-                badge.textContent = 'Fleet telemetry: Demo disabled (set DEMO_MODE=true)';
-                document.body.appendChild(badge);
-            }
+        if (!vehResp) {
+            renderVehiclesDemoDisabledBadge();
+        } else if (vehResp.status === 501) {
+            renderVehiclesDemoDisabledBadge();
             console.info('Vehicle telemetry: Demo disabled (set DEMO_MODE=true)');
         } else if (vehResp.ok) {
             if (existingVehBadge) existingVehBadge.remove();
@@ -1389,7 +1427,14 @@ window.addEventListener('load', () => {
     loadEmergencyResources();
     loadRoadStatuses();
     loadLiveDisasters();
-    setInterval(loadEmergencyResources, 15000); // Live vehicle movement updates
+    // Poll live vehicles every 15s only when DEMO_MODE=true; otherwise refresh DB resources every 60s
+    ensureDemoModeFlag().then((demoEnabled) => {
+        if (demoEnabled) {
+            setInterval(loadEmergencyResources, 15000);
+        } else {
+            setInterval(loadEmergencyResources, 60000);
+        }
+    });
 });
 
 document.head.appendChild(mapStyles);
@@ -1564,8 +1609,15 @@ function toggleLiveDisastersLayer() {
     console.log(`[LiveDisasters] Layer visibility set to: ${show}`);
 }
 
-// Phase 1C: one-time event delegation for dynamic popup detail buttons
+// Phase 1C: one-time event delegation for dynamic popup detail & retry buttons
 document.addEventListener('click', (e) => {
+    const retryBtn = e.target.closest('[data-map-action="retry-predict"]');
+    if (retryBtn) {
+        const lat = Number(retryBtn.dataset.lat);
+        const lon = Number(retryBtn.dataset.lon);
+        showWeatherForLocation(lat, lon, L.latLng(lat, lon));
+        return;
+    }
     const btn = e.target.closest('[data-map-action="view-detailed"]');
     if (!btn) return;
     viewDetailedAnalysis(btn.dataset.name, Number(btn.dataset.lat), Number(btn.dataset.lon));
