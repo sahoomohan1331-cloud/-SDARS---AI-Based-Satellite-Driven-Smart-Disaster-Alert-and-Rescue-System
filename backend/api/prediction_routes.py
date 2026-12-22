@@ -505,9 +505,12 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                 predictions.get('storm_surge', {}).get('confidence', 0),
                 predictions.get('lightning', {}).get('confidence', 0),
             )
-            impact_result = await asyncio.to_thread(
-                exposure_engine.compute_impact_risk,
-                hazard_score, lat, lon, name
+            impact_result = await asyncio.wait_for(
+                asyncio.to_thread(
+                    exposure_engine.compute_impact_risk,
+                    hazard_score, lat, lon, name
+                ),
+                timeout=3.0,
             )
             predictions['impact_assessment'] = impact_result
             predictions['exposure'] = impact_result.get('exposure')

@@ -30,11 +30,14 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import requests
 
+from services.circuit_breaker import breakers
+
 logger = logging.getLogger("orion.spei")
 
 OPEN_METEO_ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 SPEI_CACHE_TTL_SECONDS = 86400  # 24 hours
+SPEI_ERROR_TTL_SECONDS = 300    # 5 minutes negative cache on upstream failures
 SPEI_CACHE_MAX_ENTRIES = 200
 SPEI_BASELINE_YEARS = 5  # 10-yr timed out (>10s); 5-yr completes in ~3.5s with ~155 seasonal samples
 SEASONAL_HALF_WINDOW_DAYS = 15
@@ -281,9 +284,14 @@ def get_spei_summary_for_location(
     cache_key = (round(float(lat), 1), round(float(lon), 1))
     with _SYNC_CACHE_LOCK:
         cached = _SPEI_CACHE.get(cache_key)
-        if cached and (time.monotonic() - cached["fetched_at"]) < SPEI_CACHE_TTL_SECONDS:
-            _SPEI_CACHE.move_to_end(cache_key)
-            return cached["payload"]
+        if cached:
+            ttl = cached.get("ttl", SPEI_CACHE_TTL_SECONDS)
+            if (time.monotonic() - cached["fetched_at"]) < ttl:
+                _SPEI_CACHE.move_to_end(cache_key)
+                return cached["payload"]
+
+    if breakers.is_open("open_meteo_archive"):
+        return cached["payload"] if cached else None
 
     today = datetime.now(timezone.utc).date()
     start_date = (today - timedelta(days=365 * SPEI_BASELINE_YEARS + 95)).isoformat()
@@ -331,15 +339,28 @@ def get_spei_summary_for_location(
         with _SYNC_CACHE_LOCK:
             _SPEI_CACHE[cache_key] = {
                 "fetched_at": time.monotonic(),
+                "ttl": SPEI_CACHE_TTL_SECONDS,
                 "payload": payload,
             }
             _SPEI_CACHE.move_to_end(cache_key)
             while len(_SPEI_CACHE) > SPEI_CACHE_MAX_ENTRIES:
                 _SPEI_CACHE.popitem(last=False)
+        breakers.record_success("open_meteo_archive")
         return payload
     except Exception as exc:
         logger.warning("SPEI Open-Meteo fetch failed for (%.2f, %.2f): %s", lat, lon, exc)
-        return cached["payload"] if cached else None
+        breakers.record_failure("open_meteo_archive", cooldown_seconds=180.0)
+        fallback_payload = cached["payload"] if cached else None
+        with _SYNC_CACHE_LOCK:
+            _SPEI_CACHE[cache_key] = {
+                "fetched_at": time.monotonic(),
+                "ttl": SPEI_ERROR_TTL_SECONDS,
+                "payload": fallback_payload,
+            }
+            _SPEI_CACHE.move_to_end(cache_key)
+            while len(_SPEI_CACHE) > SPEI_CACHE_MAX_ENTRIES:
+                _SPEI_CACHE.popitem(last=False)
+        return fallback_payload
 
 
 async def get_cached_spei_summary(

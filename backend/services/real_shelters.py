@@ -47,6 +47,10 @@ class RealShelterFinder:
         """
         
         try:
+            from services.circuit_breaker import breakers
+            if breakers.is_open("overpass_api"):
+                return self._fetch_secondary_tier_sync(lat, lon, radius_km)
+
             print(f"🏥 Fetching REAL emergency facilities near ({lat}, {lon})...")
             
             response = requests.post(
@@ -56,6 +60,8 @@ class RealShelterFinder:
             )
             
             if response.status_code == 200:
+                from services.circuit_breaker import breakers
+                breakers.record_success("overpass_api")
                 data = response.json()
                 elements = data.get('elements', [])
                 
@@ -133,17 +139,23 @@ class RealShelterFinder:
                 return self._fetch_secondary_tier_sync(lat, lon, radius_km)
                 
         except Exception as e:
+            from services.circuit_breaker import breakers
+            breakers.record_failure("overpass_api", cooldown_seconds=120.0)
             logger.warning("Tier 1 (Overpass) exception: %s. Initiating Tier 2...", e)
             return self._fetch_secondary_tier_sync(lat, lon, radius_km)
 
     def _fetch_secondary_tier_sync(self, lat: float, lon: float, radius_km: int) -> Dict:
         """Synchronous version of Tier 2 for seamless integration"""
+        from services.circuit_breaker import breakers
+        if breakers.is_open("nominatim"):
+            return self._get_fallback_facilities(lat, lon)
         try:
             print(f"📡 Tier 2: Nominatim Redundancy Search for ({lat}, {lon})...")
             url = f"https://nominatim.openstreetmap.org/search?q=hospital+near+{lat},{lon}&format=json&limit=5"
             headers = {'User-Agent': 'SDARS-Survival-System/1.0'}
-            response = requests.get(url, headers=headers, timeout=10)
+            response = requests.get(url, headers=headers, timeout=2.5)
             if response.status_code == 200:
+                breakers.record_success("nominatim")
                 results = response.json()
                 if results:
                     hospitals = [{
@@ -155,6 +167,7 @@ class RealShelterFinder:
                     return {'hospitals': hospitals, 'total_count': len(hospitals), 'source': 'Tier 2 Recovery'}
             return self._get_fallback_facilities(lat, lon)
         except Exception:
+            breakers.record_failure("nominatim", cooldown_seconds=120.0)
             return self._get_fallback_facilities(lat, lon)
     
     def get_nearest_shelters(self, lat: float, lon: float, limit: int = 10) -> List[Dict]:
