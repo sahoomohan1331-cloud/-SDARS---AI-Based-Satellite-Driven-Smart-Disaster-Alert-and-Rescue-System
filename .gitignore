@@ -90,3 +90,7 @@ data/checkpoints/
 !reports/real_metrics.json
 !data/processed/terrain.parquet
 !data/processed/grid_metadata.parquet
+.neon
+neon.ts
+.agents/skills/
+skills-lock.json
