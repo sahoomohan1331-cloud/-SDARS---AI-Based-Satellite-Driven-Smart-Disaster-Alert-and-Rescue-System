@@ -16,7 +16,12 @@ if str(BACKEND_DIR) not in sys.path:
 
 load_dotenv(BACKEND_DIR / ".env", override=False)
 
-from db.database import Base, DB_URL, normalize_database_url  # noqa: E402
+# Prevent db.database import from triggering a nested init_db()/alembic upgrade.
+sys._orion_in_alembic = True  # type: ignore[attr-defined]
+try:
+    from db.database import Base, DB_URL, normalize_database_url  # noqa: E402
+finally:
+    sys._orion_in_alembic = False  # type: ignore[attr-defined]
 
 config = context.config
 
@@ -30,7 +35,11 @@ def _resolve_url() -> str:
     attr_url = config.attributes.get("database_url")
     if attr_url:
         return normalize_database_url(str(attr_url))
-    env_url = os.getenv("DATABASE_URL")
+    env_url = os.getenv("DATABASE_URL", "").strip()
+    unpooled_url = os.getenv("DATABASE_URL_UNPOOLED", "").strip()
+    # Direct connection required for Alembic DDL when Neon PgBouncer is pooled.
+    if unpooled_url and not env_url.lower().startswith("sqlite"):
+        return normalize_database_url(unpooled_url)
     if env_url:
         return normalize_database_url(env_url)
     return normalize_database_url(DB_URL)

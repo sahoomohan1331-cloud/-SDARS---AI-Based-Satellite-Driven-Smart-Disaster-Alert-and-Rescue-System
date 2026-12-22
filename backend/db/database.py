@@ -1,5 +1,6 @@
 import logging
 import os
+import sys
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -15,6 +16,7 @@ from sqlalchemy import (
     String,
     create_engine,
     event,
+    pool,
 )
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 
@@ -49,7 +51,9 @@ def build_engine(database_url: str):
     if is_sqlite:
         kwargs["connect_args"] = {"check_same_thread": False}
     else:
+        # Neon computes suspend after inactivity; recycle stale pooled connections cleanly.
         kwargs["pool_pre_ping"] = True
+        kwargs["pool_recycle"] = 300
 
     eng = create_engine(norm_url, **kwargs)
     if is_sqlite:
@@ -368,9 +372,32 @@ def prune_old_predictions(db=None, retention_days: Optional[int] = None) -> int:
             session.close()
 
 
+def _resolve_unpooled_migration_url(target_dialect: Optional[str] = None) -> Optional[str]:
+    """Return normalized DATABASE_URL_UNPOOLED when migrating PostgreSQL (direct conn for PgBouncer)."""
+    if target_dialect == "sqlite":
+        return None
+    raw = os.getenv("DATABASE_URL_UNPOOLED", "").strip()
+    if not raw:
+        return None
+    norm = normalize_database_url(raw)
+    return None if norm.lower().startswith("sqlite") else norm
+
+
 def init_db(target_engine=None):
     """Run Alembic upgrade head against the database (with safe fallback)."""
-    eng = target_engine or engine
+    owns_migration_engine = False
+    unpooled_url: Optional[str] = None
+    if target_engine is not None:
+        eng = target_engine
+    else:
+        app_dialect = getattr(getattr(engine, "dialect", None), "name", None)
+        unpooled_url = _resolve_unpooled_migration_url(app_dialect)
+        if unpooled_url:
+            eng = create_engine(unpooled_url, poolclass=pool.NullPool, pool_pre_ping=True)
+            owns_migration_engine = True
+        else:
+            eng = engine
+
     alembic_ini = os.path.join(REPO_ROOT, "alembic.ini")
     migrations_dir = os.path.join(REPO_ROOT, "backend", "db", "migrations")
     try:
@@ -380,6 +407,8 @@ def init_db(target_engine=None):
         alembic_cfg = Config(alembic_ini)
         alembic_cfg.set_main_option("script_location", migrations_dir)
         alembic_cfg.attributes["skip_logging_config"] = True
+        if unpooled_url:
+            alembic_cfg.attributes["database_url"] = unpooled_url
         dialect_name = getattr(getattr(eng, "dialect", None), "name", "unknown")
         with eng.begin() as conn:
             alembic_cfg.attributes["connection"] = conn
@@ -393,6 +422,9 @@ def init_db(target_engine=None):
             type(exc).__name__,
         )
         Base.metadata.create_all(bind=eng)
+    finally:
+        if owns_migration_engine:
+            eng.dispose()
 
 def get_db():
     db = SessionLocal()
@@ -401,7 +433,8 @@ def get_db():
     finally:
         db.close()
 
-try:
-    init_db()
-except Exception:
-    pass
+if not getattr(sys, "_orion_in_alembic", False):
+    try:
+        init_db()
+    except Exception:
+        pass

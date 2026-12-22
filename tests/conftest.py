@@ -1,6 +1,10 @@
 import os
+from pathlib import Path
 
 os.environ.setdefault("JWT_SECRET", "pytest-secret-not-for-prod-32bytes-minimum!")
+_DEFAULT_TEST_DB = (Path(__file__).resolve().parents[1] / "sdars_database.db").as_posix()
+os.environ.setdefault("DATABASE_URL", f"sqlite:///{_DEFAULT_TEST_DB}")
+os.environ.setdefault("DATABASE_URL_UNPOOLED", "")
 
 from datetime import datetime, timedelta, timezone  # noqa: E402
 import jwt  # noqa: E402
