@@ -25,6 +25,14 @@ LogBox.ignoreLogs([
 
 const DEFAULT_SERVER_URL = 'https://orion-6iiz.onrender.com/mobile_app.html';
 const STORAGE_KEY = 'ORION_MOBILE_SERVER_URL';
+const TRUSTED_ORIGIN_WHITELIST = [
+  'https://orion-6iiz.onrender.com',
+  'http://localhost:*',
+  'http://127.0.0.1:*',
+];
+const ALLOWED_EXTERNAL_SCHEMES = ['tel:', 'mailto:', 'sms:', 'whatsapp:'];
+const TRUSTED_URL_PATTERN =
+  /^(https:\/\/orion-6iiz\.onrender\.com|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)(\/|\?|#|$)/i;
 const LOCATION_REQUEST_TYPES = new Set([
   'REQUEST_NATIVE_LOCATION',
   'REQUEST_LOCATION',
@@ -259,16 +267,21 @@ export default function App() {
     return () => sub.remove();
   }, [hasError, showConfig]);
 
-  // Open tel:/mailto:/sms: links in the OS handler so SOS emergency calls work inside the WebView.
+  // Allow only trusted hosts + tel:/mailto:/sms:/whatsapp: external schemes; block everything else.
   const handleShouldStartLoad = useCallback((request) => {
-    const url = request?.url || '';
-    if (url.startsWith('tel:') || url.startsWith('mailto:') || url.startsWith('sms:')) {
+    const url = String(request?.url || '');
+    if (!url || url === 'about:blank') return true;
+    if (ALLOWED_EXTERNAL_SCHEMES.some((scheme) => url.toLowerCase().startsWith(scheme))) {
       Linking.openURL(url).catch((err) => {
         console.warn('[ORION Native] Unable to open external link:', err?.message || err);
       });
       return false;
     }
-    return true;
+    if (TRUSTED_URL_PATTERN.test(url)) {
+      return true;
+    }
+    console.warn('[ORION Native] Blocked untrusted navigation:', url.split('?')[0]);
+    return false;
   }, []);
 
   const handleRetry = () => {
@@ -369,6 +382,7 @@ export default function App() {
           javaScriptEnabled={true}
           domStorageEnabled={true}
           geolocationEnabled={true}
+          originWhitelist={TRUSTED_ORIGIN_WHITELIST}
           cacheEnabled={true}
           cacheMode="LOAD_DEFAULT"
           pullToRefreshEnabled={true}
