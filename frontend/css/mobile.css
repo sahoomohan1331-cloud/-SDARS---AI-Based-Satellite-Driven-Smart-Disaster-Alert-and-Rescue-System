@@ -64,6 +64,101 @@ html, body {
     -webkit-font-smoothing: antialiased;
 }
 
+/* Keyboard / switch accessibility focus indicator */
+:focus-visible {
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: 2px;
+}
+
+.stale-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    background: rgba(245, 158, 11, 0.10);
+    color: #fbbf24;
+    font-family: var(--font-mono);
+    font-size: 10px;
+}
+
+.stale-banner button {
+    background: transparent;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    color: #fde68a;
+    border-radius: 5px;
+    padding: 3px 8px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.auth-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--card-lead);
+    border: 1px solid var(--card-border);
+    color: var(--text-secondary);
+    border-radius: 10px;
+    padding: 6px 10px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.auth-pill.signed-in {
+    border-color: rgba(16, 185, 129, 0.4);
+    color: var(--accent-green);
+}
+
+.exp-badge {
+    font-family: var(--font-mono);
+    font-size: 8px;
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    background: rgba(245, 158, 11, 0.10);
+    padding: 1px 4px;
+    border-radius: 3px;
+    text-transform: uppercase;
+}
+
+.pp-row {
+    padding: 8px 10px;
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    background: rgba(11, 15, 25, 0.65);
+    margin-top: 6px;
+}
+
+.pp-row-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+}
+
+.pp-source {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--accent-cyan);
+}
+
+.pp-conf {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    text-transform: uppercase;
+    padding: 1px 6px;
+    border-radius: 3px;
+    border: 1px solid var(--card-border);
+}
+
 /* Vector Icon Base */
 .lucide-icon, i[data-lucide] {
     display: inline-flex;

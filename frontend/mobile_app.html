@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
     <title>ORION Mobile - Tactical Disaster Intelligence</title>
     <link href="css/mobile.css?v=20261009_anti_ai_v2" rel="stylesheet"/>
     <link rel="preconnect" href="https://fonts.googleapis.com"/>
@@ -56,10 +56,13 @@
         </div>
     </div>
     <div class="header-controls">
-        <button class="btn-sos" onclick="openSosModal()" title="Emergency SOS">
+        <button class="auth-pill" id="headerAuthBtn" onclick="openLoginModal()" aria-label="Account login">
+            <i data-lucide="user" style="width:13px; height:13px;"></i><span id="headerAuthLabel">Login</span>
+        </button>
+        <button class="btn-sos" onclick="openSosModal()" title="Emergency SOS" aria-label="Open emergency SOS modal">
             <i data-lucide="radio" style="width:14px; height:14px;"></i><span>SOS</span>
         </button>
-        <button class="btn-icon-square" onclick="toggleHub(true)" title="Command Hub">
+        <button class="btn-icon-square" onclick="toggleHub(true)" title="Command Hub" aria-label="Open Command Hub">
             <i data-lucide="sliders" style="width:16px; height:16px;"></i>
         </button>
     </div>
@@ -69,6 +72,7 @@
      PAGE 1: HOME (Heartbeat & Telemetry Feed)
      ========================================== -->
 <div class="app-content app-page active" id="page-home">
+    <div id="homeStaleBanner" class="stale-banner" style="display:none;"></div>
 
     <!-- Hero AI Scan CTA (Tactical Asymmetric Monitor, No AI Purple Gradients) -->
     <div class="scan-hero" onclick="switchTab('scan')">
@@ -420,6 +424,7 @@
 
     <!-- Sub-tab 1: Active Alerts -->
     <div id="subtab-alerts-active">
+        <div id="alertsStaleBanner" class="stale-banner" style="display:none;"></div>
         <div class="alert-list" id="alertList">
             <div style="text-align:center; padding:20px; color:var(--text-dim); font-size:12px;">Checking active alert broadcasts...</div>
         </div>
@@ -470,9 +475,13 @@
     <div class="map-sheet-handle"></div>
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
         <h2 style="font-family:var(--font-display); font-size:16px; font-weight:700; color:var(--text-white);">ORION Command Hub</h2>
-        <button onclick="toggleHub(false)" style="background:none; border:none; color:var(--text-dim); font-size:18px; cursor:pointer;">&times;</button>
+        <button onclick="toggleHub(false)" aria-label="Close Command Hub" style="background:none; border:none; color:var(--text-dim); font-size:18px; cursor:pointer;">&times;</button>
     </div>
-    <p style="font-size:11px; color:var(--text-secondary); margin-bottom:14px;">Access all system modules from the desktop command suite</p>
+    <p style="font-size:11px; color:var(--text-secondary); margin-bottom:10px;">Access all system modules from the desktop command suite</p>
+    <div id="hubAuthBar" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; margin-bottom:12px; border:1px solid var(--card-border); border-radius:8px; background:rgba(11,15,25,0.65); font-family:var(--font-mono); font-size:10px;">
+        <span id="hubAuthStatus" style="color:var(--text-secondary);">Not signed in</span>
+        <button id="hubAuthActionBtn" onclick="openLoginModal()" aria-label="Sign in or log out" style="background:var(--accent-cyan-dim); border:1px solid var(--card-border-focus); color:var(--accent-cyan); border-radius:6px; padding:4px 9px; font-family:var(--font-mono); font-size:10px; font-weight:700; cursor:pointer;">Sign In</button>
+    </div>
 
     <!-- Grid of Tools (Vector Lucide Icons) -->
     <div class="hub-grid">
@@ -552,26 +561,55 @@
     </div>
 </div>
 
+<!-- ==========================================
+     OTP LOGIN MODAL (Operator / Admin Auth)
+     ========================================== -->
+<div id="loginModal" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.88); backdrop-filter:blur(15px); z-index:9999; padding:20px; align-items:center; justify-content:center;">
+    <div style="background:#131826; border:1px solid var(--card-border-focus); border-radius:16px; padding:22px; width:100%; max-width:360px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <h2 id="loginModalTitle" style="font-family:var(--font-display); font-size:17px; font-weight:800; color:var(--text-white);">ORION Operator Sign In</h2>
+            <button onclick="closeLoginModal()" aria-label="Close login modal" style="background:none; border:none; color:var(--text-dim); font-size:20px; cursor:pointer;">&times;</button>
+        </div>
+        <p style="font-size:11px; color:var(--text-secondary); margin-bottom:14px;">Email OTP login issues a 30-minute JWT stored in browser localStorage.</p>
+        <div id="loginStatusMsg" style="display:none; margin-bottom:10px; padding:8px 10px; border-radius:8px; font-size:11px; font-family:var(--font-mono);"></div>
+        <div id="loginStepEmail">
+            <label for="loginEmailInput" style="display:block; font-size:11px; color:var(--text-secondary); margin-bottom:4px;">Work Email</label>
+            <input type="email" id="loginEmailInput" placeholder="operator@example.com" autocomplete="email" style="width:100%; padding:11px 12px; border-radius:8px; border:1px solid var(--card-border); background:#0b0f19; color:#f8fafc; font-size:13px; margin-bottom:12px;"/>
+            <button class="scan-btn" id="sendOtpBtn" onclick="requestMobileOtp()" aria-label="Send OTP verification code">
+                <i data-lucide="mail" style="width:15px; height:15px;"></i> Send OTP Code
+            </button>
+        </div>
+        <div id="loginStepOtp" style="display:none;">
+            <label for="loginOtpInput" style="display:block; font-size:11px; color:var(--text-secondary); margin-bottom:4px;">6-Digit OTP Code</label>
+            <input type="text" id="loginOtpInput" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code" style="width:100%; padding:11px 12px; border-radius:8px; border:1px solid var(--card-border); background:#0b0f19; color:#00e5ff; font-family:var(--font-mono); font-size:16px; letter-spacing:4px; margin-bottom:12px;"/>
+            <button class="scan-btn" id="verifyOtpBtn" onclick="verifyMobileOtp()" aria-label="Verify OTP code and sign in">
+                <i data-lucide="shield-check" style="width:15px; height:15px;"></i> Verify &amp; Sign In
+            </button>
+            <button onclick="resetLoginStep()" aria-label="Change email address" style="width:100%; margin-top:8px; background:transparent; border:1px solid var(--card-border); color:var(--text-secondary); border-radius:8px; padding:9px; font-size:12px; cursor:pointer;">Use Different Email</button>
+        </div>
+    </div>
+</div>
+
 <!-- ===== TOAST NOTIFICATION ===== -->
 <div id="appToast" style="display:none;"></div>
 
 <!-- ==========================================
      BOTTOM TAB BAR (Lucide Vector Icons)
      ========================================== -->
-<nav class="bottom-tabs">
-    <div class="tab-item active" id="tab-btn-home" data-tab="home" onclick="switchTab('home')">
+<nav class="bottom-tabs" aria-label="Primary navigation">
+    <div class="tab-item active" id="tab-btn-home" data-tab="home" role="button" tabindex="0" aria-label="Home tab" onclick="switchTab('home')">
         <i data-lucide="layout-grid" class="tab-icon"></i><span class="tab-label">Home</span>
     </div>
-    <div class="tab-item" id="tab-btn-map" data-tab="map" onclick="switchTab('map')">
+    <div class="tab-item" id="tab-btn-map" data-tab="map" role="button" tabindex="0" aria-label="Live Map tab" onclick="switchTab('map')">
         <i data-lucide="map" class="tab-icon"></i><span class="tab-label">Map</span>
     </div>
-    <div class="tab-item" id="tab-btn-nav" data-tab="nav" onclick="switchTab('nav')">
+    <div class="tab-item" id="tab-btn-nav" data-tab="nav" role="button" tabindex="0" aria-label="Evacuation Routing tab" onclick="switchTab('nav')">
         <i data-lucide="navigation" class="tab-icon"></i><span class="tab-label">Evac</span>
     </div>
-    <div class="tab-item" id="tab-btn-scan" data-tab="scan" onclick="switchTab('scan')">
+    <div class="tab-item" id="tab-btn-scan" data-tab="scan" role="button" tabindex="0" aria-label="AI Scan tab" onclick="switchTab('scan')">
         <i data-lucide="radar" class="tab-icon"></i><span class="tab-label">AI Scan</span>
     </div>
-    <div class="tab-item" id="tab-btn-alerts" data-tab="alerts" onclick="switchTab('alerts')">
+    <div class="tab-item" id="tab-btn-alerts" data-tab="alerts" role="button" tabindex="0" aria-label="Alerts tab" onclick="switchTab('alerts')">
         <i data-lucide="shield-alert" class="tab-icon"></i><span class="tab-label">Alerts</span>
     </div>
 </nav>
@@ -589,6 +627,243 @@ const API = (window.location.protocol && window.location.protocol.startsWith('ht
     : 'https://orion-6iiz.onrender.com/api';
 
 let _orionDemoMode = null;
+const CACHE_KEYS = {
+    alerts: 'orion_cache_alerts',
+    resources: 'orion_cache_resources',
+    predictions: 'orion_cache_predictions',
+};
+const AUTH_TOKEN_KEY = 'orion_token';
+const AUTH_USER_KEY = 'orion_user';
+
+// Shared resilient fetch helper (AbortController timeout + 429/501/error normalization)
+async function fetchJson(url, opts = {}, timeoutMs = 15000) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    const reqOpts = { ...opts, signal: controller.signal };
+    try {
+        const res = await fetch(url, reqOpts);
+        let data = null;
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+            try { data = await res.json(); } catch(e) { data = null; }
+        }
+        if (res.status === 429) {
+            return { ok: false, status: 429, data, error: 'Too many requests — wait a moment', isRateLimited: true };
+        }
+        if (res.status === 501) {
+            return { ok: false, status: 501, data, error: 'Demo disabled (set DEMO_MODE=true)', isDemoDisabled: true };
+        }
+        if (!res.ok) {
+            const detail = data && typeof data.detail === 'string' ? data.detail : `HTTP ${res.status}`;
+            return { ok: false, status: res.status, data, error: detail };
+        }
+        return { ok: true, status: res.status, data, error: null };
+    } catch(err) {
+        const aborted = Boolean(err && err.name === 'AbortError');
+        return {
+            ok: false,
+            status: 0,
+            data: null,
+            aborted,
+            error: aborted ? 'Request timed out — tap retry' : 'Network error — check connection'
+        };
+    } finally {
+        clearTimeout(timeoutId);
+    }
+}
+
+function writeOfflineCache(key, payload) {
+    try {
+        localStorage.setItem(key, JSON.stringify({ ts: Date.now(), payload }));
+    } catch(e) {}
+}
+
+function readOfflineCache(key) {
+    try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed.ts === 'number' ? parsed : null;
+    } catch(e) { return null; }
+}
+
+function showStaleBanner(bannerId, message, retryFnName) {
+    const el = document.getElementById(bannerId);
+    if (!el) return;
+    if (!message) {
+        el.style.display = 'none';
+        el.innerHTML = '';
+        return;
+    }
+    el.style.display = 'flex';
+    el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', 'Retry loading data');
+    btn.textContent = 'Retry';
+    btn.addEventListener('click', () => {
+        if (retryFnName === 'loadHomeDashboard') loadHomeDashboard();
+        else if (retryFnName === 'loadActiveAlerts') loadActiveAlerts();
+    });
+    el.appendChild(btn);
+}
+
+// ═══════════════════════════════════════════════
+// AUTH / OTP LOGIN (localStorage JWT; SecureStore bridge planned as follow-up)
+// ═══════════════════════════════════════════════
+function _decodeJwtPayload(token) {
+    try {
+        const parts = String(token || '').split('.');
+        if (parts.length < 2) return null;
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        return JSON.parse(atob(b64));
+    } catch(e) { return null; }
+}
+
+function getAuthState() {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!token) return null;
+    try {
+        const user = JSON.parse(localStorage.getItem(AUTH_USER_KEY) || 'null');
+        if (user && user.email) return { token, email: user.email, role: user.role || 'operator' };
+    } catch(e) {}
+    const claims = _decodeJwtPayload(token) || {};
+    return { token, email: claims.email || 'Signed in', role: claims.role || 'operator' };
+}
+
+function updateAuthUi() {
+    const auth = getAuthState();
+    const headerBtn = document.getElementById('headerAuthBtn');
+    const headerLabel = document.getElementById('headerAuthLabel');
+    const hubStatus = document.getElementById('hubAuthStatus');
+    const hubBtn = document.getElementById('hubAuthActionBtn');
+
+    if (auth) {
+        if (headerBtn) headerBtn.classList.add('signed-in');
+        if (headerLabel) headerLabel.textContent = auth.role === 'admin' ? 'Admin' : 'Operator';
+        if (hubStatus) hubStatus.textContent = `${auth.email} (${auth.role})`;
+        if (hubBtn) {
+            hubBtn.textContent = 'Logout';
+            hubBtn.setAttribute('onclick', 'logoutMobileAuth()');
+        }
+    } else {
+        if (headerBtn) headerBtn.classList.remove('signed-in');
+        if (headerLabel) headerLabel.textContent = 'Login';
+        if (hubStatus) hubStatus.textContent = 'Not signed in';
+        if (hubBtn) {
+            hubBtn.textContent = 'Sign In';
+            hubBtn.setAttribute('onclick', 'openLoginModal()');
+        }
+    }
+}
+
+function setLoginStatus(msg, isError = false) {
+    const el = document.getElementById('loginStatusMsg');
+    if (!el) return;
+    if (!msg) {
+        el.style.display = 'none';
+        el.textContent = '';
+        return;
+    }
+    el.style.display = 'block';
+    el.style.background = isError ? 'rgba(239,68,68,0.14)' : 'rgba(0,229,255,0.12)';
+    el.style.border = isError ? '1px solid rgba(239,68,68,0.35)' : '1px solid rgba(0,229,255,0.35)';
+    el.style.color = isError ? '#fca5a5' : '#67e8f9';
+    el.textContent = msg;
+}
+
+function openLoginModal() {
+    const modal = document.getElementById('loginModal');
+    if (!modal) return;
+    const auth = getAuthState();
+    if (auth) {
+        showToast(`Signed in as ${auth.email} (${auth.role})`);
+        return;
+    }
+    setLoginStatus('');
+    modal.style.display = 'flex';
+    refreshIcons();
+}
+
+function closeLoginModal() {
+    const modal = document.getElementById('loginModal');
+    if (modal) modal.style.display = 'none';
+}
+
+function resetLoginStep() {
+    document.getElementById('loginStepEmail').style.display = 'block';
+    document.getElementById('loginStepOtp').style.display = 'none';
+    setLoginStatus('');
+}
+
+async function requestMobileOtp() {
+    const email = (document.getElementById('loginEmailInput').value || '').trim().toLowerCase();
+    if (!email || !email.includes('@')) {
+        setLoginStatus('Enter a valid email address.', true);
+        return;
+    }
+    const btn = document.getElementById('sendOtpBtn');
+    btn.disabled = true;
+    try {
+        const res = await fetchJson(`${API}/auth/login`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ email })
+        });
+        if (!res.ok) {
+            setLoginStatus(res.error || 'Unable to send OTP.', true);
+            return;
+        }
+        window._pendingLoginEmail = email;
+        document.getElementById('loginStepEmail').style.display = 'none';
+        document.getElementById('loginStepOtp').style.display = 'block';
+        const hint = res.data && res.data.demo_mode && res.data.demo_otp
+            ? `Demo OTP: ${res.data.demo_otp}`
+            : 'OTP sent to your email.';
+        setLoginStatus(hint, false);
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+async function verifyMobileOtp() {
+    const email = window._pendingLoginEmail || (document.getElementById('loginEmailInput').value || '').trim().toLowerCase();
+    const otp = (document.getElementById('loginOtpInput').value || '').trim();
+    if (!otp) {
+        setLoginStatus('Enter the 6-digit OTP code.', true);
+        return;
+    }
+    const btn = document.getElementById('verifyOtpBtn');
+    btn.disabled = true;
+    try {
+        const res = await fetchJson(`${API}/auth/verify`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ email, otp })
+        });
+        if (!res.ok || !res.data || !res.data.access_token) {
+            setLoginStatus(res.error || 'Invalid verification code.', true);
+            return;
+        }
+        const claims = _decodeJwtPayload(res.data.access_token) || {};
+        const role = claims.role || 'operator';
+        localStorage.setItem(AUTH_TOKEN_KEY, res.data.access_token);
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify({ email: res.data.email || email, role }));
+        updateAuthUi();
+        closeLoginModal();
+        resetLoginStep();
+        showToast(`Signed in as ${res.data.email || email} (${role})`);
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+function logoutMobileAuth() {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem(AUTH_USER_KEY);
+    updateAuthUi();
+    showToast('Signed out');
+}
 
 let currentTab = 'home';
 let userLat = 20.2961, userLon = 85.8245;
@@ -681,27 +956,9 @@ function applyLocationUpdate(lat, lon, accuracy, label) {
             userMarker.setLatLng([userLat, userLon]);
         }
 
-        const userPopupHtml = `
-            <div class="popup-tactical">
-                <div class="popup-tactical-header">
-                    <span class="popup-tactical-title">My Tactical Location</span>
-                    <span class="popup-tactical-badge" style="background:rgba(0,229,255,0.15); color:#00e5ff;">ACTIVE</span>
-                </div>
-                <div class="popup-tactical-body">
-                    <b>Coordinates:</b> ${userLat.toFixed(4)}, ${userLon.toFixed(4)}<br>
-                    <b>Accuracy:</b> ±${Math.round(userLocationAccuracy)}m<br>
-                    <span>${label || 'Live positioning active'}</span>
-                </div>
-                <div class="popup-tactical-actions">
-                    <button class="popup-btn popup-btn-scan" onclick="useCurrentLocationForScan()">AI Threat Scan</button>
-                </div>
-            </div>
-        `;
-        userMarker.bindPopup(userPopupHtml, { autoPan: true, autoPanPadding: [20, 70], closeButton: true });
         userMarker.off('click');
         userMarker.on('click', (e) => {
             if (e && e.originalEvent) L.DomEvent.stopPropagation(e);
-            userMarker.openPopup();
             openMapSheet(
                 'My Tactical Location',
                 `GPS Sensor • ±${Math.round(userLocationAccuracy)}m Accuracy`,
@@ -880,33 +1137,57 @@ function timeAgo(ts) {
 // 1. HOME DASHBOARD
 // ═══════════════════════════════════════════════
 async function loadHomeDashboard() {
-    try {
-        const res = await fetch(`${API}/command/status`);
-        if (res.ok) {
-            const data = await res.json();
-            const c = data.resource_counters || {};
-            document.getElementById('v-shelters').textContent = `${c.open_shelters || 0}/${c.total_shelters || 0}`;
-            document.getElementById('v-teams').textContent = `${(c.total_rescue_teams || 0) - (c.rescue_teams_deployed || 0)}/${c.total_rescue_teams || 0}`;
-            document.getElementById('v-roads').textContent = c.roads_blocked || 0;
-        }
-    } catch(e) {}
+    let failedAny = false;
+    let lastError = '';
 
-    try {
-        const res = await fetch(`${API}/predictions/history?limit=10`);
-        if (res.ok) {
-            const records = await res.json();
-            cachedPredictions = records;
-            document.getElementById('v-predictions').textContent = records.length;
-            if (records.length > 0) {
-                const latest = records[0];
-                updateRiskBanner(latest.overall_risk || 'LOW', latest.primary_threat, latest.name);
-                populateHazardScroll(records);
-                renderHomeFeed(records);
-            } else {
-                populateHazardScroll([]);
-            }
+    const cmdRes = await fetchJson(`${API}/command/status`);
+    if (cmdRes.ok && cmdRes.data) {
+        const c = cmdRes.data.resource_counters || {};
+        document.getElementById('v-shelters').textContent = `${c.open_shelters || 0}/${c.total_shelters || 0}`;
+        document.getElementById('v-teams').textContent = `${(c.total_rescue_teams || 0) - (c.rescue_teams_deployed || 0)}/${c.total_rescue_teams || 0}`;
+        document.getElementById('v-roads').textContent = c.roads_blocked || 0;
+    } else {
+        failedAny = true;
+        lastError = cmdRes.error || 'Offline';
+    }
+
+    const histRes = await fetchJson(`${API}/predictions/history?limit=10`);
+    if (histRes.ok && Array.isArray(histRes.data)) {
+        const records = histRes.data;
+        cachedPredictions = records;
+        writeOfflineCache(CACHE_KEYS.predictions, records);
+        document.getElementById('v-predictions').textContent = records.length;
+        if (records.length > 0) {
+            const latest = records[0];
+            updateRiskBanner(latest.overall_risk || 'LOW', latest.primary_threat, latest.name);
+            populateHazardScroll(records);
+            renderHomeFeed(records);
+        } else {
+            populateHazardScroll([]);
         }
-    } catch(e) {}
+    } else {
+        failedAny = true;
+        lastError = histRes.error || lastError || 'Offline';
+        const cached = readOfflineCache(CACHE_KEYS.predictions);
+        if (cached && Array.isArray(cached.payload)) {
+            cachedPredictions = cached.payload;
+            document.getElementById('v-predictions').textContent = cachedPredictions.length;
+            if (cachedPredictions.length > 0) {
+                const latest = cachedPredictions[0];
+                updateRiskBanner(latest.overall_risk || 'LOW', latest.primary_threat, latest.name);
+                populateHazardScroll(cachedPredictions);
+                renderHomeFeed(cachedPredictions);
+            }
+            showStaleBanner('homeStaleBanner', `Cached / stale data (${timeAgo(cached.ts)}) — ${lastError}`, 'loadHomeDashboard');
+        } else {
+            populateHazardScroll([]);
+            showStaleBanner('homeStaleBanner', `Live feed unavailable (${lastError})`, 'loadHomeDashboard');
+        }
+    }
+
+    if (!failedAny) {
+        showStaleBanner('homeStaleBanner', '');
+    }
 
     loadHomeGauges();
     refreshIcons();
@@ -1120,25 +1401,8 @@ function initMobileMap() {
         fillOpacity: 0.95
     }).addTo(mobileMap);
 
-    const userPopupHtml = `
-        <div class="popup-tactical">
-            <div class="popup-tactical-header">
-                <span class="popup-tactical-title">My Tactical Location</span>
-                <span class="popup-tactical-badge" style="background:rgba(0,229,255,0.15); color:#00e5ff;">ACTIVE</span>
-            </div>
-            <div class="popup-tactical-body">
-                <b>Coordinates:</b> ${userLat.toFixed(4)}, ${userLon.toFixed(4)}<br>
-                <span>Live tactical positioning sensor active</span>
-            </div>
-            <div class="popup-tactical-actions">
-                <button class="popup-btn popup-btn-scan" onclick="useCurrentLocationForScan()">AI Threat Scan</button>
-            </div>
-        </div>
-    `;
-    userMarker.bindPopup(userPopupHtml, { autoPan: true, autoPanPadding: [20, 70], closeButton: true });
     userMarker.on('click', (e) => {
         if (e && e.originalEvent) L.DomEvent.stopPropagation(e);
-        userMarker.openPopup();
         openMapSheet(
             'My Tactical Location',
             `GPS Sensor • Active`,
@@ -1250,68 +1514,47 @@ function filterMapLayer(layerType, btn) {
 }
 
 async function loadMapHazards() {
-    try {
-        const res = await fetch(`${API}/predictions/history?limit=25`);
-        if (res.ok) {
-            const records = await res.json();
-            hazardLayerGroup.clearLayers();
-            records.forEach(r => {
-                const colors = { LOW: '#10b981', MODERATE: '#00e5ff', HIGH: '#f59e0b', CRITICAL: '#ef4444' };
-                const c = colors[r.overall_risk] || '#10b981';
-                const circle = L.circleMarker([r.lat, r.lon], {
-                    radius: 11,
-                    fillColor: c,
-                    fillOpacity: 0.85,
-                    color: '#ffffff',
-                    weight: 2
-                }).addTo(hazardLayerGroup);
+    const res = await fetchJson(`${API}/predictions/history?limit=25`);
+    if (res.ok && Array.isArray(res.data)) {
+        const records = res.data;
+        hazardLayerGroup.clearLayers();
+        records.forEach(r => {
+            const colors = { LOW: '#10b981', MODERATE: '#00e5ff', HIGH: '#f59e0b', CRITICAL: '#ef4444' };
+            const c = colors[r.overall_risk] || '#10b981';
+            const circle = L.circleMarker([r.lat, r.lon], {
+                radius: 11,
+                fillColor: c,
+                fillOpacity: 0.85,
+                color: '#ffffff',
+                weight: 2
+            }).addTo(hazardLayerGroup);
 
-                const hazardHtml = `
-                    <div class="popup-tactical">
-                        <div class="popup-tactical-header">
-                            <span class="popup-tactical-title">${escapeHtml(r.name)}</span>
-                            <span class="popup-tactical-badge" style="background:${c}22; color:${c}; border:1px solid ${c};">${escapeHtml(r.overall_risk)}</span>
-                        </div>
-                        <div class="popup-tactical-body">
-                            <b>Primary Threat:</b> ${escapeHtml((r.primary_threat||'Hazard').toUpperCase())}<br>
-                            <b>Coordinates:</b> ${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}<br>
-                            <small style="color:var(--text-dim);">Recorded: ${escapeHtml(timeAgo(r.timestamp))}</small>
-                        </div>
-                        <div class="popup-tactical-actions">
-                            <button class="popup-btn popup-btn-evac" data-mobile-action="quick-nav" data-lat="${escapeHtml(r.lat)}" data-lon="${escapeHtml(r.lon)}" data-name="${escapeHtml(r.name)}">Evacuate</button>
-                            <button class="popup-btn popup-btn-scan" data-mobile-action="quick-scan" data-name="${escapeHtml(r.name)}">Scan</button>
-                        </div>
-                    </div>
-                `;
-
-                circle.bindPopup(hazardHtml, { autoPan: true, autoPanPadding: [20, 70], closeButton: true });
-                circle.on('click', (e) => {
-                    if (e && e.originalEvent) L.DomEvent.stopPropagation(e);
-                    circle.openPopup();
-                    openMapSheet(
-                        r.name,
-                        `Threat: ${(r.primary_threat||'Hazard').toUpperCase()} • Risk: ${r.overall_risk}`,
-                        `<b>Severity Level:</b> <span style="color:${c}; font-weight:700;">${escapeHtml(r.overall_risk)}</span><br><b>Coordinates:</b> ${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}<br><small style="color:var(--text-dim);">Logged: ${escapeHtml(timeAgo(r.timestamp))}</small>`,
-                        'Evacuate Hazard Zone',
-                        () => quickNavTo(r.lat, r.lon, r.name)
-                    );
-                });
+            // Mobile UX: open bottom sheet only (no overlapping Leaflet popup).
+            circle.on('click', (e) => {
+                if (e && e.originalEvent) L.DomEvent.stopPropagation(e);
+                openMapSheet(
+                    r.name,
+                    `Threat: ${(r.primary_threat||'Hazard').toUpperCase()} • Risk: ${r.overall_risk}`,
+                    `<b>Severity Level:</b> <span style="color:${c}; font-weight:700;">${escapeHtml(r.overall_risk)}</span><br><b>Coordinates:</b> ${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}<br><small style="color:var(--text-dim);">Logged: ${escapeHtml(timeAgo(r.timestamp))}</small>`,
+                    'Evacuate Hazard Zone',
+                    () => quickNavTo(r.lat, r.lon, r.name)
+                );
             });
-        }
-    } catch(e) {}
+        });
+    }
 }
 
 async function loadMapShelters() {
-    try {
-        const res = await fetch(`${API}/resources`);
-        if (res.ok) {
-            const data = await res.json();
-            cachedResources = Array.isArray(data.resources) ? data.resources : [];
-        } else {
-            cachedResources = [];
+    const res = await fetchJson(`${API}/resources`);
+    if (res.ok && res.data) {
+        cachedResources = Array.isArray(res.data.resources) ? res.data.resources : [];
+        writeOfflineCache(CACHE_KEYS.resources, cachedResources);
+    } else {
+        const cached = readOfflineCache(CACHE_KEYS.resources);
+        cachedResources = (cached && Array.isArray(cached.payload)) ? cached.payload : [];
+        if (cachedResources.length > 0) {
+            showToast(`Shelters: cached (${timeAgo(cached.ts)})`, '#f59e0b');
         }
-    } catch(e) {
-        cachedResources = [];
     }
 
     shelterLayerGroup.clearLayers();
@@ -1330,31 +1573,12 @@ async function loadMapShelters() {
             })
         }).addTo(shelterLayerGroup);
 
-        const shelterHtml = `
-            <div class="popup-tactical">
-                <div class="popup-tactical-header">
-                    <span class="popup-tactical-title">${escapeHtml(r.name)}</span>
-                    <span class="popup-tactical-badge" style="background:rgba(16,185,129,0.15); color:#10b981; border:1px solid #10b981;">${escapeHtml(r.status || 'AVAILABLE')}</span>
-                </div>
-                <div class="popup-tactical-body">
-                    <b>Capacity:</b> ${escapeHtml(r.current_occupancy)}/${escapeHtml(r.capacity)} (${escapeHtml(r.available_capacity || (r.capacity - r.current_occupancy))} free)<br>
-                    <b>Type:</b> ${escapeHtml((r.type||'shelter').toUpperCase())}<br>
-                    <b>Emergency Contact:</b> <a href="tel:${escapeHtml(r.contact_info||'112')}" style="color:var(--accent-cyan); text-decoration:none;">${escapeHtml(r.contact_info||'112')}</a>
-                </div>
-                <div class="popup-tactical-actions">
-                    <button class="popup-btn popup-btn-evac" data-mobile-action="quick-nav" data-lat="${escapeHtml(r.latitude)}" data-lon="${escapeHtml(r.longitude)}" data-name="${escapeHtml(r.name)}">Evacuate Here</button>
-                </div>
-            </div>
-        `;
-
-        marker.bindPopup(shelterHtml, { autoPan: true, autoPanPadding: [20, 70], closeButton: true });
         marker.on('click', (e) => {
             if (e && e.originalEvent) L.DomEvent.stopPropagation(e);
-            marker.openPopup();
             openMapSheet(
                 r.name,
                 `${(r.type||'shelter').toUpperCase()} • Status: ${r.status || 'AVAILABLE'}`,
-                `<b>Occupancy:</b> ${escapeHtml(r.current_occupancy)}/${escapeHtml(r.capacity)} beds (${escapeHtml(r.available_capacity || (r.capacity - r.current_occupancy))} free)<br><b>Coordinates:</b> ${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}<br><b>Emergency Contact:</b> <a href="tel:${escapeHtml(r.contact_info||'112')}" style="color:#00e5ff; text-decoration:none;">${escapeHtml(r.contact_info||'112')}</a>`,
+                `<b>Occupancy:</b> ${escapeHtml(r.current_occupancy)}/${escapeHtml(r.capacity)} beds (${escapeHtml(r.available_capacity ?? (r.capacity - r.current_occupancy))} free)<br><b>Coordinates:</b> ${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}<br><b>Emergency Contact:</b> <a href="tel:${escapeHtml(r.contact_info||'112')}" style="color:#00e5ff; text-decoration:none;">${escapeHtml(r.contact_info||'112')}</a>`,
                 'Evacuate to Shelter',
                 () => quickNavTo(r.latitude, r.longitude, r.name)
             );
@@ -1363,119 +1587,73 @@ async function loadMapShelters() {
 }
 
 async function loadMapGauges() {
-    try {
-        const res = await fetch(`${API}/gauges`);
-        if (res.ok) {
-            const data = await res.json();
-            cachedGauges = data.gauges || [];
-            gaugeLayerGroup.clearLayers();
-            cachedGauges.forEach(g => {
-                const danger = g.water_level_m >= g.danger_level_m;
-                const marker = L.marker([g.latitude, g.longitude], {
-                    icon: L.divIcon({
-                        className: 'custom-pin',
-                        html: makeTacticalPin('gauge', danger ? '#ef4444' : '#00e5ff'),
-                        iconSize: [32, 32],
-                        iconAnchor: [16, 16],
-                        popupAnchor: [0, -18]
-                    })
-                }).addTo(gaugeLayerGroup);
+    const res = await fetchJson(`${API}/gauges`);
+    if (res.ok && res.data) {
+        cachedGauges = res.data.gauges || [];
+        gaugeLayerGroup.clearLayers();
+        cachedGauges.forEach(g => {
+            const danger = g.water_level_m >= g.danger_level_m;
+            const marker = L.marker([g.latitude, g.longitude], {
+                icon: L.divIcon({
+                    className: 'custom-pin',
+                    html: makeTacticalPin('gauge', danger ? '#ef4444' : '#00e5ff'),
+                    iconSize: [32, 32],
+                    iconAnchor: [16, 16],
+                    popupAnchor: [0, -18]
+                })
+            }).addTo(gaugeLayerGroup);
 
-                const gaugeHtml = `
-                    <div class="popup-tactical">
-                        <div class="popup-tactical-header">
-                            <span class="popup-tactical-title">${escapeHtml(g.station_name)}</span>
-                            <span class="popup-tactical-badge" style="background:${danger?'rgba(239,68,68,0.15)':'rgba(0,229,255,0.15)'}; color:${danger?'#ef4444':'#00e5ff'};">${escapeHtml(g.status)}</span>
-                        </div>
-                        <div class="popup-tactical-body">
-                            <b>Water Level:</b> <b style="color:${danger?'#ef4444':'#00e5ff'};">${escapeHtml(g.water_level_m)}m</b> / Danger: ${escapeHtml(g.danger_level_m)}m<br>
-                            <b>Danger Threshold:</b> ${escapeHtml(g.pct_of_danger || Math.round((g.water_level_m/g.danger_level_m)*100))}%<br>
-                            <b>Flow Rate:</b> ${escapeHtml(g.flow_rate_cumecs || '--')} m³/s
-                        </div>
-                        <div class="popup-tactical-actions">
-                            <button class="popup-btn popup-btn-evac" data-mobile-action="quick-nav" data-lat="${escapeHtml(g.latitude)}" data-lon="${escapeHtml(g.longitude)}" data-name="${escapeHtml(g.station_name)}">Evacuate Area</button>
-                        </div>
-                    </div>
-                `;
-
-                marker.bindPopup(gaugeHtml, { autoPan: true, autoPanPadding: [20, 70], closeButton: true });
-                marker.on('click', (e) => {
-                    if (e && e.originalEvent) L.DomEvent.stopPropagation(e);
-                    marker.openPopup();
-                    openMapSheet(
-                        g.station_name,
-                        `River Gauge Sensor • ${g.status}`,
-                        `<b>Current Water Level:</b> <span style="color:${danger?'#ef4444':'#00e5ff'}; font-weight:700;">${escapeHtml(g.water_level_m)}m</span> (Critical Danger: ${escapeHtml(g.danger_level_m)}m)<br><b>Flow Rate:</b> ${escapeHtml(g.flow_rate_cumecs || '--')} m³/s • <b>Danger Threshold:</b> ${escapeHtml(g.pct_of_danger || Math.round((g.water_level_m/g.danger_level_m)*100))}%`,
-                        'Evacuate Flood Corridor',
-                        () => quickNavTo(g.latitude, g.longitude, g.station_name)
-                    );
-                });
+            marker.on('click', (e) => {
+                if (e && e.originalEvent) L.DomEvent.stopPropagation(e);
+                openMapSheet(
+                    g.station_name,
+                    `River Gauge Sensor • ${g.status}`,
+                    `<b>Current Water Level:</b> <span style="color:${danger?'#ef4444':'#00e5ff'}; font-weight:700;">${escapeHtml(g.water_level_m)}m</span> (Critical Danger: ${escapeHtml(g.danger_level_m)}m)<br><b>Flow Rate:</b> ${escapeHtml(g.flow_rate_cumecs || '--')} m³/s • <b>Danger Threshold:</b> ${escapeHtml(g.pct_of_danger || Math.round((g.water_level_m/g.danger_level_m)*100))}%`,
+                    'Evacuate Flood Corridor',
+                    () => quickNavTo(g.latitude, g.longitude, g.station_name)
+                );
             });
-        }
-    } catch(e) {}
+        });
+    }
 }
 
 async function loadMapRoads() {
-    try {
-        const res = await fetch(`${API}/roads/status`);
-        if (res.ok) {
-            const data = await res.json();
-            cachedRoads = data.roads || [];
-            roadLayerGroup.clearLayers();
-            cachedRoads.forEach(rd => {
-                const marker = L.marker([rd.latitude, rd.longitude], {
-                    icon: L.divIcon({
-                        className: 'custom-pin',
-                        html: makeTacticalPin('roadblock', '#f59e0b'),
-                        iconSize: [32, 32],
-                        iconAnchor: [16, 16],
-                        popupAnchor: [0, -18]
-                    })
-                }).addTo(roadLayerGroup);
+    const res = await fetchJson(`${API}/roads/status`);
+    if (res.ok && res.data) {
+        cachedRoads = res.data.roads || [];
+        roadLayerGroup.clearLayers();
+        cachedRoads.forEach(rd => {
+            const marker = L.marker([rd.latitude, rd.longitude], {
+                icon: L.divIcon({
+                    className: 'custom-pin',
+                    html: makeTacticalPin('roadblock', '#f59e0b'),
+                    iconSize: [32, 32],
+                    iconAnchor: [16, 16],
+                    popupAnchor: [0, -18]
+                })
+            }).addTo(roadLayerGroup);
 
-                const roadHtml = `
-                    <div class="popup-tactical">
-                        <div class="popup-tactical-header">
-                            <span class="popup-tactical-title">${escapeHtml(rd.name)}</span>
-                            <span class="popup-tactical-badge" style="background:rgba(245,158,11,0.15); color:#f59e0b;">${escapeHtml(rd.status)}</span>
-                        </div>
-                        <div class="popup-tactical-body">
-                            <b>Blockage Cause:</b> ${escapeHtml(rd.reason)}<br>
-                            <b>Detour Guidance:</b> <span style="color:#00e5ff;">${escapeHtml(rd.detour || 'Use alternate route')}</span>
-                        </div>
-                        <div class="popup-tactical-actions">
-                            <button class="popup-btn popup-btn-evac" data-mobile-action="quick-nav" data-lat="${escapeHtml(rd.latitude)}" data-lon="${escapeHtml(rd.longitude)}" data-name="${escapeHtml(rd.name)}">View Detour</button>
-                        </div>
-                    </div>
-                `;
-
-                marker.bindPopup(roadHtml, { autoPan: true, autoPanPadding: [20, 70], closeButton: true });
-                marker.on('click', (e) => {
-                    if (e && e.originalEvent) L.DomEvent.stopPropagation(e);
-                    marker.openPopup();
-                    openMapSheet(
-                        rd.name,
-                        `Road Obstruction • ${rd.status}`,
-                        `<b>Cause:</b> ${escapeHtml(rd.reason)}<br><b>Recommended Detour:</b> <span style="color:#00e5ff;">${escapeHtml(rd.detour || 'Use alternate bypass route')}</span><br><b>Coordinates:</b> ${rd.latitude.toFixed(4)}, ${rd.longitude.toFixed(4)}`,
-                        'Route Around Obstruction',
-                        () => quickNavTo(rd.latitude, rd.longitude, rd.name)
-                    );
-                });
+            marker.on('click', (e) => {
+                if (e && e.originalEvent) L.DomEvent.stopPropagation(e);
+                openMapSheet(
+                    rd.name,
+                    `Road Obstruction • ${rd.status}`,
+                    `<b>Cause:</b> ${escapeHtml(rd.reason)}<br><b>Recommended Detour:</b> <span style="color:#00e5ff;">${escapeHtml(rd.detour || 'Use alternate bypass route')}</span><br><b>Coordinates:</b> ${rd.latitude.toFixed(4)}, ${rd.longitude.toFixed(4)}`,
+                    'Route Around Obstruction',
+                    () => quickNavTo(rd.latitude, rd.longitude, rd.name)
+                );
             });
-        }
-    } catch(e) {}
+        });
+    }
 }
 
 async function getDemoModeEnabled() {
     if (_orionDemoMode !== null) return _orionDemoMode;
-    try {
-        const res = await fetch(`${API}/status`);
-        if (res.ok) {
-            const data = await res.json();
-            _orionDemoMode = Boolean(data.demo_mode);
-            return _orionDemoMode;
-        }
-    } catch(e) {}
+    const res = await fetchJson(`${API}/status`, {}, 8000);
+    if (res.ok && res.data) {
+        _orionDemoMode = Boolean(res.data.demo_mode);
+        return _orionDemoMode;
+    }
     return false;
 }
 
@@ -1486,58 +1664,39 @@ async function loadMapVehicles() {
         if (vehicleLayerGroup) vehicleLayerGroup.clearLayers();
         return;
     }
-    try {
-        const res = await fetch(`${API}/vehicles/live`);
-        if (res.status === 501) {
-            cachedVehicles = [];
-            vehicleLayerGroup.clearLayers();
-            showToast('Demo disabled (set DEMO_MODE=true)', '#f59e0b');
-            return;
-        }
-        if (res.ok) {
-            const data = await res.json();
-            cachedVehicles = data.vehicles || [];
-            vehicleLayerGroup.clearLayers();
-            cachedVehicles.forEach(v => {
-                const marker = L.marker([v.latitude, v.longitude], {
-                    icon: L.divIcon({
-                        className: 'custom-pin',
-                        html: makeTacticalPin('vehicle', '#10b981'),
-                        iconSize: [32, 32],
-                        iconAnchor: [16, 16],
-                        popupAnchor: [0, -18]
-                    })
-                }).addTo(vehicleLayerGroup);
+    const res = await fetchJson(`${API}/vehicles/live`);
+    if (res.status === 501) {
+        cachedVehicles = [];
+        vehicleLayerGroup.clearLayers();
+        showToast('Demo disabled (set DEMO_MODE=true)', '#f59e0b');
+        return;
+    }
+    if (res.ok && res.data) {
+        cachedVehicles = res.data.vehicles || [];
+        vehicleLayerGroup.clearLayers();
+        cachedVehicles.forEach(v => {
+            const marker = L.marker([v.latitude, v.longitude], {
+                icon: L.divIcon({
+                    className: 'custom-pin',
+                    html: makeTacticalPin('vehicle', '#10b981'),
+                    iconSize: [32, 32],
+                    iconAnchor: [16, 16],
+                    popupAnchor: [0, -18]
+                })
+            }).addTo(vehicleLayerGroup);
 
-                const vehicleHtml = `
-                    <div class="popup-tactical">
-                        <div class="popup-tactical-header">
-                            <span class="popup-tactical-title">${escapeHtml(v.team)}</span>
-                            <span class="popup-tactical-badge" style="background:rgba(16,185,129,0.15); color:#10b981;">${escapeHtml(v.status)}</span>
-                        </div>
-                        <div class="popup-tactical-body">
-                            <b>Asset:</b> ${escapeHtml(v.type)} (${escapeHtml(v.vehicle_id)})<br>
-                            <b>Speed:</b> ${escapeHtml(v.speed_kmh)} km/h • <b>Lat:</b> ${v.latitude.toFixed(3)}, <b>Lon:</b> ${v.longitude.toFixed(3)}<br>
-                            <b>Mission:</b> ${escapeHtml(v.mission)}
-                        </div>
-                    </div>
-                `;
-
-                marker.bindPopup(vehicleHtml, { autoPan: true, autoPanPadding: [20, 70], closeButton: true });
-                marker.on('click', (e) => {
-                    if (e && e.originalEvent) L.DomEvent.stopPropagation(e);
-                    marker.openPopup();
-                    openMapSheet(
-                        v.team,
-                        `Emergency Vehicle • ${v.status}`,
-                        `<b>Asset:</b> ${escapeHtml(v.type)} (${escapeHtml(v.vehicle_id)})<br><b>Speed:</b> ${escapeHtml(v.speed_kmh)} km/h • <b>Position:</b> ${v.latitude.toFixed(4)}, ${v.longitude.toFixed(4)}<br><b>Mission:</b> ${escapeHtml(v.mission)}`,
-                        'Close Drawer',
-                        closeMapSheet
-                    );
-                });
+            marker.on('click', (e) => {
+                if (e && e.originalEvent) L.DomEvent.stopPropagation(e);
+                openMapSheet(
+                    v.team,
+                    `Emergency Vehicle • ${v.status}`,
+                    `<b>Asset:</b> ${escapeHtml(v.type)} (${escapeHtml(v.vehicle_id)})<br><b>Speed:</b> ${escapeHtml(v.speed_kmh)} km/h • <b>Position:</b> ${v.latitude.toFixed(4)}, ${v.longitude.toFixed(4)}<br><b>Mission:</b> ${escapeHtml(v.mission)}`,
+                    'Close Drawer',
+                    closeMapSheet
+                );
             });
-        }
-    } catch(e) {}
+        });
+    }
 }
 
 function quickNavTo(lat, lon, label) {
@@ -1706,9 +1865,6 @@ async function calculateSafeEvacuationRoute() {
         sLon = window._startCoords.lon;
     }
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
-
     try {
         const dest = await resolveEvacDestination(endVal);
         if (!dest) {
@@ -1729,10 +1885,9 @@ async function calculateSafeEvacuationRoute() {
             return;
         }
 
-        const res = await fetch(`${API}/routes/find`, {
+        const routeRes = await fetchJson(`${API}/routes/find`, {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            signal: controller.signal,
             body: JSON.stringify({
                 start_lat: sLat,
                 start_lon: sLon,
@@ -1740,17 +1895,13 @@ async function calculateSafeEvacuationRoute() {
                 end_lon: dest.lon,
                 alternatives: 3
             })
-        });
+        }, 15000);
 
-        if (res.status === 404 || res.status === 503) {
-            throw new Error(`Routing service unavailable (HTTP ${res.status})`);
+        if (!routeRes.ok) {
+            throw new Error(routeRes.error || `Routing service unavailable (HTTP ${routeRes.status})`);
         }
-        if (res.status === 429) {
-            throw new Error('Too many route requests — retry in a moment');
-        }
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-        const data = await res.json();
+        const data = routeRes.data || {};
         const routes = Array.isArray(data.routes) ? data.routes : [];
         if (routes.length === 0) {
             throw new Error('No routes returned by routing service');
@@ -1826,7 +1977,6 @@ async function calculateSafeEvacuationRoute() {
         document.getElementById('navResults').style.display = 'block';
         showToast('Route calculation unavailable', '#ef4444');
     } finally {
-        clearTimeout(timeoutId);
         btn.disabled = false;
         btn.innerHTML = '<i data-lucide="zap" style="width:15px; height:15px;"></i> Calculate Safe Route';
         refreshIcons();
@@ -1948,6 +2098,82 @@ function buildOfficialAlertsHtml(officialAlerts) {
     `;
 }
 
+function buildPrimaryPredictorPanelHtml(data) {
+    const pp = data && data.primary_predictor;
+    if (!pp || typeof pp !== 'object') return '';
+    const order = ['cyclone', 'flood', 'fire', 'storm_surge', 'landslide'];
+    const labels = {
+        cyclone: 'Cyclone (GDACS)',
+        flood: 'Flood (GloFAS)',
+        fire: 'Fire (NASA FIRMS)',
+        storm_surge: 'Storm Surge (GDACS)',
+        landslide: 'Landslide (NASA LHASA v2)',
+    };
+    const confColors = {
+        high: '#ef4444',
+        medium: '#f59e0b',
+        low: '#10b981',
+        unavailable: '#94a3b8',
+    };
+
+    const rows = order.map(key => {
+        const entry = pp[key];
+        if (!entry) return '';
+        const conf = String(entry.confidence || 'unavailable').toLowerCase();
+        const cColor = confColors[conf] || '#94a3b8';
+        const src = escapeHtml(entry.source || labels[key]);
+        const d = entry.data || null;
+        const ruleData = data[key] || {};
+        const ruleScore = typeof ruleData.confidence === 'number' ? ruleData.confidence.toFixed(2) : 'n/a';
+        let headline = '';
+
+        if (key === 'landslide' && (conf === 'unavailable' || !d)) {
+            headline = 'LHASA unavailable (sync via fetch_lhasa.py)';
+        } else if (conf === 'unavailable' || !d) {
+            headline = `${entry.source || labels[key]}: feed unavailable — rule check only`;
+        } else if (key === 'cyclone') {
+            headline = d.nearest_storm_name
+                ? `${d.nearest_storm_name}${d.distance_km != null ? ' — ' + d.distance_km + ' km' : ''}${d.alert_level ? ', alert ' + d.alert_level : ''}`
+                : 'No active tropical storms within 1000 km';
+        } else if (key === 'flood') {
+            headline = `${d.glofas_status || 'NORMAL'}${d.discharge_cumecs != null ? ' — discharge ' + Number(d.discharge_cumecs).toFixed(1) + ' m³/s' : ''}`;
+        } else if (key === 'fire') {
+            const cnt = Number(d.hotspot_count || 0);
+            headline = `${cnt} hotspot${cnt === 1 ? '' : 's'} within ${d.radius_km != null ? d.radius_km : 50} km`;
+        } else if (key === 'storm_surge') {
+            const elev = d.coastal_elevation_m != null ? `, elev ${d.coastal_elevation_m} m` : '';
+            headline = d.nearest_storm_name ? `${d.nearest_storm_name}${elev}` : `No active tropical storms within 1000 km${elev}`;
+        } else if (key === 'landslide') {
+            const prob = typeof d.probability === 'number' ? d.probability.toFixed(2) : 'n/a';
+            const lhasaOverride = Boolean(ruleData.method === 'external_ml' || ruleData.lhasa_applied === true);
+            headline = `p=${prob}, risk ${d.risk_class || 'UNKNOWN'}${d.date ? ', date ' + d.date : ''}${lhasaOverride ? ' — external ML override (XGBoost NRT)' : ''}`;
+        }
+
+        const supportText = (key === 'landslide' && (ruleData.method === 'external_ml' || ruleData.lhasa_applied === true))
+            ? `Supporting local rule score: ${ruleScore}`
+            : `Local rule check: ${ruleScore}`;
+
+        return `
+            <div class="pp-row">
+                <div class="pp-row-head">
+                    <span class="pp-source">${src}</span>
+                    <span class="pp-conf" style="color:${cColor}; border-color:${cColor}55;">${escapeHtml(conf)}</span>
+                </div>
+                <div style="font-size:11px; color:var(--text-primary); margin-top:3px;">${escapeHtml(headline)}</div>
+                <div style="font-size:10px; color:var(--text-dim); margin-top:2px; font-family:var(--font-mono);">${escapeHtml(supportText)}</div>
+            </div>
+        `;
+    }).join('');
+
+    if (!rows) return '';
+    return `
+        <div class="result-card" style="padding:12px 14px; margin-bottom:10px; border-left:3px solid var(--accent-cyan);">
+            <div style="font-family:var(--font-mono); font-size:10px; font-weight:700; color:var(--accent-cyan); letter-spacing:0.6px; text-transform:uppercase;">Validated External Feeds (primary_predictor)</div>
+            ${rows}
+        </div>
+    `;
+}
+
 async function resolveScanCoordinates(loc) {
     const coordMatch = loc.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
     if (coordMatch) {
@@ -1956,18 +2182,13 @@ async function resolveScanCoordinates(loc) {
     if (userCityName && loc.toLowerCase() === userCityName.toLowerCase()) {
         return { lat: userLat, lon: userLon };
     }
-    try {
-        const res = await fetch(`${API}/search/${encodeURIComponent(loc)}`);
-        if (res.ok) {
-            const data = await res.json();
-            if (Array.isArray(data.results) && data.results.length > 0) {
-                const top = data.results[0];
-                if (typeof top.lat === 'number' && typeof top.lon === 'number') {
-                    return { lat: top.lat, lon: top.lon, name: top.name || loc };
-                }
-            }
+    const res = await fetchJson(`${API}/search/${encodeURIComponent(loc)}`, {}, 10000);
+    if (res.ok && res.data && Array.isArray(res.data.results) && res.data.results.length > 0) {
+        const top = res.data.results[0];
+        if (typeof top.lat === 'number' && typeof top.lon === 'number') {
+            return { lat: top.lat, lon: top.lon, name: top.name || loc };
         }
-    } catch(e) {}
+    }
     return { lat: userLat, lon: userLon };
 }
 
@@ -1996,14 +2217,16 @@ async function runMobileScan() {
 
     try {
         const target = await resolveScanCoordinates(loc);
-        const res = await fetch(`${API}/predict`, {
+        const predRes = await fetchJson(`${API}/predict`, {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({ name: target.name || loc, lat: target.lat, lon: target.lon })
-        });
+        }, 30000);
 
-        if (!res.ok) throw new Error('Predict endpoint error');
-        const data = await res.json();
+        if (!predRes.ok || !predRes.data) {
+            throw new Error(predRes.error || 'Predict endpoint error');
+        }
+        const data = predRes.data;
 
         const levelCfg = {
             'L5': { bg:'rgba(225,29,72,0.18)', color:'#e11d48', border:'#e11d48' },
@@ -2071,36 +2294,13 @@ async function runMobileScan() {
             </div>
         `;
 
-        const lhasaEntry = data.primary_predictor && data.primary_predictor['landslide'];
-        const landslidePred = data.landslide || {};
-        const lhasaOverride = Boolean(landslidePred.method === 'external_ml' || landslidePred.lhasa_applied === true);
-        if (lhasaEntry) {
-            const lhasaSource = escapeHtml(lhasaEntry.source || 'NASA LHASA v2 (XGBoost NRT)');
-            if (lhasaEntry.confidence !== 'unavailable' && lhasaEntry.data) {
-                const ld = lhasaEntry.data;
-                const prob = typeof ld.probability === 'number' ? ld.probability.toFixed(2) : 'n/a';
-                const riskCls = escapeHtml(ld.risk_class || 'unknown');
-                const dt = ld.date ? ` • ${escapeHtml(ld.date)}` : '';
-                html += `
-                    <div class="result-card" style="padding:10px 14px; margin-bottom:10px; border-left:3px solid var(--accent-cyan);">
-                        <div style="font-family:var(--font-mono); font-size:10px; color:var(--accent-cyan); font-weight:700;">${lhasaSource}</div>
-                        <div style="font-size:11px; color:var(--text-primary); margin-top:3px;">p=${escapeHtml(prob)} • risk ${riskCls}${dt}${lhasaOverride ? ' — external ML override' : ''}</div>
-                    </div>
-                `;
-            } else {
-                html += `
-                    <div class="result-card" style="padding:10px 14px; margin-bottom:10px; border-left:3px solid var(--text-dim);">
-                        <div style="font-family:var(--font-mono); font-size:10px; color:var(--text-secondary); font-weight:700;">${lhasaSource}</div>
-                        <div style="font-size:11px; color:var(--text-dim); margin-top:2px;">LHASA unavailable (sync via fetch_lhasa.py)</div>
-                    </div>
-                `;
-            }
-        }
+        const ppHtml = buildPrimaryPredictorPanelHtml(data);
+        if (ppHtml) html += ppHtml;
 
         const hazards = ['flood', 'fire', 'cyclone', 'heatwave', 'landslide', 'drought', 'storm_surge', 'lightning'];
         const iconMap = { flood:'waves', fire:'flame', cyclone:'wind', heatwave:'thermometer-sun', landslide:'mountain', drought:'sun', storm_surge:'waves', lightning:'zap' };
 
-        html += `<div class="section-title">Hazard Diagnostic Scores (Experimental)</div>`;
+        html += `<div class="section-title">Hazard Diagnostic Scores</div>`;
 
         hazards.forEach(h => {
             const pred = data[h];
@@ -2111,14 +2311,18 @@ async function runMobileScan() {
             const methodLabel = (h === 'landslide' && (pred.method === 'external_ml' || pred.lhasa_applied === true))
                 ? 'external_ml'
                 : (pred.method || 'rule');
+            const expBadge = pred.experimental === true
+                ? '<span class="exp-badge">experimental</span>'
+                : '';
 
             html += `
                 <div class="result-card" style="padding:12px 14px; margin-bottom:8px; border-left:3px solid ${lc.border};">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                        <span style="font-size:12px; font-weight:700; display:flex; align-items:center; gap:6px;">
+                        <span style="font-size:12px; font-weight:700; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                             <i data-lucide="${escapeHtml(iconMap[h]||'shield-alert')}" style="width:14px; height:14px; color:${lc.color};"></i>
                             ${escapeHtml(h.charAt(0).toUpperCase()+h.slice(1).replace('_',' '))}
                             <span style="font-family:var(--font-mono); font-size:8px; color:var(--text-dim); border:1px solid var(--card-border); padding:1px 4px; border-radius:3px;">${escapeHtml(methodLabel)}</span>
+                            ${expBadge}
                         </span>
                         <span style="font-family:var(--font-mono); font-size:9px; font-weight:700; padding:2px 7px; border-radius:4px; background:${lc.bg}; color:${lc.color};">${escapeHtml(level)} (${escapeHtml(prob)}%)</span>
                     </div>
@@ -2150,23 +2354,19 @@ async function runMobileScan() {
         refreshIcons();
 
         // Non-blocking FAO-56 SPEI-1 / SPEI-3 drought index fetch
-        fetch(`${API}/drought/spei?lat=${encodeURIComponent(target.lat)}&lon=${encodeURIComponent(target.lon)}`)
-            .then(r => r.ok ? r.json() : null)
-            .then(spei => {
+        fetchJson(`${API}/drought/spei?lat=${encodeURIComponent(target.lat)}&lon=${encodeURIComponent(target.lon)}`, {}, 12000)
+            .then(speiRes => {
                 const el = document.getElementById('mobileSpeiRow');
                 if (!el) return;
+                const spei = speiRes.ok ? speiRes.data : null;
                 if (!spei || (spei.spei_1 === null && spei.spei_3 === null)) {
-                    el.textContent = 'FAO-56 SPEI Drought Index: unavailable';
+                    el.textContent = `FAO-56 SPEI Drought Index: ${speiRes.isRateLimited ? 'rate-limited' : 'unavailable'}`;
                     return;
                 }
                 const s1 = typeof spei.spei_1 === 'number' ? spei.spei_1.toFixed(2) : 'n/a';
                 const s3 = typeof spei.spei_3 === 'number' ? spei.spei_3.toFixed(2) : 'n/a';
                 const cls = spei.spei_class || 'unknown';
                 el.textContent = `FAO-56 SPEI-1: ${s1} • SPEI-3: ${s3} (${cls})`;
-            })
-            .catch(() => {
-                const el = document.getElementById('mobileSpeiRow');
-                if (el) el.textContent = 'FAO-56 SPEI Drought Index: unavailable';
             });
 
     } catch(err) {
@@ -2199,82 +2399,94 @@ function switchAlertSubTab(sub) {
 async function loadActiveAlerts() {
     const list = document.getElementById('alertList');
     let officialHtml = '';
-    try {
-        const offRes = await fetch(`${API}/alerts/official?lat=${encodeURIComponent(userLat)}&lon=${encodeURIComponent(userLon)}`);
-        if (offRes.ok) {
-            const offData = await offRes.json();
-            officialHtml = buildOfficialAlertsHtml(offData);
-        }
-    } catch(e) {}
+    const offRes = await fetchJson(`${API}/alerts/official?lat=${encodeURIComponent(userLat)}&lon=${encodeURIComponent(userLon)}`);
+    if (offRes.ok && offRes.data) {
+        officialHtml = buildOfficialAlertsHtml(offRes.data);
+    }
 
-    try {
-        const res = await fetch(`${API}/alerts/active`);
-        if (res.ok) {
-            const data = await res.json();
-            const alerts = data.alerts || [];
-            if (alerts.length === 0) {
-                if (cachedPredictions.length > 0) {
-                    list.innerHTML = officialHtml + cachedPredictions.slice(0, 8).map(p => {
-                        const levelClass = p.overall_risk === 'CRITICAL' ? 'level-4' : p.overall_risk === 'HIGH' ? 'level-3' : 'level-2';
-                        return `
-                            <div class="alert-item ${levelClass}">
-                                <div class="alert-top">
-                                    <span class="alert-type">${escapeHtml(p.name)}</span>
-                                    <span class="alert-level-tag" style="background:rgba(255,255,255,0.08);">${escapeHtml(p.overall_risk)}</span>
-                                </div>
-                                <div class="alert-body">
-                                    Primary Threat: ${escapeHtml((p.primary_threat||'Multi-Hazard').toUpperCase())} • Experimental Rule / External Feed
-                                </div>
+    const res = await fetchJson(`${API}/alerts/active`);
+    if (res.ok && res.data) {
+        showStaleBanner('alertsStaleBanner', '');
+        const alerts = res.data.alerts || [];
+        writeOfflineCache(CACHE_KEYS.alerts, { alerts, officialHtml });
+        if (alerts.length === 0) {
+            if (cachedPredictions.length > 0) {
+                list.innerHTML = officialHtml + cachedPredictions.slice(0, 8).map(p => {
+                    const levelClass = p.overall_risk === 'CRITICAL' ? 'level-4' : p.overall_risk === 'HIGH' ? 'level-3' : 'level-2';
+                    return `
+                        <div class="alert-item ${levelClass}">
+                            <div class="alert-top">
+                                <span class="alert-type">${escapeHtml(p.name)}</span>
+                                <span class="alert-level-tag" style="background:rgba(255,255,255,0.08);">${escapeHtml(p.overall_risk)}</span>
                             </div>
-                        `;
-                    }).join('');
-                    return;
-                }
-                list.innerHTML = officialHtml || '<div style="text-align:center; padding:18px; color:var(--text-dim); font-size:12px;">No active emergency broadcasts at this time.</div>';
+                            <div class="alert-body">
+                                Primary Threat: ${escapeHtml((p.primary_threat||'Multi-Hazard').toUpperCase())} • Rule / External Feed
+                            </div>
+                        </div>
+                    `;
+                }).join('');
                 return;
             }
-            list.innerHTML = officialHtml + alerts.map(a => `
-                <div class="alert-item level-${a.severity === 'CRITICAL' ? '4' : '3'}">
-                    <div class="alert-top">
-                        <span class="alert-type">${escapeHtml(a.title || a.hazard_type)}</span>
-                        <span class="alert-level-tag" style="background:#ef4444; color:#fff;">${escapeHtml(a.severity)}</span>
-                    </div>
-                    <div class="alert-body">${escapeHtml(a.description || a.message)}</div>
-                </div>
-            `).join('');
-        } else if (officialHtml) {
-            list.innerHTML = officialHtml;
+            list.innerHTML = officialHtml || '<div style="text-align:center; padding:18px; color:var(--text-dim); font-size:12px;">No active emergency broadcasts at this time.</div>';
+            return;
         }
-    } catch(e) {
-        if (officialHtml) list.innerHTML = officialHtml;
+        list.innerHTML = officialHtml + alerts.map(a => `
+            <div class="alert-item level-${a.severity === 'CRITICAL' ? '4' : '3'}">
+                <div class="alert-top">
+                    <span class="alert-type">${escapeHtml(a.title || a.hazard_type)}</span>
+                    <span class="alert-level-tag" style="background:#ef4444; color:#fff;">${escapeHtml(a.severity)}</span>
+                </div>
+                <div class="alert-body">${escapeHtml(a.description || a.message)}</div>
+            </div>
+        `).join('');
+    } else {
+        const cached = readOfflineCache(CACHE_KEYS.alerts);
+        if (cached && cached.payload) {
+            const cAlerts = Array.isArray(cached.payload.alerts) ? cached.payload.alerts : [];
+            const cOfficial = officialHtml || cached.payload.officialHtml || '';
+            showStaleBanner('alertsStaleBanner', `Cached / stale alerts (${timeAgo(cached.ts)}) — ${res.error || 'Offline'}`, 'loadActiveAlerts');
+            list.innerHTML = cOfficial + (cAlerts.length > 0
+                ? cAlerts.map(a => `
+                    <div class="alert-item level-${a.severity === 'CRITICAL' ? '4' : '3'}">
+                        <div class="alert-top">
+                            <span class="alert-type">${escapeHtml(a.title || a.hazard_type)}</span>
+                            <span class="alert-level-tag" style="background:#ef4444; color:#fff;">${escapeHtml(a.severity)}</span>
+                        </div>
+                        <div class="alert-body">${escapeHtml(a.description || a.message)}</div>
+                    </div>
+                `).join('')
+                : '<div style="text-align:center; padding:18px; color:var(--text-dim); font-size:12px;">No cached emergency broadcasts.</div>');
+        } else {
+            showStaleBanner('alertsStaleBanner', res.error || 'Alerts unavailable', 'loadActiveAlerts');
+            if (officialHtml) list.innerHTML = officialHtml;
+        }
     }
 }
 
 async function loadCrowdReports() {
-    try {
-        const res = await fetch(`${API}/crowd/reports?limit=15`);
-        if (res.ok) {
-            const data = await res.json();
-            const reports = data.reports || [];
-            const feed = document.getElementById('crowdFeed');
-            if (reports.length === 0) {
-                feed.innerHTML = '<div style="text-align:center; padding:18px; color:var(--text-dim); font-size:12px;">No citizen incident reports yet.</div>';
-                return;
-            }
-            const iconMap = { flooding:'waves', smoke:'flame', blocked_road:'alert-triangle', tremor:'activity', storm_damage:'wind', heat_distress:'thermometer-sun' };
-            feed.innerHTML = reports.map(r => `
-                <div class="feed-card">
-                    <div class="feed-icon"><i data-lucide="${iconMap[r.report_type] || 'radio'}" style="width:18px; height:18px;"></i></div>
-                    <div class="feed-body">
-                        <div class="feed-title">${escapeHtml((r.report_type || '').replace(/_/g,' ').toUpperCase())}</div>
-                        <div class="feed-desc">${escapeHtml(r.description)}</div>
-                        <div class="feed-time">${escapeHtml(r.severity)} • ${escapeHtml(r.reporter_id || 'Citizen')} ${r.is_verified ? '• <span style="color:var(--accent-green);">Verified</span>' : ''}</div>
-                    </div>
-                </div>
-            `).join('');
-            refreshIcons();
+    const res = await fetchJson(`${API}/crowd/reports?limit=15`);
+    if (res.ok && res.data) {
+        const reports = res.data.reports || [];
+        const feed = document.getElementById('crowdFeed');
+        if (reports.length === 0) {
+            feed.innerHTML = '<div style="text-align:center; padding:18px; color:var(--text-dim); font-size:12px;">No citizen incident reports yet.</div>';
+            return;
         }
-    } catch(e) {}
+        const iconMap = { flooding:'waves', smoke:'flame', blocked_road:'alert-triangle', tremor:'activity', storm_damage:'wind', heat_distress:'thermometer-sun' };
+        feed.innerHTML = reports.map(r => `
+            <div class="feed-card">
+                <div class="feed-icon"><i data-lucide="${iconMap[r.report_type] || 'radio'}" style="width:18px; height:18px;"></i></div>
+                <div class="feed-body">
+                    <div class="feed-title">${escapeHtml((r.report_type || '').replace(/_/g,' ').toUpperCase())}</div>
+                    <div class="feed-desc">${escapeHtml(r.description)}</div>
+                    <div class="feed-time">${escapeHtml(r.severity)} • ${escapeHtml(r.reporter_id || 'Citizen')} ${r.is_verified ? '• <span style="color:var(--accent-green);">Verified</span>' : ''}</div>
+                </div>
+            </div>
+        `).join('');
+        refreshIcons();
+    } else if (res.error) {
+        showToast(res.error, '#ef4444');
+    }
 }
 
 async function submitCitizenReport() {
@@ -2284,31 +2496,26 @@ async function submitCitizenReport() {
 
     if (!desc) return showToast('Please describe the hazard incident', '#ef4444');
 
-    try {
-        const res = await fetch(`${API}/crowd/report`, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
-                latitude: userLat,
-                longitude: userLon,
-                report_type: type,
-                description: desc,
-                severity: severity,
-                reporter_id: 'Mobile User GPS'
-            })
-        });
+    const res = await fetchJson(`${API}/crowd/report`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            latitude: userLat,
+            longitude: userLon,
+            report_type: type,
+            description: desc,
+            severity: severity,
+            reporter_id: 'Mobile User GPS'
+        })
+    });
 
-        if (res.ok) {
-            const data = await res.json();
-            showToast('Citizen Report Broadcast! ID: ' + (data.report_id || 'OK'));
-            document.getElementById('reportDesc').value = '';
-            switchAlertSubTab('crowd');
-            loadCrowdReports();
-        } else {
-            showToast('Submission failed', '#ef4444');
-        }
-    } catch(e) {
-        showToast('Connection error', '#ef4444');
+    if (res.ok && res.data) {
+        showToast('Citizen Report Broadcast! ID: ' + (res.data.report_id || 'OK'));
+        document.getElementById('reportDesc').value = '';
+        switchAlertSubTab('crowd');
+        loadCrowdReports();
+    } else {
+        showToast(res.error || 'Submission failed', '#ef4444');
     }
 }
 
@@ -2429,37 +2636,39 @@ function closeHubSection() {
 }
 
 async function dispatchAction(type) {
-    try {
-        const token = localStorage.getItem('orion_token');
-        const headers = {'Content-Type': 'application/json'};
-        if (token) headers['Authorization'] = `Bearer ${token}`;
-        const res = await fetch(`${API}/command/dispatch`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({
-                action_type: type,
-                target_zone: 'Mobile App Command Hub',
-                latitude: userLat,
-                longitude: userLon,
-                commander_id: 'MOBILE-CMD-01',
-                notes: 'Triggered from ORION Mobile App'
-            })
-        });
-        if (res.status === 401) {
-            showToast('Please log in again', '#f59e0b');
-            return;
-        }
-        if (res.status === 403) {
-            showToast('Operator or admin permission required', '#ef4444');
-            return;
-        }
-        if (res.ok) {
-            const data = await res.json();
-            showToast(`Dispatched: ${type.replace(/_/g,' ')} (${data.dispatch_id || 'OK'})`);
-        } else {
-            showToast(`Dispatch failed (HTTP ${res.status})`, '#ef4444');
-        }
-    } catch(e) { showToast('Dispatch failed', '#ef4444'); }
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    const headers = {'Content-Type': 'application/json'};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const res = await fetchJson(`${API}/command/dispatch`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+            action_type: type,
+            target_zone: 'Mobile App Command Hub',
+            latitude: userLat,
+            longitude: userLon,
+            commander_id: 'MOBILE-CMD-01',
+            notes: 'Triggered from ORION Mobile App'
+        })
+    });
+    if (res.status === 401) {
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        localStorage.removeItem(AUTH_USER_KEY);
+        updateAuthUi();
+        toggleHub(false);
+        openLoginModal();
+        showToast('Please sign in to dispatch', '#f59e0b');
+        return;
+    }
+    if (res.status === 403) {
+        showToast('Admin/Operator role required', '#ef4444');
+        return;
+    }
+    if (res.ok && res.data) {
+        showToast(`Dispatched: ${type.replace(/_/g,' ')} (${res.data.dispatch_id || 'OK'})`);
+    } else {
+        showToast(res.error || 'Dispatch failed', '#ef4444');
+    }
 }
 
 // ═══════════════════════════════════════════════
@@ -2486,28 +2695,24 @@ function closeSosModal() {
 }
 
 async function triggerSosBroadcast() {
-    try {
-        const res = await fetch(`${API}/crowd/report`, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
-                latitude: userLat,
-                longitude: userLon,
-                report_type: 'SOS_EMERGENCY',
-                description: `CRITICAL SOS TRIGGERED FROM MOBILE APP: Coordinates ${userLat.toFixed(5)}, ${userLon.toFixed(5)}. Immediate rescue assistance required!`,
-                severity: 'CRITICAL',
-                reporter_id: 'SOS-BEACON-GPS'
-            })
-        });
-        if (!res.ok) {
-            showToast(`SOS failed (HTTP ${res.status}) — Call 112 or 1070 directly`, '#ef4444');
-            return;
-        }
-        showToast('EMERGENCY SOS BROADCAST TRANSMITTED', '#ef4444');
-        closeSosModal();
-    } catch(e) {
-        showToast('SOS network error — Call 112 or 1070 directly', '#ef4444');
+    const res = await fetchJson(`${API}/crowd/report`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            latitude: userLat,
+            longitude: userLon,
+            report_type: 'SOS_EMERGENCY',
+            description: `CRITICAL SOS TRIGGERED FROM MOBILE APP: Coordinates ${userLat.toFixed(5)}, ${userLon.toFixed(5)}. Immediate rescue assistance required!`,
+            severity: 'CRITICAL',
+            reporter_id: 'SOS-BEACON-GPS'
+        })
+    });
+    if (!res.ok) {
+        showToast(`${res.error || 'SOS failed'} — Call 112 or 1070 directly`, '#ef4444');
+        return;
     }
+    showToast('EMERGENCY SOS BROADCAST TRANSMITTED', '#ef4444');
+    closeSosModal();
 }
 
 // Phase 1C: one-time event delegation for dynamic mobile action controls
@@ -2534,8 +2739,16 @@ document.addEventListener('click', (e) => {
 // ═══════════════════════════════════════════════
 // INITIALIZATION
 // ═══════════════════════════════════════════════
+document.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.classList && e.target.classList.contains('tab-item')) {
+        e.preventDefault();
+        switchTab(e.target.dataset.tab);
+    }
+});
+
 document.addEventListener('DOMContentLoaded', () => {
     refreshIcons();
+    updateAuthUi();
     requestDeviceLocation(null, null, false);
     loadHomeDashboard();
 });

@@ -392,7 +392,7 @@ def test_mobile_app_honesty_feeds_and_bridge():
     ):
         assert fake not in mobile, f"Stale/fake fallback remains in mobile_app.html: {fake}"
 
-    assert "primary_predictor['landslide']" in mobile or 'primary_predictor["landslide"]' in mobile
+    assert "data.primary_predictor" in mobile and "'landslide'" in mobile
     assert "LHASA unavailable (sync via fetch_lhasa.py)" in mobile
     assert "buildOfficialAlertsHtml(data.official_alerts)" in mobile
     assert "/alerts/official" in mobile
@@ -450,3 +450,48 @@ def test_mobile_p0_routing_token_scope_gps_and_offline_sos():
     assert "Bhawanipatna" not in mobile
     assert "Acquiring sector..." in mobile
     assert "Waiting for GPS fix..." in mobile
+
+
+def test_mobile_p1_auth_resilience_headlines_native_map_a11y():
+    """Mobile P1 fixes: OTP login UI, fetchJson/429/cache, primary_predictor parity, App.js UX, map/a11y."""
+    mobile = (FRONTEND_DIR / "mobile_app.html").read_text(encoding="utf-8")
+    mobile_css = (FRONTEND_DIR / "css" / "mobile.css").read_text(encoding="utf-8")
+    app_js = (FRONTEND_DIR.parent / "orion-mobile" / "App.js").read_text(encoding="utf-8")
+
+    # Step 2: OTP login modal + Bearer token + 401/403 handling
+    assert 'id="loginModal"' in mobile
+    assert "/auth/login" in mobile
+    assert "/auth/verify" in mobile
+    assert "AUTH_TOKEN_KEY = 'orion_token'" in mobile
+    assert "Authorization" in mobile and "Bearer ${token}" in mobile
+    assert "Admin/Operator role required" in mobile
+    assert "logoutMobileAuth" in mobile
+
+    # Step 3: Shared fetchJson helper + AbortController + 429 + offline cache
+    assert "async function fetchJson(" in mobile
+    assert "new AbortController()" in mobile
+    assert "Too many requests — wait a moment" in mobile
+    assert "orion_cache_alerts" in mobile
+    assert "orion_cache_resources" in mobile
+    assert "Cached / stale" in mobile
+
+    # Step 4: All 5 primary_predictor feeds + pred.experimental driven badge
+    pp_fn = mobile[mobile.index("function buildPrimaryPredictorPanelHtml") : mobile.index("async function resolveScanCoordinates")]
+    for h in ("'cyclone'", "'flood'", "'fire'", "'storm_surge'", "'landslide'"):
+        assert h in pp_fn, f"Missing primary_predictor feed {h} in mobile_app.html"
+    assert "(Experimental)" not in mobile
+    assert "pred.experimental === true" in mobile
+
+    # Step 5: App.js BackHandler + SafeAreaView + scoped onHttpError + __DEV__ GPS log
+    assert "BackHandler" in app_js
+    assert "SafeAreaView" in app_js
+    assert "nativeEvent?.url" in app_js
+    assert "if (__DEV__)" in app_js
+
+    # Step 6: Map bottom-sheet-only on marker clicks + pinch-zoom + aria-labels + :focus-visible
+    assert "circle.bindPopup(" not in mobile
+    assert "marker.bindPopup(" not in mobile
+    assert "user-scalable=no" not in mobile
+    assert "maximum-scale=1.0" not in mobile
+    assert mobile.count("aria-label=") >= 10
+    assert ":focus-visible" in mobile_css

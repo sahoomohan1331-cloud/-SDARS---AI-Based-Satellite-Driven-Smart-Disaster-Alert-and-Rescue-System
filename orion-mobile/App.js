@@ -10,6 +10,8 @@ import {
   ActivityIndicator,
   Linking,
   LogBox,
+  BackHandler,
+  SafeAreaView,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as Location from 'expo-location';
@@ -39,6 +41,7 @@ export default function App() {
   const [key, setKey] = useState(0);
 
   const lastCoordsRef = useRef(null);
+  const canGoBackRef = useRef(false);
 
   // Memoize cache-busted URI per serverUrl/retry key so unrelated state changes do not reload WebView.
   const webViewUri = useMemo(() => {
@@ -149,15 +152,19 @@ export default function App() {
 
         const { latitude, longitude, accuracy } = location.coords;
         lastCoordsRef.current = { latitude, longitude, accuracy: accuracy || 10 };
-        console.log(`[ORION Native] GPS fixed: ${latitude}, ${longitude} (±${accuracy}m)`);
+        if (__DEV__) {
+          console.log(`[ORION Native] GPS fixed: ${latitude}, ${longitude} (±${accuracy}m)`);
+        }
         injectLocation(latitude, longitude, accuracy || 10, 'Native GPS');
       } catch (errActive) {
         if (lastCoordsRef.current) {
-          console.log(
-            '[ORION Native] Retaining valid location fix:',
-            lastCoordsRef.current.latitude,
-            lastCoordsRef.current.longitude
-          );
+          if (__DEV__) {
+            console.log(
+              '[ORION Native] Retaining valid location fix:',
+              lastCoordsRef.current.latitude,
+              lastCoordsRef.current.longitude
+            );
+          }
         } else {
           const safeErr = JSON.stringify(String(errActive?.message || 'GPS unavailable'));
           webViewRef.current?.injectJavaScript(`
@@ -235,7 +242,24 @@ export default function App() {
     [fetchAndInjectLocation, injectLocation]
   );
 
-  // Open tel:/mailto: links in the OS handler so SOS emergency calls work inside the WebView.
+  // Android hardware back button navigates WebView history before exiting the app.
+  useEffect(() => {
+    const onBackPress = () => {
+      if (showConfig) {
+        setShowConfig(false);
+        return true;
+      }
+      if (!hasError && canGoBackRef.current && webViewRef.current) {
+        webViewRef.current.goBack();
+        return true;
+      }
+      return false;
+    };
+    const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => sub.remove();
+  }, [hasError, showConfig]);
+
+  // Open tel:/mailto:/sms: links in the OS handler so SOS emergency calls work inside the WebView.
   const handleShouldStartLoad = useCallback((request) => {
     const url = request?.url || '';
     if (url.startsWith('tel:') || url.startsWith('mailto:') || url.startsWith('sms:')) {
@@ -290,7 +314,7 @@ export default function App() {
   }
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#0b0f19" />
 
       {hasError || showConfig ? (
@@ -367,6 +391,9 @@ export default function App() {
             true;
           `}
           onMessage={handleMessage}
+          onNavigationStateChange={(navState) => {
+            canGoBackRef.current = Boolean(navState?.canGoBack);
+          }}
           onLoadEnd={() => {
             if (lastCoordsRef.current) {
               const { latitude, longitude, accuracy } = lastCoordsRef.current;
@@ -390,14 +417,16 @@ export default function App() {
           }}
           onHttpError={(syntheticEvent) => {
             const { nativeEvent } = syntheticEvent;
-            if (nativeEvent.statusCode >= 400) {
+            const errUrl = String(nativeEvent?.url || '').split('?')[0];
+            const baseUrl = String(serverUrl || '').split('?')[0];
+            if (nativeEvent.statusCode >= 400 && (!errUrl || errUrl === baseUrl)) {
               setHasError(true);
               setErrorDetails(`HTTP ${nativeEvent.statusCode}`);
             }
           }}
         />
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
