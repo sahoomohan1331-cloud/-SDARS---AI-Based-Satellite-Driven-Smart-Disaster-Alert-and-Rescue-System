@@ -288,7 +288,7 @@
 
         <div class="route-input-row">
             <div class="route-pin" style="background:var(--accent-red-dim); color:var(--accent-red);">B</div>
-            <input type="text" class="route-input" id="navEndInput" placeholder="Destination or Safe Shelter"/>
+            <input type="text" class="route-input" id="navEndInput" placeholder="Destination or Safe Shelter" oninput="window._endCoords = null; window._endLabel = null;"/>
             <button onclick="pickNearestShelterForNav()" style="background:var(--accent-cyan-dim); border:1px solid var(--card-border-focus); color:var(--accent-cyan); padding:10px 12px; border-radius:10px; font-size:11px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:4px;">
                 <i data-lucide="building-2" style="width:13px; height:13px;"></i> Shelter
             </button>
@@ -349,8 +349,8 @@
         <div class="scan-lead-badge">
             <span class="pulse-dot"></span> LIVE SATELLITE FIX
         </div>
-        <div class="scan-lead-city" id="scanLeadCity">Bhawanipatna, Odisha</div>
-        <div class="scan-lead-coords" id="scanLeadCoords">19.9148° N, 83.1058° E • HDOP ±14m</div>
+        <div class="scan-lead-city" id="scanLeadCity">Acquiring sector...</div>
+        <div class="scan-lead-coords" id="scanLeadCoords">Waiting for GPS fix...</div>
         <button class="scan-btn" id="runScanBtn" onclick="useCurrentLocationForScan()">
             <i data-lucide="radar" style="width:16px; height:16px;"></i> SCAN ACTIVE SECTOR
         </button>
@@ -586,7 +586,9 @@
 // ═══════════════════════════════════════════════
 const API = (window.location.protocol && window.location.protocol.startsWith('http') && window.location.origin && window.location.origin !== 'null')
     ? window.location.origin + '/api'
-    : 'http://192.168.0.137:8000/api';
+    : 'https://orion-6iiz.onrender.com/api';
+
+let _orionDemoMode = null;
 
 let currentTab = 'home';
 let userLat = 20.2961, userLon = 85.8245;
@@ -785,7 +787,7 @@ function requestDeviceLocation(onSuccess, onError, showNotice = false) {
     if (onSuccess) pendingLocationCallbacks.push(onSuccess);
 
     if (window.ReactNativeWebView) {
-        try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'REQUEST_LOCATION' })); } catch(e){}
+        try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'REQUEST_NATIVE_LOCATION' })); } catch(e){}
     }
 
     if (navigator.geolocation) {
@@ -933,36 +935,42 @@ function updateRiskBanner(riskLevel, primaryThreat, locationName) {
 
 function populateHazardScroll(records) {
     const hazards = [
-        { id: 'flood', name: 'Flood', icon: 'waves', tag: 'Telemetry' },
-        { id: 'fire', name: 'Wildfire', icon: 'flame', tag: 'Hotspots' },
-        { id: 'cyclone', name: 'Cyclone', icon: 'wind', tag: 'Pressure' },
-        { id: 'heatwave', name: 'Heatwave', icon: 'thermometer-sun', tag: 'Heat Index' },
-        { id: 'landslide', name: 'Landslide', icon: 'mountain', tag: 'Slope/Rain' },
-        { id: 'drought', name: 'Drought', icon: 'sun', tag: 'NDVI Index' },
-        { id: 'storm_surge', name: 'Storm Surge', icon: 'waves', tag: 'Inundation' },
-        { id: 'lightning', name: 'Lightning', icon: 'zap', tag: 'Temp/Dew Proxy' }
+        { id: 'flood', name: 'Flood', icon: 'waves', tag: 'GloFAS/Rule' },
+        { id: 'fire', name: 'Wildfire', icon: 'flame', tag: 'FIRMS/Rule' },
+        { id: 'cyclone', name: 'Cyclone', icon: 'wind', tag: 'GDACS/Rule' },
+        { id: 'heatwave', name: 'Heatwave', icon: 'thermometer-sun', tag: 'Rule (Exp)' },
+        { id: 'landslide', name: 'Landslide', icon: 'mountain', tag: 'LHASA/Rule' },
+        { id: 'drought', name: 'Drought', icon: 'sun', tag: 'SPEI/Rule' },
+        { id: 'storm_surge', name: 'Storm Surge', icon: 'waves', tag: 'GDACS/Rule' },
+        { id: 'lightning', name: 'Lightning', icon: 'zap', tag: 'CAPE/Rule' }
     ];
 
     const scores = {};
     records.forEach(r => {
         if (r.risk_scores) {
             Object.entries(r.risk_scores).forEach(([k, v]) => {
-                scores[k] = Math.max(scores[k] || 0, Math.round(v * 100));
+                if (typeof v === 'number' && Number.isFinite(v)) {
+                    scores[k] = Math.max(scores[k] ?? 0, Math.round(v * 100));
+                }
             });
         }
     });
 
     const scroll = document.getElementById('hazardScroll');
     scroll.innerHTML = hazards.map(h => {
-        const score = scores[h.id] !== undefined ? scores[h.id] + '%' : '12%';
-        const num = scores[h.id] || 12;
+        const hasScore = scores[h.id] !== undefined;
+        const score = hasScore ? scores[h.id] + '%' : '--';
+        const num = hasScore ? scores[h.id] : -1;
         const cls = num > 60 ? 'critical' : num > 30 ? 'warning' : 'normal';
+        const badgeStyle = hasScore ? '' : 'style="background:rgba(148,163,184,0.12); color:var(--text-dim); border:1px solid rgba(148,163,184,0.25);"';
+        const badgeText = !hasScore ? 'NO DATA' : (num > 60 ? 'CRITICAL' : num > 30 ? 'ACTIVE' : 'NOMINAL');
         return `
             <div class="hazard-card" data-mobile-action="quick-scan-hazard" data-name="${escapeHtml(h.name)}">
                 <div class="hazard-icon-wrap"><i data-lucide="${escapeHtml(h.icon)}" style="width:18px; height:18px;"></i></div>
                 <div class="hazard-name">${escapeHtml(h.name)}</div>
                 <div class="hazard-count">${escapeHtml(score)}</div>
-                <span class="hazard-tag ${escapeHtml(cls)}">${num > 60 ? 'CRITICAL' : num > 30 ? 'ACTIVE' : 'NOMINAL'}</span>
+                <span class="hazard-tag ${escapeHtml(cls)}" ${badgeStyle}>${escapeHtml(badgeText)}</span>
+                <div style="font-size:9px; color:var(--text-dim); margin-top:4px; font-family:var(--font-mono);">${escapeHtml(h.tag)}</div>
             </div>
         `;
     }).join('');
@@ -1298,23 +1306,16 @@ async function loadMapShelters() {
         const res = await fetch(`${API}/resources`);
         if (res.ok) {
             const data = await res.json();
-            cachedResources = data.resources || [];
+            cachedResources = Array.isArray(data.resources) ? data.resources : [];
+        } else {
+            cachedResources = [];
         }
-    } catch(e) {}
-
-    const localShelters = [
-        { name: 'Kalinga Stadium Emergency Shelter', latitude: 20.301, longitude: 85.832, capacity: 1500, current_occupancy: 280, available_capacity: 1220, type: 'shelter', status: 'AVAILABLE', contact_info: '+91 674 239 1234' },
-        { name: 'AIIMS Bhubaneswar Trauma Relief Hub', latitude: 20.231, longitude: 85.778, capacity: 850, current_occupancy: 310, available_capacity: 540, type: 'hospital', status: 'AVAILABLE', contact_info: '+91 674 247 6789' },
-        { name: 'Baramunda Multipurpose Cyclone Center', latitude: 20.278, longitude: 85.798, capacity: 1200, current_occupancy: 150, available_capacity: 1050, type: 'shelter', status: 'AVAILABLE', contact_info: '+91 674 255 4321' }
-    ];
-
-    let all = [...cachedResources];
-    if (!all.some(s => getHaversineDist(userLat, userLon, s.latitude, s.longitude) < 100)) {
-        all = [...localShelters, ...all];
+    } catch(e) {
+        cachedResources = [];
     }
 
     shelterLayerGroup.clearLayers();
-    all.forEach(r => {
+    cachedResources.forEach(r => {
         const isHosp = r.type === 'hospital';
         const color = isHosp ? '#ef4444' : '#10b981';
         const pinType = isHosp ? 'hospital' : 'shelter';
@@ -1465,7 +1466,26 @@ async function loadMapRoads() {
     } catch(e) {}
 }
 
+async function getDemoModeEnabled() {
+    if (_orionDemoMode !== null) return _orionDemoMode;
+    try {
+        const res = await fetch(`${API}/status`);
+        if (res.ok) {
+            const data = await res.json();
+            _orionDemoMode = Boolean(data.demo_mode);
+            return _orionDemoMode;
+        }
+    } catch(e) {}
+    return false;
+}
+
 async function loadMapVehicles() {
+    const demoEnabled = await getDemoModeEnabled();
+    if (!demoEnabled) {
+        cachedVehicles = [];
+        if (vehicleLayerGroup) vehicleLayerGroup.clearLayers();
+        return;
+    }
     try {
         const res = await fetch(`${API}/vehicles/live`);
         if (res.status === 501) {
@@ -1579,13 +1599,10 @@ function loadNavShelters() {
     const cont = document.getElementById('navShelterList');
     if (!cont) return;
 
-    let shelters = [...cachedResources];
+    const shelters = [...cachedResources];
     if (shelters.length === 0) {
-        shelters = [
-            { name: 'Kalinga Stadium Emergency Shelter', latitude: 20.301, longitude: 85.832, capacity: 1500, current_occupancy: 280, available_capacity: 1220 },
-            { name: 'AIIMS Bhubaneswar Trauma Relief Hub', latitude: 20.231, longitude: 85.778, capacity: 850, current_occupancy: 310, available_capacity: 540 },
-            { name: 'Baramunda Cyclone Center', latitude: 20.278, longitude: 85.798, capacity: 1200, current_occupancy: 150, available_capacity: 1050 }
-        ];
+        cont.innerHTML = '<div style="text-align:center; padding:15px; color:var(--text-dim); font-size:12px;">No shelters available from backend yet. Verify connection or check the Live Map.</div>';
+        return;
     }
 
     shelters.forEach(s => {
@@ -1598,7 +1615,7 @@ function loadNavShelters() {
             <div class="feed-icon"><i data-lucide="building-2" style="width:18px; height:18px;"></i></div>
             <div class="feed-body">
                 <div class="feed-title">${escapeHtml(s.name)}</div>
-                <div class="feed-desc">${s._dist.toFixed(1)} km away • Free Capacity: <b>${s.available_capacity || (s.capacity - (s.current_occupancy||0))}</b></div>
+                <div class="feed-desc">${escapeHtml(s._dist.toFixed(1))} km away • Free Capacity: <b>${escapeHtml(s.available_capacity ?? (s.capacity - (s.current_occupancy||0)))}</b></div>
                 <div class="feed-time">Tap to set as safe evacuation destination</div>
             </div>
         </div>
@@ -1609,6 +1626,7 @@ function loadNavShelters() {
 function selectNavShelter(name, lat, lon) {
     document.getElementById('navEndInput').value = name;
     window._endCoords = { lat, lon };
+    window._endLabel = name;
     showToast(`Selected: ${name}`);
 }
 
@@ -1629,118 +1647,190 @@ function useCurrentLocationForStart() {
 }
 
 function pickNearestShelterForNav() {
-    let shelters = [...cachedResources];
+    const shelters = [...cachedResources];
     if (shelters.length === 0) {
-        shelters = [
-            { name: 'Kalinga Stadium Emergency Shelter', latitude: 20.301, longitude: 85.832 },
-            { name: 'Baramunda Cyclone Center', latitude: 20.278, longitude: 85.798 }
-        ];
+        showToast('No shelter data loaded from backend yet', '#f59e0b');
+        return;
     }
-    shelters.forEach(s => s._dist = getHaversineDist(userLat, userLon, s.latitude, s.longitude));
+    shelters.forEach(s => { s._dist = getHaversineDist(userLat, userLon, s.latitude, s.longitude); });
     shelters.sort((a, b) => a._dist - b._dist);
-    if (shelters.length > 0) {
-        selectNavShelter(shelters[0].name, shelters[0].latitude, shelters[0].longitude);
+    selectNavShelter(shelters[0].name, shelters[0].latitude, shelters[0].longitude);
+}
+
+function _formatOsrmStepInstruction(step) {
+    const maneuver = step && step.maneuver ? step.maneuver : {};
+    const type = String(maneuver.type || 'continue').replace(/_/g, ' ');
+    const modifier = maneuver.modifier ? ` ${String(maneuver.modifier).replace(/_/g, ' ')}` : '';
+    const road = step && step.name ? ` onto ${step.name}` : '';
+    const raw = (type + modifier + road).trim();
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
+async function resolveEvacDestination(endVal) {
+    if (window._endCoords && Number.isFinite(window._endCoords.lat) && Number.isFinite(window._endCoords.lon)) {
+        return { lat: window._endCoords.lat, lon: window._endCoords.lon, label: window._endLabel || endVal };
     }
+    const coordMatch = endVal.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (coordMatch) {
+        return { lat: parseFloat(coordMatch[1]), lon: parseFloat(coordMatch[2]), label: endVal };
+    }
+    try {
+        const res = await fetch(`${API}/search/${encodeURIComponent(endVal)}`);
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (Array.isArray(data.results) && data.results.length > 0) {
+            const top = data.results[0];
+            if (typeof top.lat === 'number' && typeof top.lon === 'number') {
+                window._endCoords = { lat: top.lat, lon: top.lon };
+                window._endLabel = top.name || endVal;
+                return { lat: top.lat, lon: top.lon, label: window._endLabel };
+            }
+        }
+    } catch(e) {}
+    return null;
 }
 
 async function calculateSafeEvacuationRoute() {
-    const startVal = document.getElementById('navStartInput').value.trim();
     const endVal = document.getElementById('navEndInput').value.trim();
 
-    if (!endVal) return showToast('Enter destination shelter', '#ef4444');
+    if (!endVal) return showToast('Select a destination from the list', '#ef4444');
 
     const btn = document.getElementById('findRouteBtn');
     btn.disabled = true;
-    btn.innerHTML = '<span class="spin"><i data-lucide="loader-2" style="width:15px; height:15px;"></i></span> Calculating Safe Corridor...';
+    btn.innerHTML = '<span class="spin"><i data-lucide="loader-2" style="width:15px; height:15px;"></i></span> Calculating Route...';
     refreshIcons();
 
     let sLat = userLat, sLon = userLon;
-    if (window._startCoords) { sLat = window._startCoords.lat; sLon = window._startCoords.lon; }
+    if (window._startCoords && Number.isFinite(window._startCoords.lat) && Number.isFinite(window._startCoords.lon)) {
+        sLat = window._startCoords.lat;
+        sLon = window._startCoords.lon;
+    }
 
-    let eLat = userLat + 0.04, eLon = userLon + 0.03;
-    if (window._endCoords) { eLat = window._endCoords.lat; eLon = window._endCoords.lon; }
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
 
     try {
-        const url = `${API}/route/optimize?start_lat=${sLat}&start_lon=${sLon}&end_lat=${eLat}&end_lon=${eLon}&avoid_hazards=true`;
-        const res = await fetch(url);
-        if (res.ok) {
-            const data = await res.json();
-            currentCalculatedRoute = data;
-
-            document.getElementById('navDistance').textContent = (data.distance_km || 4.2).toFixed(1) + ' km';
-            document.getElementById('navDuration').textContent = Math.round(data.duration_min || 14) + ' min';
-
+        const dest = await resolveEvacDestination(endVal);
+        if (!dest) {
+            currentCalculatedRoute = null;
+            window._routeAlternatives = [];
+            document.getElementById('navDistance').textContent = '-- km';
+            document.getElementById('navDuration').textContent = '-- min';
             const badge = document.getElementById('routeSafetyBadge');
-            const score = data.safety_score || 98;
-            badge.textContent = `${score}% SAFE`;
-            badge.className = 'route-badge ' + (score > 85 ? 'badge-safe' : score > 60 ? 'badge-warning' : 'badge-danger');
-
+            badge.textContent = 'DESTINATION REQUIRED';
+            badge.className = 'route-badge badge-warning';
             const avoidance = document.getElementById('routeAvoidanceSummary');
-            const blocked = (data.hazards_avoided || []).length;
-            if (blocked > 0) {
-                avoidance.innerHTML = `${escapeHtml(blocked)} hazard intersection(s) bypassed. Safe detour active.`;
-                avoidance.style.background = 'rgba(245,158,11,0.12)';
-                avoidance.style.color = 'var(--accent-orange)';
-            } else {
-                avoidance.innerHTML = 'Zero hazard intersections detected. Safe corridor verified.';
-                avoidance.style.background = 'var(--accent-green-dim)';
-                avoidance.style.color = 'var(--accent-green)';
-            }
-
-            const dirList = document.getElementById('turnDirectionsList');
-            const steps = data.steps || [
-                { instruction: 'Head toward designated evacuation arterial', distance: '1.2 km' },
-                { instruction: 'Continue safely past monitored water channels', distance: '2.1 km' },
-                { instruction: 'Arrive at destination emergency shelter', distance: '0.9 km' }
-            ];
-
-            dirList.innerHTML = steps.map((st, i) => `
-                <div class="instruction-step">
-                    <div class="instruction-icon"><i data-lucide="navigation" style="width:15px; height:15px;"></i></div>
-                    <div style="flex:1;">
-                        <div style="font-size:12px; font-weight:600; color:var(--text-white);">${escapeHtml(st.instruction || st)}</div>
-                        <div style="font-size:10px; color:var(--text-dim); font-family:var(--font-mono);">${escapeHtml(st.distance || ('Sector ' + (i+1)))}</div>
-                    </div>
-                </div>
-            `).join('');
-
+            avoidance.textContent = 'Select a destination from the list or enter a searchable city/shelter.';
+            avoidance.style.background = 'rgba(245,158,11,0.12)';
+            avoidance.style.color = 'var(--accent-orange)';
+            document.getElementById('turnDirectionsList').innerHTML = '';
             document.getElementById('navResults').style.display = 'block';
-            showToast('Safe Evacuation Corridor Calculated');
-            refreshIcons();
+            showToast('Select a destination from the list', '#f59e0b');
             return;
         }
-    } catch(e) {}
 
-    // Fallback calculation for offline / mock resilience
-    const fallbackDist = getHaversineDist(sLat, sLon, eLat, eLon);
-    currentCalculatedRoute = {
-        distance_km: fallbackDist,
-        duration_min: Math.round(fallbackDist * 3.5),
-        geometry: { coordinates: [[sLon, sLat], [eLon, eLat]] }
-    };
-    document.getElementById('navDistance').textContent = fallbackDist.toFixed(1) + ' km';
-    document.getElementById('navDuration').textContent = Math.round(fallbackDist * 3.5) + ' min';
-    document.getElementById('turnDirectionsList').innerHTML = `
-        <div class="instruction-step">
-            <div class="instruction-icon"><i data-lucide="navigation" style="width:15px; height:15px;"></i></div>
-            <div style="flex:1;">
-                <div style="font-size:12px; font-weight:600; color:var(--text-white);">Depart from current GPS location</div>
-                <div style="font-size:10px; color:var(--text-dim);">Follow active evacuation arterial</div>
-            </div>
-        </div>
-        <div class="instruction-step">
-            <div class="instruction-icon"><i data-lucide="building-2" style="width:15px; height:15px;"></i></div>
-            <div style="flex:1;">
-                <div style="font-size:12px; font-weight:600; color:var(--text-white);">Arrive at Safe Evacuation Shelter</div>
-                <div style="font-size:10px; color:var(--text-dim);">${escapeHtml(endVal)}</div>
-            </div>
-        </div>
-    `;
-    document.getElementById('navResults').style.display = 'block';
-    showToast('Evacuation Corridor Calculated');
-    btn.disabled = false;
-    btn.innerHTML = '<i data-lucide="zap" style="width:15px; height:15px;"></i> Calculate Safe Route';
-    refreshIcons();
+        const res = await fetch(`${API}/routes/find`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            signal: controller.signal,
+            body: JSON.stringify({
+                start_lat: sLat,
+                start_lon: sLon,
+                end_lat: dest.lat,
+                end_lon: dest.lon,
+                alternatives: 3
+            })
+        });
+
+        if (res.status === 404 || res.status === 503) {
+            throw new Error(`Routing service unavailable (HTTP ${res.status})`);
+        }
+        if (res.status === 429) {
+            throw new Error('Too many route requests — retry in a moment');
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const data = await res.json();
+        const routes = Array.isArray(data.routes) ? data.routes : [];
+        if (routes.length === 0) {
+            throw new Error('No routes returned by routing service');
+        }
+
+        const primary = routes[0];
+        currentCalculatedRoute = primary;
+        window._routeAlternatives = routes;
+
+        const distKm = typeof primary.distance_m === 'number' ? primary.distance_m / 1000 : null;
+        const durMin = typeof primary.duration_s === 'number' ? primary.duration_s / 60 : null;
+        document.getElementById('navDistance').textContent = distKm !== null ? distKm.toFixed(1) + ' km' : '-- km';
+        document.getElementById('navDuration').textContent = durMin !== null ? Math.round(durMin) + ' min' : '-- min';
+
+        const badge = document.getElementById('routeSafetyBadge');
+        badge.textContent = `${routes.length} ROUTE${routes.length > 1 ? 'S' : ''} FOUND`;
+        badge.className = 'route-badge badge-safe';
+
+        const stratEl = document.getElementById('routeStrategy');
+        if (stratEl) stratEl.textContent = `${primary.source || 'OSRM'} • ${primary.strategy || 'fastest'}`;
+
+        const avoidance = document.getElementById('routeAvoidanceSummary');
+        avoidance.textContent = 'Route returned by OSRM. Safety scoring is not applied on /api/routes/find — verify roadblocks on Map.';
+        avoidance.style.background = 'rgba(0,229,255,0.10)';
+        avoidance.style.color = 'var(--accent-cyan)';
+
+        const dirList = document.getElementById('turnDirectionsList');
+        const steps = [];
+        if (Array.isArray(primary.legs)) {
+            primary.legs.forEach(leg => {
+                if (Array.isArray(leg.steps)) {
+                    leg.steps.forEach(st => steps.push(st));
+                }
+            });
+        }
+        if (steps.length > 0) {
+            dirList.innerHTML = steps.map((st, i) => {
+                const distLabel = typeof st.distance === 'number'
+                    ? (st.distance >= 1000 ? `${(st.distance / 1000).toFixed(2)} km` : `${Math.round(st.distance)} m`)
+                    : `Step ${i + 1}`;
+                return `
+                    <div class="instruction-step">
+                        <div class="instruction-icon"><i data-lucide="navigation" style="width:15px; height:15px;"></i></div>
+                        <div style="flex:1;">
+                            <div style="font-size:12px; font-weight:600; color:var(--text-white);">${escapeHtml(_formatOsrmStepInstruction(st))}</div>
+                            <div style="font-size:10px; color:var(--text-dim); font-family:var(--font-mono);">${escapeHtml(distLabel)}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        } else {
+            dirList.innerHTML = '<div style="font-size:12px; color:var(--text-dim); padding:6px 0;">No turn-by-turn steps returned by routing service. Tap below to inspect the route on the map.</div>';
+        }
+
+        document.getElementById('navResults').style.display = 'block';
+        showToast(`Found ${routes.length} route${routes.length > 1 ? 's' : ''}`);
+    } catch(e) {
+        currentCalculatedRoute = null;
+        window._routeAlternatives = [];
+        document.getElementById('navDistance').textContent = '-- km';
+        document.getElementById('navDuration').textContent = '-- min';
+        const badge = document.getElementById('routeSafetyBadge');
+        badge.textContent = 'UNAVAILABLE';
+        badge.className = 'route-badge badge-danger';
+        const avoidance = document.getElementById('routeAvoidanceSummary');
+        const msg = e && e.name === 'AbortError'
+            ? 'Routing request timed out (15s). No placeholder route or ETA shown.'
+            : (e && e.message ? e.message : 'Routing service unavailable. No placeholder route or ETA shown.');
+        avoidance.textContent = msg;
+        avoidance.style.background = 'rgba(239,68,68,0.12)';
+        avoidance.style.color = 'var(--accent-red)';
+        document.getElementById('turnDirectionsList').innerHTML = '<div style="font-size:12px; color:var(--text-dim); padding:6px 0;">Verify connectivity and retry route calculation.</div>';
+        document.getElementById('navResults').style.display = 'block';
+        showToast('Route calculation unavailable', '#ef4444');
+    } finally {
+        clearTimeout(timeoutId);
+        btn.disabled = false;
+        btn.innerHTML = '<i data-lucide="zap" style="width:15px; height:15px;"></i> Calculate Safe Route';
+        refreshIcons();
+    }
 }
 
 function viewRouteOnMap() {
@@ -1753,21 +1843,35 @@ function viewRouteOnMap() {
         mobileMap.invalidateSize();
         routePolylineGroup.clearLayers();
 
-        if (currentCalculatedRoute.geometry && currentCalculatedRoute.geometry.coordinates) {
-            const latlngs = currentCalculatedRoute.geometry.coordinates.map(pt => [pt[1], pt[0]]);
+        const routes = Array.isArray(window._routeAlternatives) && window._routeAlternatives.length > 0
+            ? window._routeAlternatives
+            : [currentCalculatedRoute];
+
+        let primaryPoly = null;
+        for (let i = routes.length - 1; i >= 0; i--) {
+            const rt = routes[i];
+            if (!rt || !rt.geometry || !Array.isArray(rt.geometry.coordinates) || rt.geometry.coordinates.length === 0) continue;
+            const latlngs = rt.geometry.coordinates.map(pt => [pt[1], pt[0]]);
+            const isPrimary = i === 0;
             const poly = L.polyline(latlngs, {
-                color: '#00e5ff',
-                weight: 5,
-                opacity: 0.95
+                color: isPrimary ? '#00e5ff' : '#64748b',
+                weight: isPrimary ? 5 : 3,
+                opacity: isPrimary ? 0.95 : 0.6,
+                dashArray: isPrimary ? null : '6,6'
             }).addTo(routePolylineGroup);
 
-            L.circleMarker(latlngs[0], { radius: 7, fillColor: '#00e5ff', color: '#fff', weight: 2, fillOpacity: 1 }).addTo(routePolylineGroup).bindPopup('Start Location');
-            L.marker(latlngs[latlngs.length - 1], {
-                icon: L.divIcon({ className: 'custom-pin', html: makeTacticalPin('shelter', '#10b981'), iconSize: [28, 28] })
-            }).addTo(routePolylineGroup).bindPopup('Evacuation Shelter');
+            if (isPrimary) {
+                primaryPoly = poly;
+                L.circleMarker(latlngs[0], { radius: 7, fillColor: '#00e5ff', color: '#fff', weight: 2, fillOpacity: 1 }).addTo(routePolylineGroup).bindPopup('Start Location');
+                L.marker(latlngs[latlngs.length - 1], {
+                    icon: L.divIcon({ className: 'custom-pin', html: makeTacticalPin('shelter', '#10b981'), iconSize: [28, 28] })
+                }).addTo(routePolylineGroup).bindPopup('Destination');
+            }
+        }
 
-            mobileMap.fitBounds(poly.getBounds(), { padding: [50, 50] });
-            showToast('Displaying Safe Evacuation Route');
+        if (primaryPoly) {
+            mobileMap.fitBounds(primaryPoly.getBounds(), { padding: [50, 50] });
+            showToast('Displaying Route Options on Map');
         }
     }, 150);
 }
@@ -1807,8 +1911,64 @@ function quickScan(loc) {
 
 function quickScanHazard(hazard) {
     switchTab('scan');
-    document.getElementById('scanLocation').value = 'Bhubaneswar';
+    document.getElementById('scanLocation').value = userCityName || `${userLat.toFixed(4)}, ${userLon.toFixed(4)}`;
     setTimeout(runMobileScan, 100);
+}
+
+function buildOfficialAlertsHtml(officialAlerts) {
+    const alerts = officialAlerts && Array.isArray(officialAlerts.matched_alerts)
+        ? officialAlerts.matched_alerts
+        : [];
+    if (!officialAlerts || officialAlerts.status !== 'ok' || alerts.length === 0) {
+        return '';
+    }
+    const sourceLabel = escapeHtml(officialAlerts.source || 'NDMA SACHET (CAP v1.2)');
+    const items = alerts.map(a => {
+        const title = escapeHtml(a.headline || a.event || 'Official Alert');
+        const eventName = escapeHtml(a.event || 'Advisory');
+        const severity = escapeHtml(a.severity || 'Unknown');
+        const locality = escapeHtml(a.area_desc || 'Location matched');
+        const expires = escapeHtml(a.expires || 'unspecified');
+        return `
+            <div style="padding:8px 10px; border:1px solid rgba(239,68,68,0.35); border-radius:6px; background:rgba(15,23,42,0.85); margin-top:6px;">
+                <div style="display:flex; justify-content:space-between; gap:8px; align-items:center;">
+                    <span style="font-size:12px; font-weight:700; color:var(--text-white);">${title}</span>
+                    <span style="font-family:var(--font-mono); font-size:9px; color:#ef4444; background:rgba(239,68,68,0.14); padding:2px 6px; border-radius:3px;">${severity}</span>
+                </div>
+                <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">Event: ${eventName} &bull; Locality: ${locality}</div>
+                <div style="font-family:var(--font-mono); font-size:10px; color:var(--text-dim); margin-top:2px;">Expires: ${expires}</div>
+            </div>
+        `;
+    }).join('');
+    return `
+        <div class="result-card" style="border-left:4px solid #ef4444; margin-bottom:10px;">
+            <div style="font-family:var(--font-mono); font-size:10px; font-weight:700; color:#ef4444; letter-spacing:0.6px; text-transform:uppercase;">Official Alert &bull; ${sourceLabel}</div>
+            ${items}
+        </div>
+    `;
+}
+
+async function resolveScanCoordinates(loc) {
+    const coordMatch = loc.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (coordMatch) {
+        return { lat: parseFloat(coordMatch[1]), lon: parseFloat(coordMatch[2]) };
+    }
+    if (userCityName && loc.toLowerCase() === userCityName.toLowerCase()) {
+        return { lat: userLat, lon: userLon };
+    }
+    try {
+        const res = await fetch(`${API}/search/${encodeURIComponent(loc)}`);
+        if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data.results) && data.results.length > 0) {
+                const top = data.results[0];
+                if (typeof top.lat === 'number' && typeof top.lon === 'number') {
+                    return { lat: top.lat, lon: top.lon, name: top.name || loc };
+                }
+            }
+        }
+    } catch(e) {}
+    return { lat: userLat, lon: userLon };
 }
 
 async function runMobileScan() {
@@ -1829,16 +1989,17 @@ async function runMobileScan() {
                 <i data-lucide="satellite" style="width:36px; height:36px; stroke-width:1.8;"></i>
             </div>
             <div style="font-family:var(--font-display); font-weight:700; font-size:15px; margin-bottom:4px; color:var(--text-white);">Analyzing ${escapeHtml(loc)}...</div>
-            <div style="font-size:11px; color:var(--text-secondary);">Fusing Open-Meteo weather &amp; NASA FIRMS feeds</div>
+            <div style="font-size:11px; color:var(--text-secondary);">Fusing Open-Meteo, FIRMS, GDACS, LHASA &amp; SACHET feeds</div>
         </div>
     `;
     refreshIcons();
 
     try {
+        const target = await resolveScanCoordinates(loc);
         const res = await fetch(`${API}/predict`, {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ name: loc, lat: userLat, lon: userLon })
+            body: JSON.stringify({ name: target.name || loc, lat: target.lat, lon: target.lon })
         });
 
         if (!res.ok) throw new Error('Predict endpoint error');
@@ -1860,57 +2021,86 @@ async function runMobileScan() {
         const weather = data.current_weather || {};
         const spectral = data.spectral_signature || {};
 
-        let html = '';
+        let html = buildOfficialAlertsHtml(data.official_alerts);
 
         html += `
             <div class="result-card" style="border-left:4px solid ${curCfg.border};">
                 <div class="result-header">
-                    <span class="result-title">${data.location_name || loc}</span>
-                    <span class="result-level" style="background:${curCfg.bg}; color:${curCfg.color}; border:1px solid ${curCfg.border};">${rl} ${riskLevel}</span>
+                    <span class="result-title">${escapeHtml(data.location_name || loc)}</span>
+                    <span class="result-level" style="background:${curCfg.bg}; color:${curCfg.color}; border:1px solid ${curCfg.border};">${escapeHtml(rl)} ${escapeHtml(riskLevel)}</span>
                 </div>
                 <div style="font-size:11px; color:var(--text-secondary); margin-bottom:10px;">
-                    Primary Threat: <b style="color:white;">${(data.primary_threat||'Multi-Hazard').toUpperCase()}</b>
+                    Primary Threat: <b style="color:white;">${escapeHtml((data.primary_threat||'Multi-Hazard').toUpperCase())}</b>
                 </div>
                 <div class="result-stats">
                     <div class="result-stat">
-                        <div class="rs-value">${weather.temperature !== undefined ? weather.temperature + '°C' : '--'}</div>
+                        <div class="rs-value">${weather.temperature !== undefined && weather.temperature !== null ? escapeHtml(weather.temperature + '°C') : '--'}</div>
                         <div class="rs-label">Temperature</div>
                     </div>
                     <div class="result-stat">
-                        <div class="rs-value">${weather.humidity !== undefined ? weather.humidity + '%' : '--'}</div>
+                        <div class="rs-value">${weather.humidity !== undefined && weather.humidity !== null ? escapeHtml(weather.humidity + '%') : '--'}</div>
                         <div class="rs-label">Humidity</div>
                     </div>
                     <div class="result-stat">
-                        <div class="rs-value">${weather.wind_speed !== undefined ? weather.wind_speed + ' km/h' : '--'}</div>
+                        <div class="rs-value">${weather.wind_speed !== undefined && weather.wind_speed !== null ? escapeHtml(weather.wind_speed + ' km/h') : '--'}</div>
                         <div class="rs-label">Wind Speed</div>
                     </div>
                     <div class="result-stat">
-                        <div class="rs-value">${weather.pressure !== undefined ? weather.pressure + ' hPa' : '--'}</div>
+                        <div class="rs-value">${weather.pressure !== undefined && weather.pressure !== null ? escapeHtml(weather.pressure + ' hPa') : '--'}</div>
                         <div class="rs-label">Pressure</div>
                     </div>
                 </div>
 
                 <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--card-border-subtle); display:flex; justify-content:space-around; text-align:center;">
                     <div>
-                        <div style="font-family:var(--font-mono); font-size:13px; font-weight:700; color:var(--accent-green);">${spectral.ndvi !== undefined ? spectral.ndvi.toFixed(2) : '0.42'}</div>
+                        <div style="font-family:var(--font-mono); font-size:13px; font-weight:700; color:var(--accent-green);">${typeof spectral.ndvi === 'number' ? escapeHtml(spectral.ndvi.toFixed(2)) : '--'}</div>
                         <div style="font-size:9px; color:var(--text-dim); font-weight:700;">NDVI (Veg)</div>
                     </div>
                     <div>
-                        <div style="font-family:var(--font-mono); font-size:13px; font-weight:700; color:var(--accent-cyan);">${spectral.ndwi !== undefined ? spectral.ndwi.toFixed(2) : '-0.15'}</div>
+                        <div style="font-family:var(--font-mono); font-size:13px; font-weight:700; color:var(--accent-cyan);">${typeof spectral.ndwi === 'number' ? escapeHtml(spectral.ndwi.toFixed(2)) : '--'}</div>
                         <div style="font-size:9px; color:var(--text-dim); font-weight:700;">NDWI (Water)</div>
                     </div>
                     <div>
-                        <div style="font-family:var(--font-mono); font-size:13px; font-weight:700; color:var(--accent-orange);">${spectral.nbr !== undefined ? spectral.nbr.toFixed(2) : '0.31'}</div>
+                        <div style="font-family:var(--font-mono); font-size:13px; font-weight:700; color:var(--accent-orange);">${typeof spectral.nbr === 'number' ? escapeHtml(spectral.nbr.toFixed(2)) : '--'}</div>
                         <div style="font-size:9px; color:var(--text-dim); font-weight:700;">NBR (Burn)</div>
                     </div>
+                </div>
+                <div id="mobileSpeiRow" style="margin-top:10px; padding-top:8px; border-top:1px solid var(--card-border-subtle); font-family:var(--font-mono); font-size:10px; color:var(--text-dim); text-align:center;">
+                    FAO-56 SPEI Drought Index: loading...
                 </div>
             </div>
         `;
 
+        const lhasaEntry = data.primary_predictor && data.primary_predictor['landslide'];
+        const landslidePred = data.landslide || {};
+        const lhasaOverride = Boolean(landslidePred.method === 'external_ml' || landslidePred.lhasa_applied === true);
+        if (lhasaEntry) {
+            const lhasaSource = escapeHtml(lhasaEntry.source || 'NASA LHASA v2 (XGBoost NRT)');
+            if (lhasaEntry.confidence !== 'unavailable' && lhasaEntry.data) {
+                const ld = lhasaEntry.data;
+                const prob = typeof ld.probability === 'number' ? ld.probability.toFixed(2) : 'n/a';
+                const riskCls = escapeHtml(ld.risk_class || 'unknown');
+                const dt = ld.date ? ` • ${escapeHtml(ld.date)}` : '';
+                html += `
+                    <div class="result-card" style="padding:10px 14px; margin-bottom:10px; border-left:3px solid var(--accent-cyan);">
+                        <div style="font-family:var(--font-mono); font-size:10px; color:var(--accent-cyan); font-weight:700;">${lhasaSource}</div>
+                        <div style="font-size:11px; color:var(--text-primary); margin-top:3px;">p=${escapeHtml(prob)} • risk ${riskCls}${dt}${lhasaOverride ? ' — external ML override' : ''}</div>
+                    </div>
+                `;
+            } else {
+                html += `
+                    <div class="result-card" style="padding:10px 14px; margin-bottom:10px; border-left:3px solid var(--text-dim);">
+                        <div style="font-family:var(--font-mono); font-size:10px; color:var(--text-secondary); font-weight:700;">${lhasaSource}</div>
+                        <div style="font-size:11px; color:var(--text-dim); margin-top:2px;">LHASA unavailable (sync via fetch_lhasa.py)</div>
+                    </div>
+                `;
+            }
+        }
+
         const hazards = ['flood', 'fire', 'cyclone', 'heatwave', 'landslide', 'drought', 'storm_surge', 'lightning'];
         const iconMap = { flood:'waves', fire:'flame', cyclone:'wind', heatwave:'thermometer-sun', landslide:'mountain', drought:'sun', storm_surge:'waves', lightning:'zap' };
 
-        html += `<div class="section-title">Hazard Diagnostic Scores</div>`;
+        html += `<div class="section-title">Hazard Diagnostic Scores (Experimental)</div>`;
 
         hazards.forEach(h => {
             const pred = data[h];
@@ -1918,20 +2108,24 @@ async function runMobileScan() {
             const prob = Math.round((pred.confidence || 0) * 100);
             const level = pred.japan_level || 'L1';
             const lc = levelCfg[level] || levelCfg.L1;
+            const methodLabel = (h === 'landslide' && (pred.method === 'external_ml' || pred.lhasa_applied === true))
+                ? 'external_ml'
+                : (pred.method || 'rule');
 
             html += `
                 <div class="result-card" style="padding:12px 14px; margin-bottom:8px; border-left:3px solid ${lc.border};">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                         <span style="font-size:12px; font-weight:700; display:flex; align-items:center; gap:6px;">
-                            <i data-lucide="${iconMap[h]||'shield-alert'}" style="width:14px; height:14px; color:${lc.color};"></i>
-                            ${h.charAt(0).toUpperCase()+h.slice(1).replace('_',' ')}
+                            <i data-lucide="${escapeHtml(iconMap[h]||'shield-alert')}" style="width:14px; height:14px; color:${lc.color};"></i>
+                            ${escapeHtml(h.charAt(0).toUpperCase()+h.slice(1).replace('_',' '))}
+                            <span style="font-family:var(--font-mono); font-size:8px; color:var(--text-dim); border:1px solid var(--card-border); padding:1px 4px; border-radius:3px;">${escapeHtml(methodLabel)}</span>
                         </span>
-                        <span style="font-family:var(--font-mono); font-size:9px; font-weight:700; padding:2px 7px; border-radius:4px; background:${lc.bg}; color:${lc.color};">${level} (${prob}%)</span>
+                        <span style="font-family:var(--font-mono); font-size:9px; font-weight:700; padding:2px 7px; border-radius:4px; background:${lc.bg}; color:${lc.color};">${escapeHtml(level)} (${escapeHtml(prob)}%)</span>
                     </div>
                     <div class="capacity-bar" style="margin-top:4px;">
-                        <div class="capacity-fill" style="width:${prob}%; background:${lc.color};"></div>
+                        <div class="capacity-fill" style="width:${Math.min(Math.max(prob, 0), 100)}%; background:${lc.color};"></div>
                     </div>
-                    ${pred.japan_action ? `<div style="font-size:10px; color:var(--text-dim); margin-top:4px;">Action: ${pred.japan_action}</div>` : ''}
+                    ${pred.japan_action ? `<div style="font-size:10px; color:var(--text-dim); margin-top:4px;">Action: ${escapeHtml(pred.japan_action)}</div>` : ''}
                 </div>
             `;
         });
@@ -1940,11 +2134,11 @@ async function runMobileScan() {
             html += `<div class="section-title" style="margin-top:14px;">Recommended Safe Shelters</div>`;
             data.shelters.forEach(s => {
                 html += `
-                    <div class="feed-card" data-mobile-action="select-shelter-nav" data-name="${escapeHtml(s.name)}" data-lat="${escapeHtml(s.lat || s.latitude || 20.301)}" data-lon="${escapeHtml(s.lon || s.longitude || 85.832)}">
+                    <div class="feed-card" data-mobile-action="select-shelter-nav" data-name="${escapeHtml(s.name)}" data-lat="${escapeHtml(s.lat || s.latitude || '')}" data-lon="${escapeHtml(s.lon || s.longitude || '')}">
                         <div class="feed-icon"><i data-lucide="building-2" style="width:18px; height:18px;"></i></div>
                         <div class="feed-body">
                             <div class="feed-title">${escapeHtml(s.name)}</div>
-                            <div class="feed-desc">${s.distance_km ? s.distance_km.toFixed(1) + ' km away' : 'Designated Shelter'} • Tap to Navigate</div>
+                            <div class="feed-desc">${typeof s.distance_km === 'number' ? escapeHtml(s.distance_km.toFixed(1) + ' km away') : 'Designated Shelter'} • Tap to Navigate</div>
                         </div>
                     </div>
                 `;
@@ -1954,6 +2148,26 @@ async function runMobileScan() {
         resultsDiv.innerHTML = html;
         showToast(`Scan Complete: ${riskLevel} Risk`, riskLevel === 'CRITICAL' ? '#ef4444' : '#10b981');
         refreshIcons();
+
+        // Non-blocking FAO-56 SPEI-1 / SPEI-3 drought index fetch
+        fetch(`${API}/drought/spei?lat=${encodeURIComponent(target.lat)}&lon=${encodeURIComponent(target.lon)}`)
+            .then(r => r.ok ? r.json() : null)
+            .then(spei => {
+                const el = document.getElementById('mobileSpeiRow');
+                if (!el) return;
+                if (!spei || (spei.spei_1 === null && spei.spei_3 === null)) {
+                    el.textContent = 'FAO-56 SPEI Drought Index: unavailable';
+                    return;
+                }
+                const s1 = typeof spei.spei_1 === 'number' ? spei.spei_1.toFixed(2) : 'n/a';
+                const s3 = typeof spei.spei_3 === 'number' ? spei.spei_3.toFixed(2) : 'n/a';
+                const cls = spei.spei_class || 'unknown';
+                el.textContent = `FAO-56 SPEI-1: ${s1} • SPEI-3: ${s3} (${cls})`;
+            })
+            .catch(() => {
+                const el = document.getElementById('mobileSpeiRow');
+                if (el) el.textContent = 'FAO-56 SPEI Drought Index: unavailable';
+            });
 
     } catch(err) {
         resultsDiv.innerHTML = `
@@ -1983,15 +2197,24 @@ function switchAlertSubTab(sub) {
 }
 
 async function loadActiveAlerts() {
+    const list = document.getElementById('alertList');
+    let officialHtml = '';
+    try {
+        const offRes = await fetch(`${API}/alerts/official?lat=${encodeURIComponent(userLat)}&lon=${encodeURIComponent(userLon)}`);
+        if (offRes.ok) {
+            const offData = await offRes.json();
+            officialHtml = buildOfficialAlertsHtml(offData);
+        }
+    } catch(e) {}
+
     try {
         const res = await fetch(`${API}/alerts/active`);
-        const list = document.getElementById('alertList');
         if (res.ok) {
             const data = await res.json();
             const alerts = data.alerts || [];
             if (alerts.length === 0) {
                 if (cachedPredictions.length > 0) {
-                    list.innerHTML = cachedPredictions.slice(0, 8).map(p => {
+                    list.innerHTML = officialHtml + cachedPredictions.slice(0, 8).map(p => {
                         const levelClass = p.overall_risk === 'CRITICAL' ? 'level-4' : p.overall_risk === 'HIGH' ? 'level-3' : 'level-2';
                         return `
                             <div class="alert-item ${levelClass}">
@@ -2000,17 +2223,17 @@ async function loadActiveAlerts() {
                                     <span class="alert-level-tag" style="background:rgba(255,255,255,0.08);">${escapeHtml(p.overall_risk)}</span>
                                 </div>
                                 <div class="alert-body">
-                                    Primary Threat: ${escapeHtml((p.primary_threat||'Multi-Hazard').toUpperCase())} • Monitored via Satellite AI
+                                    Primary Threat: ${escapeHtml((p.primary_threat||'Multi-Hazard').toUpperCase())} • Experimental Rule / External Feed
                                 </div>
                             </div>
                         `;
                     }).join('');
                     return;
                 }
-                list.innerHTML = '<div style="text-align:center; padding:18px; color:var(--text-dim); font-size:12px;">No active emergency broadcasts at this time.</div>';
+                list.innerHTML = officialHtml || '<div style="text-align:center; padding:18px; color:var(--text-dim); font-size:12px;">No active emergency broadcasts at this time.</div>';
                 return;
             }
-            list.innerHTML = alerts.map(a => `
+            list.innerHTML = officialHtml + alerts.map(a => `
                 <div class="alert-item level-${a.severity === 'CRITICAL' ? '4' : '3'}">
                     <div class="alert-top">
                         <span class="alert-type">${escapeHtml(a.title || a.hazard_type)}</span>
@@ -2019,8 +2242,12 @@ async function loadActiveAlerts() {
                     <div class="alert-body">${escapeHtml(a.description || a.message)}</div>
                 </div>
             `).join('');
+        } else if (officialHtml) {
+            list.innerHTML = officialHtml;
         }
-    } catch(e) {}
+    } catch(e) {
+        if (officialHtml) list.innerHTML = officialHtml;
+    }
 }
 
 async function loadCrowdReports() {
@@ -2127,37 +2354,45 @@ function openHubSection(sec) {
             <div class="feed-card" style="margin-bottom:8px;">
                 <div class="feed-icon"><i data-lucide="waves" style="width:18px; height:18px;"></i></div>
                 <div class="feed-body">
-                    <div class="feed-title">${g.station_name}</div>
-                    <div class="feed-desc">Level: <b>${g.water_level_m}m</b> / Danger: ${g.danger_level_m}m</div>
-                    <div class="feed-time">Flow: ${g.flow_rate_cumecs || '--'} m³/s • Status: ${g.status}</div>
+                    <div class="feed-title">${escapeHtml(g.station_name)}</div>
+                    <div class="feed-desc">Level: <b>${escapeHtml(g.water_level_m)}m</b> / Danger: ${escapeHtml(g.danger_level_m)}m</div>
+                    <div class="feed-time">Flow: ${escapeHtml(g.flow_rate_cumecs || '--')} m³/s • Status: ${escapeHtml(g.status)} • ${escapeHtml(g.data_source || 'Seeded Demo Telemetry')}</div>
                 </div>
             </div>
         `).join('') || '<div style="padding:15px; color:var(--text-dim);">No gauges reporting.</div>';
     } else if (sec === 'satellites') {
-        title.textContent = 'Satellite Constellation Telemetry';
+        title.textContent = 'Connected External Feeds';
         body.innerHTML = `
             <div class="feed-card" style="margin-bottom:8px;">
-                <div class="feed-icon"><i data-lucide="satellite" style="width:18px; height:18px;"></i></div>
+                <div class="feed-icon"><i data-lucide="cloud-rain" style="width:18px; height:18px;"></i></div>
                 <div class="feed-body">
-                    <div class="feed-title">Demo Satellite Pass (not connected)</div>
-                    <div class="feed-desc">Illustrative orbital metadata only — Sentinel Hub API not connected</div>
-                    <div class="feed-time">Status: <span style="color:var(--text-secondary);">DEMO / DISCONNECTED</span></div>
+                    <div class="feed-title">Open-Meteo Forecast, GloFAS &amp; FAO-56 SPEI</div>
+                    <div class="feed-desc">Live weather, CAPE/LI/CIN, river discharge &amp; drought index</div>
+                    <div class="feed-time">External API integration (no Sentinel Hub imagery connected)</div>
                 </div>
             </div>
             <div class="feed-card" style="margin-bottom:8px;">
-                <div class="feed-icon"><i data-lucide="satellite" style="width:18px; height:18px;"></i></div>
+                <div class="feed-icon"><i data-lucide="flame" style="width:18px; height:18px;"></i></div>
                 <div class="feed-body">
-                    <div class="feed-title">Landsat-9 (NASA/USGS)</div>
-                    <div class="feed-desc">OLI-2 & TIRS-2 Thermal Sensors • Resolution: 15-30m</div>
-                    <div class="feed-time">Status: <span style="color:var(--accent-green);">OPERATIONAL</span> • Next Pass: 2h 15m</div>
+                    <div class="feed-title">NASA FIRMS &amp; GDACS</div>
+                    <div class="feed-desc">Active thermal fire hotspots &amp; cyclone / surge alerts</div>
+                    <div class="feed-time">External feed integration</div>
                 </div>
             </div>
             <div class="feed-card" style="margin-bottom:8px;">
-                <div class="feed-icon"><i data-lucide="satellite" style="width:18px; height:18px;"></i></div>
+                <div class="feed-icon"><i data-lucide="mountain" style="width:18px; height:18px;"></i></div>
                 <div class="feed-body">
-                    <div class="feed-title">INSAT-3DR (ISRO)</div>
-                    <div class="feed-desc">Geostationary Meteorological Imager & Sounder</div>
-                    <div class="feed-time">Status: <span style="color:var(--accent-green);">REAL-TIME FEED ACTIVE</span></div>
+                    <div class="feed-title">NASA LHASA v2 (XGBoost NRT)</div>
+                    <div class="feed-desc">External landslide model (requires local grid sync via fetch_lhasa.py)</div>
+                    <div class="feed-time">Status shown per location on AI Scan</div>
+                </div>
+            </div>
+            <div class="feed-card" style="margin-bottom:8px;">
+                <div class="feed-icon"><i data-lucide="shield-alert" style="width:18px; height:18px;"></i></div>
+                <div class="feed-body">
+                    <div class="feed-title">NDMA SACHET (CAP v1.2)</div>
+                    <div class="feed-desc">Official India disaster alert RSS/CAP feed</div>
+                    <div class="feed-time">Displayed in Alerts &amp; AI Scan when matched</div>
                 </div>
             </div>
         `;
@@ -2176,12 +2411,12 @@ function openHubSection(sec) {
         body.innerHTML = `
             <div class="vitals-hierarchy">
                 <div class="vitals-sub-row">
-                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="satellite" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${escapeHtml(cachedPredictions.length || 18)}</div><div class="v-sub-label">Scans Completed</div></div></div>
-                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="building-2" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${escapeHtml(cachedResources.length || 7)}</div><div class="v-sub-label">Shelters Mapped</div></div></div>
+                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="satellite" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${escapeHtml(cachedPredictions.length)}</div><div class="v-sub-label">Loaded Scans</div></div></div>
+                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="building-2" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${escapeHtml(cachedResources.length)}</div><div class="v-sub-label">Shelters Mapped</div></div></div>
                 </div>
                 <div class="vitals-sub-row">
-                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="waves" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${escapeHtml(cachedGauges.length || 5)}</div><div class="v-sub-label">River Gauges</div></div></div>
-                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="truck" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${escapeHtml(cachedVehicles.length || 4)}</div><div class="v-sub-label">Live Vehicles</div></div></div>
+                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="waves" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${escapeHtml(cachedGauges.length)}</div><div class="v-sub-label">River Gauges</div></div></div>
+                    <div class="v-sub-card"><div class="v-sub-icon"><i data-lucide="truck" style="width:15px; height:15px;"></i></div><div><div class="v-sub-num">${escapeHtml(cachedVehicles.length)}</div><div class="v-sub-label">Demo Vehicles</div></div></div>
                 </div>
             </div>
         `;
@@ -2211,12 +2446,18 @@ async function dispatchAction(type) {
             })
         });
         if (res.status === 401) {
-            alert('Please log in again');
+            showToast('Please log in again', '#f59e0b');
+            return;
+        }
+        if (res.status === 403) {
+            showToast('Operator or admin permission required', '#ef4444');
             return;
         }
         if (res.ok) {
             const data = await res.json();
             showToast(`Dispatched: ${type.replace(/_/g,' ')} (${data.dispatch_id || 'OK'})`);
+        } else {
+            showToast(`Dispatch failed (HTTP ${res.status})`, '#ef4444');
         }
     } catch(e) { showToast('Dispatch failed', '#ef4444'); }
 }
@@ -2246,7 +2487,7 @@ function closeSosModal() {
 
 async function triggerSosBroadcast() {
     try {
-        await fetch(`${API}/crowd/report`, {
+        const res = await fetch(`${API}/crowd/report`, {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({
@@ -2258,10 +2499,15 @@ async function triggerSosBroadcast() {
                 reporter_id: 'SOS-BEACON-GPS'
             })
         });
-    } catch(e) {}
-
-    showToast('EMERGENCY SOS BROADCAST TRANSMITTED', '#ef4444');
-    closeSosModal();
+        if (!res.ok) {
+            showToast(`SOS failed (HTTP ${res.status}) — Call 112 or 1070 directly`, '#ef4444');
+            return;
+        }
+        showToast('EMERGENCY SOS BROADCAST TRANSMITTED', '#ef4444');
+        closeSosModal();
+    } catch(e) {
+        showToast('SOS network error — Call 112 or 1070 directly', '#ef4444');
+    }
 }
 
 // Phase 1C: one-time event delegation for dynamic mobile action controls

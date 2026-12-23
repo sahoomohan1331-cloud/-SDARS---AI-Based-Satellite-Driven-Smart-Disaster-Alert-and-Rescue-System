@@ -367,3 +367,86 @@ def test_dashboard_no_auto_18_city_predict_storm():
     scan_block = js[end : js.index("function animateValue")]
     assert "predResp.status === 429" in scan_block
     assert ".slice(0, 6)" in scan_block
+
+
+def test_mobile_app_honesty_feeds_and_bridge():
+    """ORION mobile web app uses live Render fallback, removes fake fallbacks, and wires live feeds."""
+    mobile = (FRONTEND_DIR / "mobile_app.html").read_text(encoding="utf-8")
+    mobile_css = (FRONTEND_DIR / "css" / "mobile.css").read_text(encoding="utf-8")
+
+    assert "https://orion-6iiz.onrender.com/api" in mobile
+    assert "192.168." not in mobile
+    assert "REQUEST_NATIVE_LOCATION" in mobile
+    assert "SDARS" not in mobile_css
+
+    for fake in (
+        "'12%'",
+        "'0.42'",
+        "'-0.15'",
+        "'0.31'",
+        "Kalinga Stadium",
+        "Landsat-9",
+        "INSAT-3DR",
+        "|| 18",
+        "fallbackDist * 3.5",
+    ):
+        assert fake not in mobile, f"Stale/fake fallback remains in mobile_app.html: {fake}"
+
+    assert "primary_predictor['landslide']" in mobile or 'primary_predictor["landslide"]' in mobile
+    assert "LHASA unavailable (sync via fetch_lhasa.py)" in mobile
+    assert "buildOfficialAlertsHtml(data.official_alerts)" in mobile
+    assert "/alerts/official" in mobile
+    assert "/drought/spei" in mobile
+    assert "getDemoModeEnabled()" in mobile
+    assert "if (!res.ok)" in mobile[mobile.index("async function triggerSosBroadcast()") :]
+
+
+def test_orion_mobile_expo_wrapper_config():
+    """ORION Expo wrapper targets live Render URL, persists storage, and handles both GPS bridge types."""
+    mobile_root = FRONTEND_DIR.parent / "orion-mobile"
+    app_js = (mobile_root / "App.js").read_text(encoding="utf-8")
+    app_json = (mobile_root / "app.json").read_text(encoding="utf-8")
+    pkg_json = (mobile_root / "package.json").read_text(encoding="utf-8")
+
+    assert "https://orion-6iiz.onrender.com/mobile_app.html" in app_js
+    assert "incognito={true}" not in app_js
+    assert "REQUEST_NATIVE_LOCATION" in app_js
+    assert "REQUEST_LOCATION" in app_js
+    assert "tel:" in app_js
+    assert '"name": "ORION Alert"' in app_json
+    assert '"slug": "orion-mobile"' in app_json
+    assert '"package": "com.orion.disasteralert"' in app_json
+    assert '"name": "orion-mobile"' in pkg_json
+
+
+def test_mobile_p0_routing_token_scope_gps_and_offline_sos():
+    """Mobile P0 fixes: routes/find POST, no offset fallback, scoped Cesium token, no hardcoded city, offline SOS."""
+    mobile = (FRONTEND_DIR / "mobile_app.html").read_text(encoding="utf-8")
+    server_py = (FRONTEND_DIR.parent / "backend" / "api" / "server.py").read_text(encoding="utf-8")
+    app_js = (FRONTEND_DIR.parent / "orion-mobile" / "App.js").read_text(encoding="utf-8")
+
+    # P0-1 & P0-2: Evac routing uses POST /api/routes/find with no fake coordinate offset fallback
+    assert "route/optimize" not in mobile
+    assert "/routes/find" in mobile
+    routes_block = mobile[mobile.index("/routes/find") : mobile.index("/routes/find") + 160]
+    assert "POST" in routes_block
+    assert "userLat + 0.04" not in mobile
+    assert "userLon + 0.03" not in mobile
+    assert "Select a destination from the list" in mobile
+
+    # P0-3: CESIUM_ION_TOKEN is only injected for Cesium page(s), excluding mobile_app.html
+    assert '_CESIUM_PAGES = frozenset({"3d-view.html"})' in server_py
+    assert "if filename in _CESIUM_PAGES:" in server_py
+    assert '"mobile_app.html"' not in server_py.split("_CESIUM_PAGES")[1].split("\n", 1)[0]
+
+    # P0-4: Offline SOS tel:112 / tel:1070 buttons present in native loading/error views
+    assert "tel:112" in app_js
+    assert "tel:1070" in app_js
+    assert "Call 112 (Emergency)" in app_js
+    assert "Call 1070 (Helpline)" in app_js
+    assert "server may be starting (up to 15s)" in app_js
+
+    # P0-5: Hardcoded default city removed from AI Scan lead card
+    assert "Bhawanipatna" not in mobile
+    assert "Acquiring sector..." in mobile
+    assert "Waiting for GPS fix..." in mobile
