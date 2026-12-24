@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request, Response
 from api.rate_limit import limiter
 from api.error_logging import _log_and_raise
 from pydantic import BaseModel
@@ -24,7 +24,11 @@ from services.gdacs_service import get_cyclone_summary_for_location, _haversine_
 from services.sachet_service import get_official_alerts_for_location
 from services.spei_service import get_cached_spei_summary, get_spei_summary_for_location
 from services.lhasa_service import get_lhasa_hazard
-from services.technology_map import HAZARD_TECHNOLOGY, primary_predictor_technology
+from services.technology_map import (
+    HAZARD_TECHNOLOGY,
+    get_all_technology_metadata,
+    primary_predictor_technology,
+)
 
 router = APIRouter(prefix="", tags=["Core Predictions"])
 
@@ -676,6 +680,13 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
         raise http_e
     except Exception as e:
         _log_and_raise(e, "CRITICAL PREDICTION ERROR", detail="Prediction error")
+
+
+@router.get("/api/hazards/technology")
+async def get_hazards_technology(response: Response):
+    """Public technology-chain metadata for all 8 hazards plus tracked cities orchestration."""
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return get_all_technology_metadata()
 
 
 @router.get("/api/landslide/lhasa")

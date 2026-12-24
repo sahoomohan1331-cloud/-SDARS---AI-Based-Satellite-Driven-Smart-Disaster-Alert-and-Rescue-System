@@ -10,7 +10,9 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function initDashboard() {
+    initHeartbeatTechPopovers();
     await Promise.all([
+        loadHazardTechnologyMetadata(),
         loadGlobalFeed(),
         loadMonitoredRegions(),
         updateKPICards(),
@@ -532,5 +534,205 @@ document.addEventListener('click', (e) => {
         verifyCitizenReport(Number(el.dataset.reportId), el.dataset.verifyMode);
     }
 });
+
+// ═══════════════════════════════════════════════
+// SYSTEM HEARTBEAT — TECHNOLOGY-STACK POPOVERS
+// ═══════════════════════════════════════════════
+let _hazardTechCache = null;
+let _hazardTechLoadFailed = false;
+let _activeTechTile = null;
+let _techHideTimer = null;
+
+const _TECH_TITLES = {
+    fire: 'Wildfire',
+    flood: 'Flood',
+    cyclone: 'Cyclone',
+    heatwave: 'Heatwave',
+    landslide: 'Landslide',
+    drought: 'Drought',
+    storm_surge: 'Storm Surge',
+    lightning: 'Lightning',
+    monitored_cities: 'Tracked Global Cities (18 Watchpoints)',
+};
+
+async function loadHazardTechnologyMetadata() {
+    if (_hazardTechCache) return _hazardTechCache;
+    try {
+        const res = await fetch(`${API_BASE_URL}/hazards/technology`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data && typeof data === 'object') {
+            _hazardTechCache = data;
+            _hazardTechLoadFailed = false;
+            return _hazardTechCache;
+        }
+    } catch (e) {
+        console.warn('Hazard technology metadata unavailable:', e);
+    }
+    _hazardTechLoadFailed = true;
+    return null;
+}
+
+function _ensureTechPopover() {
+    let pop = document.getElementById('hazardTechPopover');
+    if (pop) return pop;
+    pop = document.createElement('div');
+    pop.id = 'hazardTechPopover';
+    pop.className = 'hazard-tech-popover';
+    pop.setAttribute('role', 'tooltip');
+    pop.hidden = true;
+    pop.addEventListener('mouseenter', () => {
+        if (_techHideTimer) {
+            clearTimeout(_techHideTimer);
+            _techHideTimer = null;
+        }
+    });
+    pop.addEventListener('mouseleave', () => _scheduleHideTechPopover());
+    document.body.appendChild(pop);
+    return pop;
+}
+
+function _renderTechPopoverContent(pop, key) {
+    const title = _TECH_TITLES[key] || key;
+    const meta = _hazardTechCache && _hazardTechCache[key];
+
+    if (!meta) {
+        const msg = _hazardTechLoadFailed
+            ? 'Technology metadata unavailable right now.'
+            : 'Loading technology metadata...';
+        pop.innerHTML = `
+            <div class="htp-header">
+                <h4 class="htp-title">${escapeHtml(title)}</h4>
+            </div>
+            <div class="htp-text">${escapeHtml(msg)}</div>
+            <div class="htp-footer">Validated external signal + experimental local rule — not own satellite/aircraft.</div>
+        `;
+        return;
+    }
+
+    const machines = Array.isArray(meta.machines) ? meta.machines : [];
+    const bullets = machines.map(m => `<li>${escapeHtml(m)}</li>`).join('');
+    const prov = meta.provenance_label || 'upstream feed';
+    const footerNote = key === 'monitored_cities'
+        ? 'Config watchpoints & ORION orchestration — not own satellite/aircraft.'
+        : 'Validated external signal + experimental local rule — not own satellite/aircraft.';
+    const orionLine = [meta.orion_consumes, meta.orion_layer].filter(Boolean).join(' → ');
+
+    pop.innerHTML = `
+        <div class="htp-header">
+            <h4 class="htp-title">${escapeHtml(title)}</h4>
+            <span class="htp-prov">via ${escapeHtml(prov)}</span>
+        </div>
+        <div class="htp-section">
+            <div class="htp-label">Machines &amp; sensors</div>
+            <ul class="htp-list">${bullets}</ul>
+        </div>
+        <div class="htp-section">
+            <div class="htp-label">Processing</div>
+            <div class="htp-text">${escapeHtml(meta.processing || '')}</div>
+        </div>
+        <div class="htp-section">
+            <div class="htp-label">Upstream chain</div>
+            <div class="htp-chain">${escapeHtml(meta.upstream_chain || '')}</div>
+        </div>
+        <div class="htp-section">
+            <div class="htp-label">ORION layer</div>
+            <div class="htp-text">${escapeHtml(orionLine)}</div>
+        </div>
+        <div class="htp-footer">${escapeHtml(footerNote)}</div>
+    `;
+}
+
+function _positionTechPopover(pop, tile) {
+    const rect = tile.getBoundingClientRect();
+    const pad = 12;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const popRect = pop.getBoundingClientRect();
+    const pw = popRect.width || 360;
+    const ph = popRect.height || 260;
+
+    let left = rect.left + (rect.width / 2) - (pw / 2);
+    left = Math.max(pad, Math.min(left, vw - pw - pad));
+
+    let top = rect.bottom + 8;
+    if (top + ph > vh - pad) {
+        top = rect.top - ph - 8;
+    }
+    top = Math.max(pad, Math.min(top, vh - ph - pad));
+
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+}
+
+function _showTechPopover(tile) {
+    if (!tile) return;
+    if (_techHideTimer) {
+        clearTimeout(_techHideTimer);
+        _techHideTimer = null;
+    }
+    const key = tile.dataset.techKey;
+    if (!key) return;
+    const pop = _ensureTechPopover();
+    _renderTechPopoverContent(pop, key);
+    pop.hidden = false;
+    _positionTechPopover(pop, tile);
+    _activeTechTile = tile;
+}
+
+function _hideTechPopover() {
+    const pop = document.getElementById('hazardTechPopover');
+    if (pop) pop.hidden = true;
+    _activeTechTile = null;
+}
+
+function _scheduleHideTechPopover() {
+    if (_techHideTimer) clearTimeout(_techHideTimer);
+    _techHideTimer = setTimeout(() => _hideTechPopover(), 140);
+}
+
+function initHeartbeatTechPopovers() {
+    const tiles = document.querySelectorAll('.stats-grid .stat-card[data-tech-key]');
+    if (!tiles.length) return;
+
+    tiles.forEach(tile => {
+        if (tile.dataset.techBound) return;
+        tile.dataset.techBound = 'true';
+
+        tile.addEventListener('mouseenter', () => _showTechPopover(tile));
+        tile.addEventListener('mouseleave', () => _scheduleHideTechPopover());
+        tile.addEventListener('focusin', () => _showTechPopover(tile));
+        tile.addEventListener('focusout', () => _scheduleHideTechPopover());
+        tile.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (_activeTechTile === tile && !document.getElementById('hazardTechPopover')?.hidden) {
+                _hideTechPopover();
+            } else {
+                _showTechPopover(tile);
+            }
+        });
+        tile.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                if (_activeTechTile === tile && !document.getElementById('hazardTechPopover')?.hidden) {
+                    _hideTechPopover();
+                } else {
+                    _showTechPopover(tile);
+                }
+            }
+        });
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') _hideTechPopover();
+    });
+    document.addEventListener('click', (e) => {
+        const pop = document.getElementById('hazardTechPopover');
+        if (!pop || pop.hidden) return;
+        if (!pop.contains(e.target) && !e.target.closest('.stat-card[data-tech-key]')) {
+            _hideTechPopover();
+        }
+    });
+}
 
 

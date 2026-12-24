@@ -183,3 +183,36 @@ def primary_predictor_technology(hazard: str) -> Dict[str, Any]:
         "upstream_chain": meta["upstream_chain"],
         "orion_consumes": meta["orion_consumes"],
     }
+
+
+MONITORED_CITIES_TECHNOLOGY: Dict[str, Any] = {
+    "machines": [
+        "18 configured global city watchpoints (latitude/longitude coordinates)",
+        "Browser/native device location bridge (optional on-demand scan)",
+    ],
+    "processing": (
+        "On-demand parallel fetch orchestration with TTL caches, per-upstream "
+        "circuit breakers, and SQLAlchemy history persistence"
+    ),
+    "upstream_chain": (
+        "Configured watchpoints → async fan-out with TTL caches + circuit breakers "
+        "→ cached hazard snapshots + live history feed"
+    ),
+    "orion_consumes": (
+        "Cached DB prediction snapshots + on-demand multi-hazard scans "
+        "+ exposure/vulnerability overlay"
+    ),
+    "provenance_label": "ORION config + upstream feeds",
+    "orion_layer": (
+        "caches + circuit breakers → exposure/vulnerability → geofenced alerts "
+        "→ evacuation routing → shelters → mobile/web"
+    ),
+}
+
+
+def get_all_technology_metadata() -> Dict[str, Dict[str, Any]]:
+    """Return all 8 hazard technology entries plus monitored_cities for /api/hazards/technology."""
+    return {
+        **HAZARD_TECHNOLOGY,
+        "monitored_cities": MONITORED_CITIES_TECHNOLOGY,
+    }

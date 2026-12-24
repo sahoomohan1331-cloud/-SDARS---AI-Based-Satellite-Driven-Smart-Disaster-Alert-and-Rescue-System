@@ -42,6 +42,108 @@
     box-shadow: inset 0 0 20px rgba(0, 242, 255, 0.05);
 }
 
+.stat-card[data-tech-key] {
+    cursor: help;
+    outline: none;
+    transition: background 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease;
+}
+
+.stat-card[data-tech-key]:hover,
+.stat-card[data-tech-key]:focus-visible {
+    background: #131c2e;
+    box-shadow: inset 0 0 0 1px #00E5FF;
+}
+
+.hazard-tech-popover {
+    position: fixed;
+    z-index: 9500;
+    width: min(380px, calc(100vw - 24px));
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+    background: #0F172A;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 14px 16px;
+    color: #94A3B8;
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    line-height: 1.45;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+
+.hazard-tech-popover[hidden] {
+    display: none;
+}
+
+.htp-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid #334155;
+}
+
+.htp-title {
+    margin: 0;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    color: #F8FAFC;
+}
+
+.htp-prov {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: #00E5FF;
+    border: 1px solid #334155;
+    border-radius: 3px;
+    padding: 1px 6px;
+}
+
+.htp-section {
+    margin-bottom: 8px;
+}
+
+.htp-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #00E5FF;
+    margin-bottom: 3px;
+}
+
+.htp-list {
+    margin: 0;
+    padding-left: 16px;
+    color: #E2E8F0;
+}
+
+.htp-list li {
+    margin-bottom: 2px;
+}
+
+.htp-text {
+    color: #CBD5E1;
+}
+
+.htp-chain {
+    color: #F8FAFC;
+    font-weight: 500;
+}
+
+.htp-footer {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid #334155;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: #94A3B8;
+}
+
 .stat-icon {
     font-size: 1.2rem;
     color: var(--text-secondary);

@@ -524,3 +524,40 @@ def test_technology_chain_labels_and_no_overclaims():
     ):
         for pat in overclaim_patterns:
             assert not pat.search(text), f"Overclaim phrase {pat.pattern!r} found in {name}"
+
+
+def test_dashboard_heartbeat_technology_popups():
+    """Dashboard heartbeat tiles expose accessible hover/focus/tap technology-stack popups."""
+    index_html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+    dash_js = (FRONTEND_DIR / "js" / "dashboard.js").read_text(encoding="utf-8")
+    dash_css = (FRONTEND_DIR / "css" / "dashboard.css").read_text(encoding="utf-8")
+
+    assert "/hazards/technology" in dash_js
+    assert "hazardTechPopover" in dash_js
+    assert "upstream_chain" in dash_js
+    assert "via ${escapeHtml(prov)}" in dash_js
+    assert "escapeHtml(" in dash_js
+
+    for key in (
+        "fire", "flood", "cyclone", "heatwave",
+        "landslide", "drought", "storm_surge", "lightning",
+        "monitored_cities",
+    ):
+        assert f'data-tech-key="{key}"' in index_html, f"Missing data-tech-key={key} in index.html"
+    assert index_html.count('aria-describedby="hazardTechPopover"') == 9
+    assert index_html.count('tabindex="0"') >= 9
+    assert "#hazardTechPopover" in dash_css or ".hazard-tech-popover" in dash_css
+    assert ":focus-visible" in dash_css
+
+    overclaim_patterns = [
+        re.compile(r"we operate satellite", re.I),
+        re.compile(r"our satellite", re.I),
+        re.compile(r"Hurricane Hunters", re.I),
+    ]
+    for name, text in (
+        ("index.html", index_html),
+        ("dashboard.js", dash_js),
+        ("dashboard.css", dash_css),
+    ):
+        for pat in overclaim_patterns:
+            assert not pat.search(text), f"Overclaim phrase {pat.pattern!r} found in {name}"

@@ -682,6 +682,34 @@ def test_primary_predictor_fire_firms_source():
     assert pp["fire"]["source"] == "NASA FIRMS"
 
 
+def test_get_hazards_technology_endpoint():
+    """GET /api/hazards/technology returns all 8 hazards + monitored_cities cleanly."""
+    resp = client.get("/api/hazards/technology")
+    assert resp.status_code == 200
+    assert "max-age=3600" in resp.headers.get("cache-control", "")
+    data = resp.json()
+    expected = (
+        "cyclone", "storm_surge", "flood", "fire",
+        "landslide", "heatwave", "drought", "lightning",
+        "monitored_cities",
+    )
+    for key in expected:
+        assert key in data, f"{key} missing from /api/hazards/technology"
+        entry = data[key]
+        assert isinstance(entry.get("machines"), list) and len(entry["machines"]) > 0
+        assert isinstance(entry.get("processing"), str) and entry["processing"]
+        assert isinstance(entry.get("upstream_chain"), str) and entry["upstream_chain"]
+        assert isinstance(entry.get("provenance_label"), str) and entry["provenance_label"]
+        assert isinstance(entry.get("orion_layer"), str) and entry["orion_layer"]
+        tech_text = " ".join(entry["machines"]) + " " + entry["processing"] + " " + entry["upstream_chain"]
+        for agency in ("GDACS", "GloFAS", "FIRMS", "LHASA", "NASA", "Open-Meteo", "NOAA", "ECMWF"):
+            assert agency.lower() not in tech_text.lower(), f"Agency {agency} leaked into {key}"
+
+    body_lower = resp.text.lower()
+    for overclaim in ("we operate satellite", "our satellite", "hurricane hunters"):
+        assert overclaim not in body_lower, f"Overclaim phrase found: {overclaim}"
+
+
 def test_firms_uses_path_params_and_returns_none_on_error(monkeypatch):
     """DATA-FIX BUG 1 & 2: FIRMS uses path params and returns None on HTTP error."""
     from unittest.mock import MagicMock
