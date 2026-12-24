@@ -495,3 +495,32 @@ def test_mobile_p1_auth_resilience_headlines_native_map_a11y():
     assert "maximum-scale=1.0" not in mobile
     assert mobile.count("aria-label=") >= 10
     assert ":focus-visible" in mobile_css
+
+
+def test_technology_chain_labels_and_no_overclaims():
+    """Technology-chain headlines lead with machines/models + provenance 'via ' badges; no overclaims."""
+    pred_js = (FRONTEND_DIR / "js" / "prediction.js").read_text(encoding="utf-8")
+    pred_html = (FRONTEND_DIR / "prediction.html").read_text(encoding="utf-8")
+    mobile_html = (FRONTEND_DIR / "mobile_app.html").read_text(encoding="utf-8")
+
+    assert "upstream_chain" in pred_js
+    assert "via ${src}" in pred_js
+    assert "renderTechnologyChainPanel(data.hazard_technology)" in pred_js
+    assert "Machines &amp; Technology" in pred_html or "Machines & Technology" in pred_html
+    assert 'id="technologyChainPanel"' in pred_html
+    assert "upstream_chain" in mobile_html
+    assert "via ${src}" in mobile_html
+    assert "View technology chain (8 hazards)" in mobile_html
+
+    overclaim_patterns = [
+        re.compile(r"we operate satellite", re.I),
+        re.compile(r"our satellite", re.I),
+        re.compile(r"Hurricane Hunters", re.I),
+    ]
+    for name, text in (
+        ("prediction.js", pred_js),
+        ("prediction.html", pred_html),
+        ("mobile_app.html", mobile_html),
+    ):
+        for pat in overclaim_patterns:
+            assert not pat.search(text), f"Overclaim phrase {pat.pattern!r} found in {name}"

@@ -2125,29 +2125,35 @@ function buildPrimaryPredictorPanelHtml(data) {
         const d = entry.data || null;
         const ruleData = data[key] || {};
         const ruleScore = typeof ruleData.confidence === 'number' ? ruleData.confidence.toFixed(2) : 'n/a';
-        let headline = '';
+        const tech = entry.technology && typeof entry.technology === 'object' ? entry.technology : null;
+        let liveLine = '';
 
         if (key === 'landslide' && (conf === 'unavailable' || !d)) {
-            headline = 'LHASA unavailable (sync via fetch_lhasa.py)';
+            liveLine = 'LHASA unavailable (sync via fetch_lhasa.py)';
         } else if (conf === 'unavailable' || !d) {
-            headline = `${entry.source || labels[key]}: feed unavailable — rule check only`;
+            liveLine = `${entry.source || labels[key]}: feed unavailable — rule check only`;
         } else if (key === 'cyclone') {
-            headline = d.nearest_storm_name
+            liveLine = d.nearest_storm_name
                 ? `${d.nearest_storm_name}${d.distance_km != null ? ' — ' + d.distance_km + ' km' : ''}${d.alert_level ? ', alert ' + d.alert_level : ''}`
                 : 'No active tropical storms within 1000 km';
         } else if (key === 'flood') {
-            headline = `${d.glofas_status || 'NORMAL'}${d.discharge_cumecs != null ? ' — discharge ' + Number(d.discharge_cumecs).toFixed(1) + ' m³/s' : ''}`;
+            liveLine = `${d.glofas_status || 'NORMAL'}${d.discharge_cumecs != null ? ' — discharge ' + Number(d.discharge_cumecs).toFixed(1) + ' m³/s' : ''}`;
         } else if (key === 'fire') {
             const cnt = Number(d.hotspot_count || 0);
-            headline = `${cnt} hotspot${cnt === 1 ? '' : 's'} within ${d.radius_km != null ? d.radius_km : 50} km`;
+            liveLine = `${cnt} hotspot${cnt === 1 ? '' : 's'} within ${d.radius_km != null ? d.radius_km : 50} km`;
         } else if (key === 'storm_surge') {
             const elev = d.coastal_elevation_m != null ? `, elev ${d.coastal_elevation_m} m` : '';
-            headline = d.nearest_storm_name ? `${d.nearest_storm_name}${elev}` : `No active tropical storms within 1000 km${elev}`;
+            liveLine = d.nearest_storm_name ? `${d.nearest_storm_name}${elev}` : `No active tropical storms within 1000 km${elev}`;
         } else if (key === 'landslide') {
             const prob = typeof d.probability === 'number' ? d.probability.toFixed(2) : 'n/a';
             const lhasaOverride = Boolean(ruleData.method === 'external_ml' || ruleData.lhasa_applied === true);
-            headline = `p=${prob}, risk ${d.risk_class || 'UNKNOWN'}${d.date ? ', date ' + d.date : ''}${lhasaOverride ? ' — external ML override (XGBoost NRT)' : ''}`;
+            liveLine = `p=${prob}, risk ${d.risk_class || 'UNKNOWN'}${d.date ? ', date ' + d.date : ''}${lhasaOverride ? ' — external ML override (XGBoost NRT)' : ''}`;
         }
+
+        const headline = tech && tech.upstream_chain ? tech.upstream_chain : liveLine;
+        const signalHtml = tech && tech.upstream_chain
+            ? `<div style="font-size:10px; color:#cbd5e1; margin-top:2px; font-family:var(--font-mono);">${escapeHtml(liveLine)}</div>`
+            : '';
 
         const supportText = (key === 'landslide' && (ruleData.method === 'external_ml' || ruleData.lhasa_applied === true))
             ? `Supporting local rule score: ${ruleScore}`
@@ -2156,10 +2162,11 @@ function buildPrimaryPredictorPanelHtml(data) {
         return `
             <div class="pp-row">
                 <div class="pp-row-head">
-                    <span class="pp-source">${src}</span>
+                    <span class="pp-source">${escapeHtml(labels[key])} <span style="color:var(--text-dim); font-weight:400;">via ${src}</span></span>
                     <span class="pp-conf" style="color:${cColor}; border-color:${cColor}55;">${escapeHtml(conf)}</span>
                 </div>
                 <div style="font-size:11px; color:var(--text-primary); margin-top:3px;">${escapeHtml(headline)}</div>
+                ${signalHtml}
                 <div style="font-size:10px; color:var(--text-dim); margin-top:2px; font-family:var(--font-mono);">${escapeHtml(supportText)}</div>
             </div>
         `;
@@ -2168,9 +2175,39 @@ function buildPrimaryPredictorPanelHtml(data) {
     if (!rows) return '';
     return `
         <div class="result-card" style="padding:12px 14px; margin-bottom:10px; border-left:3px solid var(--accent-cyan);">
-            <div style="font-family:var(--font-mono); font-size:10px; font-weight:700; color:var(--accent-cyan); letter-spacing:0.6px; text-transform:uppercase;">Validated External Feeds (primary_predictor)</div>
+            <div style="font-family:var(--font-mono); font-size:10px; font-weight:700; color:var(--accent-cyan); letter-spacing:0.6px; text-transform:uppercase;">Technology Chain &amp; External Feeds (primary_predictor)</div>
             ${rows}
         </div>
+    `;
+}
+
+function buildTechnologyChainDetailsHtml(hazardTech) {
+    if (!hazardTech || typeof hazardTech !== 'object') return '';
+    const order = ['cyclone', 'storm_surge', 'flood', 'fire', 'landslide', 'heatwave', 'drought', 'lightning'];
+    const rows = order
+        .filter(k => hazardTech[k])
+        .map(k => {
+            const m = hazardTech[k];
+            const machines = Array.isArray(m.machines) ? m.machines.join(', ') : '';
+            const label = k.charAt(0).toUpperCase() + k.slice(1).replace('_', ' ');
+            return `
+                <div style="padding:7px 9px; border:1px solid var(--card-border); border-radius:6px; background:rgba(11,15,25,0.65); margin-top:6px;">
+                    <div style="display:flex; justify-content:space-between; gap:6px; font-family:var(--font-mono); font-size:10px;">
+                        <strong style="color:var(--text-white);">${escapeHtml(label)}</strong>
+                        <span style="color:var(--text-dim);">via ${escapeHtml(m.provenance_label || '')}</span>
+                    </div>
+                    <div style="font-size:10px; color:var(--text-secondary); margin-top:2px; line-height:1.4;">${escapeHtml(machines)} &rarr; ${escapeHtml(m.processing || '')} &rarr; ${escapeHtml(m.orion_consumes || '')}</div>
+                </div>
+            `;
+        })
+        .join('');
+    if (!rows) return '';
+    return `
+        <details class="result-card" style="padding:10px 14px; margin-bottom:10px;">
+            <summary style="cursor:pointer; font-family:var(--font-mono); font-size:10px; font-weight:700; color:var(--accent-cyan);">View technology chain (8 hazards)</summary>
+            <div style="font-family:var(--font-mono); font-size:9px; color:var(--text-dim); margin-top:6px;">Planet sensors &rarr; upstream models &rarr; ORION fusion &amp; rules &rarr; alerts/routes/shelters &rarr; people</div>
+            ${rows}
+        </details>
     `;
 }
 
@@ -2296,6 +2333,8 @@ async function runMobileScan() {
 
         const ppHtml = buildPrimaryPredictorPanelHtml(data);
         if (ppHtml) html += ppHtml;
+        const techDetailsHtml = buildTechnologyChainDetailsHtml(data.hazard_technology);
+        if (techDetailsHtml) html += techDetailsHtml;
 
         const hazards = ['flood', 'fire', 'cyclone', 'heatwave', 'landslide', 'drought', 'storm_surge', 'lightning'];
         const iconMap = { flood:'waves', fire:'flame', cyclone:'wind', heatwave:'thermometer-sun', landslide:'mountain', drought:'sun', storm_surge:'waves', lightning:'zap' };

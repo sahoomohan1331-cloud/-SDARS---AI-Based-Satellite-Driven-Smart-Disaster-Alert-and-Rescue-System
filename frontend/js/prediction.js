@@ -264,6 +264,9 @@ function renderDetailedResults(data, name) {
     // 2b. Validated External Feed Headline (Plan A-2 + LHASA)
     renderPrimaryPrediction(data);
 
+    // 2c. Machines & Technology Chain (all 8 hazards)
+    renderTechnologyChainPanel(data.hazard_technology);
+
     // 3. Risk Cards - ALL 8 HAZARDS
     const allHazards = ['cyclone', 'flood', 'drought', 'heatwave', 'lightning', 'landslide', 'storm_surge', 'fire'];
     allHazards.forEach(hazard => {
@@ -523,7 +526,13 @@ function renderPrimaryPrediction(data) {
             const st = confStyles[conf] || confStyles.unavailable;
             const ruleData = data[h];
             const src = escapeHtml(entry.source || 'FEED');
-            const headline = escapeHtml(_formatFeedHeadline(h, entry, cycloneData, ruleData));
+            const tech = entry.technology && typeof entry.technology === 'object' ? entry.technology : null;
+            const headline = tech && tech.upstream_chain
+                ? escapeHtml(tech.upstream_chain)
+                : escapeHtml(_formatFeedHeadline(h, entry, cycloneData, ruleData));
+            const liveSignalHtml = tech && tech.upstream_chain
+                ? `<div class="primary-feed-signal" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#CBD5E1;margin-top:3px;line-height:1.4;">${escapeHtml(_formatFeedHeadline(h, entry, cycloneData, ruleData))}</div>`
+                : '';
             const ruleLine = escapeHtml(_formatSupportingRuleLine(h, ruleData, conf));
             const isLhasaOverride = h === 'landslide' && ruleData
                 && (ruleData.method === 'external_ml' || ruleData.lhasa_applied === true);
@@ -537,13 +546,14 @@ function renderPrimaryPrediction(data) {
                         <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
                             <span style="color:#00E5FF;display:inline-flex;align-items:center;">${_primaryIconSvg(h)}</span>
                             <span style="font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;color:#F8FAFC;">${labels[h]}</span>
-                            <span class="primary-feed-source" style="font-family:'JetBrains Mono',monospace;font-variant:small-caps;text-transform:uppercase;font-size:11px;letter-spacing:0.06em;color:#00E5FF;border:1px solid #334155;padding:1px 6px;border-radius:3px;">${src}</span>
+                            <span class="primary-feed-source" style="font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:0.03em;color:#94A3B8;border:1px solid #334155;padding:1px 6px;border-radius:3px;">via ${src}</span>
                             <span class="primary-feed-badge" style="font-family:'JetBrains Mono',monospace;text-transform:uppercase;font-size:10px;letter-spacing:0.05em;color:#00E5FF;border:1px solid #00E5FF;padding:1px 5px;border-radius:3px;">primary</span>
                             ${overrideBadge}
                         </div>
                         <span class="primary-confidence-tag" style="font-family:'JetBrains Mono',monospace;font-size:11px;text-transform:uppercase;color:${st.color};background:${st.bg};border:1px solid ${st.border};padding:2px 8px;border-radius:3px;">${st.label}</span>
                     </div>
                     <div class="primary-feed-headline" style="font-family:'Inter',sans-serif;font-size:14px;font-weight:500;color:#F8FAFC;line-height:1.45;">${headline}</div>
+                    ${liveSignalHtml}
                     <div class="supporting-rule-line" style="font-family:'Inter',sans-serif;font-size:12px;color:#94A3B8;margin-top:4px;line-height:1.4;">${ruleLine}</div>
                 </div>
             `;
@@ -562,9 +572,9 @@ function renderPrimaryPrediction(data) {
                 <div>
                     <div style="display:flex;align-items:center;gap:8px;color:#00E5FF;">
                         ${_primaryIconSvg('header')}
-                        <h3 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;letter-spacing:0.02em;color:#F8FAFC;text-align:left;">PRIMARY PREDICTION — VALIDATED EXTERNAL FEEDS</h3>
+                        <h3 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;letter-spacing:0.02em;color:#F8FAFC;text-align:left;">PRIMARY PREDICTION — TECHNOLOGY CHAIN &amp; EXTERNAL FEEDS</h3>
                     </div>
-                    <p style="margin:4px 0 0 0;font-family:'Inter',sans-serif;font-size:12px;color:#94A3B8;text-align:left;">Headline signals from GDACS, Open-Meteo GloFAS, NASA FIRMS, and NASA LHASA v2 (XGBoost NRT when synced); experimental local rule checks appear below as supporting evidence.</p>
+                    <p style="margin:4px 0 0 0;font-family:'Inter',sans-serif;font-size:12px;color:#94A3B8;text-align:left;">Sensing machines and upstream models lead each row; agency provenance appears in a secondary badge. ORION consumes external feeds and runs local rule/exposure overlays.</p>
                 </div>
             </div>
             <div style="display:grid;grid-template-columns:1fr;gap:10px;">
@@ -573,6 +583,55 @@ function renderPrimaryPrediction(data) {
         </div>
     `;
     panel.style.display = 'block';
+}
+
+function renderTechnologyChainPanel(hazardTech) {
+    const body = document.getElementById('technologyChainBody');
+    const panel = document.getElementById('technologyChainPanel');
+    if (!panel || !body) return;
+
+    if (!hazardTech || typeof hazardTech !== 'object') {
+        panel.style.display = 'none';
+        body.innerHTML = '';
+        return;
+    }
+
+    const order = ['cyclone', 'storm_surge', 'flood', 'fire', 'landslide', 'heatwave', 'drought', 'lightning'];
+    const labels = {
+        cyclone: 'Cyclone',
+        storm_surge: 'Storm Surge',
+        flood: 'Flood',
+        fire: 'Wildfire',
+        landslide: 'Landslide',
+        heatwave: 'Heatwave',
+        drought: 'Drought',
+        lightning: 'Lightning',
+    };
+
+    const rowsHtml = order
+        .filter(h => hazardTech[h])
+        .map(h => {
+            const meta = hazardTech[h];
+            const machines = Array.isArray(meta.machines) ? meta.machines.join(', ') : '';
+            const processing = meta.processing || '';
+            const consumes = meta.orion_consumes || '';
+            const prov = meta.provenance_label || '';
+            return `
+                <div style="padding:10px 12px;border:1px solid #334155;border-radius:6px;background:#0F172A;">
+                    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+                        <span style="font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;color:#F8FAFC;">${escapeHtml(labels[h] || h)}</span>
+                        <span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:#94A3B8;border:1px solid #334155;padding:1px 6px;border-radius:3px;">via ${escapeHtml(prov)}</span>
+                    </div>
+                    <div style="font-family:'Inter',sans-serif;font-size:12px;color:#CBD5E1;line-height:1.45;">
+                        <strong style="color:#F8FAFC;">${escapeHtml(labels[h] || h)}</strong> | ${escapeHtml(machines)} &rarr; ${escapeHtml(processing)} &rarr; ${escapeHtml(consumes)}
+                    </div>
+                </div>
+            `;
+        })
+        .join('');
+
+    body.innerHTML = rowsHtml;
+    panel.style.display = rowsHtml ? 'block' : 'none';
 }
 
 function updateRiskCard(type, riskData) {

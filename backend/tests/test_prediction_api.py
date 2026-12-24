@@ -606,7 +606,7 @@ def test_fire_rule_ndvi_missing_defaults_to_allow():
 
 
 def test_primary_predictor_present():
-    """Plan A-1 + FIX-P1: /api/predict returns primary_predictor for feed-backed hazards."""
+    """Plan A-1 + FIX-P1 + technology map: /api/predict returns primary_predictor & hazard_technology."""
     resp = client.post(
         "/api/predict",
         json={"lat": 18.5, "lon": 107.75, "name": "Test"},
@@ -627,8 +627,31 @@ def test_primary_predictor_present():
         assert entry["confidence"] in (
             "high", "medium", "low", "unavailable"
         )
+        tech = entry.get("technology")
+        assert isinstance(tech, dict), f"{h} missing technology metadata"
+        assert isinstance(tech.get("machines"), list) and len(tech["machines"]) > 0
+        assert isinstance(tech.get("upstream_chain"), str) and len(tech["upstream_chain"]) > 0
+        assert "provenance_label" not in tech
     for non_feed in ("heatwave", "drought", "lightning"):
         assert non_feed not in pp, f"{non_feed} should not be in primary_predictor"
+
+    assert "hazard_technology" in data
+    ht = data["hazard_technology"]
+    for h in ("cyclone", "storm_surge", "flood", "fire", "landslide", "heatwave", "drought", "lightning"):
+        assert h in ht, f"{h} missing from hazard_technology"
+        assert isinstance(ht[h].get("provenance_label"), str) and ht[h]["provenance_label"]
+        assert isinstance(ht[h].get("orion_layer"), str) and ht[h]["orion_layer"]
+        assert isinstance(ht[h].get("machines"), list) and len(ht[h]["machines"]) > 0
+        assert isinstance(ht[h].get("upstream_chain"), str) and ht[h]["upstream_chain"]
+        # Ensure agency names stay inside provenance_label / orion_consumes, not machines/processing/upstream_chain
+        tech_text = " ".join(ht[h]["machines"]) + " " + ht[h]["processing"] + " " + ht[h]["upstream_chain"]
+        for agency in ("GDACS", "GloFAS", "FIRMS", "LHASA", "NASA", "Open-Meteo", "NOAA", "ECMWF"):
+            assert agency.lower() not in tech_text.lower(), f"Agency {agency} leaked into {h} technology description"
+
+    body_lower = resp.text.lower()
+    for overclaim in ("we operate satellite", "our satellite", "hurricane hunters"):
+        assert overclaim not in body_lower, f"Forbidden overclaim phrase in response: {overclaim}"
+
     assert data["cyclone"]["method"] == "rule"
     assert data["cyclone"]["experimental"] is True
 

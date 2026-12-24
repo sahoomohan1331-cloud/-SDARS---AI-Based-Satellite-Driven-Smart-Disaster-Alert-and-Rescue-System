@@ -24,6 +24,7 @@ from services.gdacs_service import get_cyclone_summary_for_location, _haversine_
 from services.sachet_service import get_official_alerts_for_location
 from services.spei_service import get_cached_spei_summary, get_spei_summary_for_location
 from services.lhasa_service import get_lhasa_hazard
+from services.technology_map import HAZARD_TECHNOLOGY, primary_predictor_technology
 
 router = APIRouter(prefix="", tags=["Core Predictions"])
 
@@ -226,13 +227,16 @@ def _build_primary_predictor(
             },
         }
 
-    return {
+    entries = {
         "cyclone": cyclone_entry,
         "flood": flood_entry,
         "fire": fire_entry,
         "storm_surge": surge_entry,
         "landslide": landslide_entry,
     }
+    for hazard_key, entry in entries.items():
+        entry["technology"] = primary_predictor_technology(hazard_key)
+    return entries
 
 @router.post("/api/predict")
 @limiter.limit("30/minute")
@@ -486,6 +490,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
             coastal_elev=coastal_elev,
             lhasa_info=current_weather.get('lhasa'),
         )
+        predictions['hazard_technology'] = HAZARD_TECHNOLOGY
         predictions['official_alerts'] = official_alerts
 
         # ═══════════════════════════════════════════════════════════════
