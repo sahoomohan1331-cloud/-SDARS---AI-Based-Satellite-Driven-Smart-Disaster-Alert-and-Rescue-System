@@ -24,7 +24,7 @@ from services.gdacs_service import get_cyclone_summary_for_location, _haversine_
 from services.sachet_service import get_official_alerts_for_location
 from services.spei_service import get_cached_spei_summary, get_spei_summary_for_location
 from services.lhasa_service import get_lhasa_hazard
-from services import watchman_service
+from services import gfm_service, watchman_service
 from services.technology_map import (
     HAZARD_TECHNOLOGY,
     get_all_technology_metadata,
@@ -503,6 +503,22 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
         predictions['hazard_technology'] = HAZARD_TECHNOLOGY
         predictions['official_alerts'] = official_alerts
 
+        # Observed 20m Sentinel-1 SAR flood extent (Copernicus GFM via EODC STAC).
+        # Additive only — primary_predictor['flood'] remains GloFAS.
+        try:
+            predictions['flood_extent'] = await asyncio.wait_for(
+                asyncio.to_thread(gfm_service.get_gfm_flood_extent, lat, lon, 5),
+                timeout=10.0,
+            )
+        except Exception as gfm_err:
+            logger.warning("GFM flood_extent unavailable (%s)", type(gfm_err).__name__)
+            predictions['flood_extent'] = {
+                "source": gfm_service.GFM_SOURCE_LABEL,
+                "status": "unavailable",
+                "confidence": "unavailable",
+                "data": None,
+            }
+
         # ═══════════════════════════════════════════════════════════════
         # IMPACT-BASED RISK: Hazard x Exposure x Vulnerability
         # This is the core philosophical requirement of the problem
@@ -729,6 +745,26 @@ async def get_drought_spei(request: Request, lat: float, lon: float):
 async def get_official_alerts(request: Request, lat: float, lon: float, name: str = ""):
     """Return active, non-expired official NDMA SACHET CAP v1.2 alerts for a coordinate."""
     return await get_official_alerts_for_location(lat=lat, lon=lon, location_name=name, timeout=3.0)
+
+
+@router.get("/api/flood-extent")
+@limiter.limit("20/minute")
+async def get_flood_extent(request: Request, lat: float, lon: float, days: int = 5):
+    """Return latest observed 20m Sentinel-1 SAR flood extent from Copernicus GFM (EODC STAC)."""
+    if lat < -90.0 or lat > 90.0 or lon < -180.0 or lon > 180.0:
+        raise HTTPException(status_code=422, detail="lat must be in [-90, 90] and lon in [-180, 180]")
+    if days < 1 or days > 30:
+        raise HTTPException(status_code=422, detail="days must be between 1 and 30")
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(gfm_service.get_gfm_flood_extent, lat, lon, days),
+            timeout=10.0,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("GFM flood-extent route error (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Flood extent feed temporarily unavailable") from None
 
 
 @router.get("/api/watchman")

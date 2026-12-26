@@ -96,3 +96,14 @@ stays on GloFAS + local rule + Watchman anomaly monitor.
 Unblock path (multi-week data project): fetch weather/satellite features
 directly at the 1,006 real EM-DAT flood coordinates (not the 66-point grid)
 with continent-scale control locations.
+
+
+## 6. Prithvi-EO-2.0-300M-TL-Sen1Floods11 flood segmentation — BLOCKED for Render free tier (2026-12-26)
+
+Prithvi-EO-2.0-300M-TL-Sen1Floods11 flood segmentation is **BLOCKED** for Render free tier:
+- Weights: `1.28 GB` (`1,276,843,350` bytes `.pt`) + PyTorch/TerraTorch stack exceeds Render free-tier RAM/CPU.
+- Inference: no hosted Hugging Face serverless Inference API (`inference=None`).
+- Sensor limitation: optical Sentinel-2 is blind under cyclone/monsoon cloud cover (even clear-season Bhubaneswar sample `2026-12-22` had `63.5%` cloud cover).
+- Free tile sources confirmed available (Element84 Earth Search, Microsoft Planetary Computer, Copernicus Data Space) for future use when a GPU worker is available.
+- Other pre-computed options assessed: NASA OPERA DSWx requires Earthdata login (`SPARSE`); Copernicus EMS activations are event-driven only (`SPARSE`).
+- **Alternative chosen:** Copernicus Global Flood Monitoring (GFM) 20 m Sentinel-1 SAR flood extent via EODC STAC API — free, zero-auth, all-weather (see `AUDIT.md` Section `2.f`).
