@@ -567,3 +567,30 @@ def test_dashboard_heartbeat_technology_popups():
     ):
         for pat in overclaim_patterns:
             assert not pat.search(text), f"Overclaim phrase {pat.pattern!r} found in {name}"
+
+
+def test_prediction_js_wires_watchman_panel():
+    """Prediction page wires experimental Watchman anomaly chips + escaped drivers + data_health."""
+    pred_html = (FRONTEND_DIR / "prediction.html").read_text(encoding="utf-8")
+    pred_js = (FRONTEND_DIR / "js" / "prediction.js").read_text(encoding="utf-8")
+    pred_css = (FRONTEND_DIR / "css" / "prediction.css").read_text(encoding="utf-8")
+
+    assert 'id="watchmanPanel"' in pred_html
+    assert "WATCHMAN" in pred_html
+    assert "EXPERIMENTAL" in pred_html
+
+    assert "renderWatchmanPanel" in pred_js
+    assert "/watchman?" in pred_js
+    assert "watchmanChips" in pred_js
+    assert "watchmanNote" in pred_js
+    assert "escapeHtml(" in pred_js
+
+    start = pred_js.index("async function renderWatchmanPanel(")
+    end = pred_js.index("function renderTechnologyChainPanel(")
+    wm_block = pred_js[start:end]
+    assert "escapeHtml(text)" in wm_block
+    assert "noteEl.textContent" in wm_block
+    assert "probability" not in wm_block.lower()
+
+    for cls in (".wm-chip", ".wm-pill", ".wm-normal", ".wm-elevated", ".wm-extreme", ".wm-unavailable", ".wm-driver", ".wm-health"):
+        assert cls in pred_css, f"Missing Watchman CSS class {cls}"

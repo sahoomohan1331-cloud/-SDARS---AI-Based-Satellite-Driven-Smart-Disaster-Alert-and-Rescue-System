@@ -362,3 +362,183 @@
 .hidden {
     display: none;
 }
+
+/* Watchman Experimental Anomaly Monitor (Anti-AI solid palette) */
+.wm-details {
+    background: #0F172A;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 12px 16px;
+}
+
+.wm-header {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.wm-title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.wm-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: #F8FAFC;
+    letter-spacing: 0.04em;
+}
+
+.wm-badge-exp {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    color: #00E5FF;
+    border: 1px solid #334155;
+    border-radius: 3px;
+    padding: 2px 6px;
+}
+
+.wm-refresh-btn {
+    background: #0F172A;
+    border: 1px solid #334155;
+    color: #94A3B8;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.wm-refresh-btn:hover,
+.wm-refresh-btn:focus-visible {
+    color: #00E5FF;
+    border-color: #00E5FF;
+    outline: none;
+}
+
+.wm-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.wm-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #0B1220;
+    border: 1px solid #334155;
+    border-radius: 4px;
+    padding: 4px 8px;
+}
+
+.wm-chip-name {
+    font-family: 'Inter', sans-serif;
+    font-size: 11px;
+    font-weight: 500;
+    color: #F8FAFC;
+}
+
+.wm-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    border: 1px solid #334155;
+    border-radius: 3px;
+    padding: 1px 5px;
+}
+
+.wm-normal {
+    color: #10B981;
+    border-color: #10B981;
+}
+
+.wm-elevated {
+    color: #F59E0B;
+    border-color: #F59E0B;
+}
+
+.wm-extreme {
+    color: #EF4444;
+    border-color: #EF4444;
+}
+
+.wm-unavailable {
+    color: #94A3B8;
+    border-color: #334155;
+}
+
+.wm-drivers {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 10px;
+}
+
+.wm-driver {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: #CBD5E1;
+    line-height: 1.4;
+}
+
+.wm-driver-key {
+    color: #00E5FF;
+    font-weight: 700;
+    margin-right: 4px;
+}
+
+.wm-driver-calm {
+    color: #94A3B8;
+}
+
+.wm-health {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid #1E293B;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: #94A3B8;
+    line-height: 1.5;
+}
+
+.wm-health-label {
+    color: #F8FAFC;
+    font-weight: 700;
+    margin-right: 4px;
+}
+
+.wm-h-ok {
+    color: #10B981;
+}
+
+.wm-h-stale {
+    color: #F59E0B;
+}
+
+.wm-h-unavail {
+    color: #94A3B8;
+}
+
+.wm-note {
+    margin: 8px 0 0 0;
+    font-family: 'Inter', sans-serif;
+    font-size: 11px;
+    color: #94A3B8;
+}
+
+.wm-status-msg {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: #94A3B8;
+}

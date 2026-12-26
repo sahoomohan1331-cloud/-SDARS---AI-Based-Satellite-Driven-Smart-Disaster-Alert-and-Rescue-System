@@ -280,6 +280,12 @@ function renderDetailedResults(data, name) {
     // 2c. Machines & Technology Chain (all 8 hazards)
     renderTechnologyChainPanel(data.hazard_technology);
 
+    // 2d. Watchman experimental anomaly & feed-health monitor (fire-and-forget async)
+    const wmLoc = (data && data.location) || {};
+    const wmLat = data.latitude ?? wmLoc.lat ?? document.getElementById('latitude')?.value;
+    const wmLon = data.longitude ?? wmLoc.lon ?? document.getElementById('longitude')?.value;
+    renderWatchmanPanel(wmLat, wmLon);
+
     // 3. Risk Cards - ALL 8 HAZARDS
     const allHazards = ['cyclone', 'flood', 'drought', 'heatwave', 'lightning', 'landslide', 'storm_surge', 'fire'];
     allHazards.forEach(hazard => {
@@ -596,6 +602,140 @@ function renderPrimaryPrediction(data) {
         </div>
     `;
     panel.style.display = 'block';
+}
+
+let _watchmanAbortCtrl = null;
+
+async function renderWatchmanPanel(lat, lon) {
+    const panel = document.getElementById('watchmanPanel');
+    const chipsEl = document.getElementById('watchmanChips');
+    const driversEl = document.getElementById('watchmanDrivers');
+    const healthEl = document.getElementById('watchmanDataHealth');
+    const noteEl = document.getElementById('watchmanNote');
+    const refreshBtn = document.getElementById('watchmanRefreshBtn');
+    if (!panel || !chipsEl || !driversEl || !healthEl || !noteEl) return;
+
+    const latNum = parseFloat(lat);
+    const lonNum = parseFloat(lon);
+    if (!Number.isFinite(latNum) || !Number.isFinite(lonNum)) {
+        panel.style.display = 'none';
+        return;
+    }
+
+    if (refreshBtn && !refreshBtn.dataset.bound) {
+        refreshBtn.dataset.bound = 'true';
+        refreshBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const curLat = panel.dataset.lat;
+            const curLon = panel.dataset.lon;
+            if (curLat && curLon) renderWatchmanPanel(curLat, curLon);
+        });
+    }
+
+    panel.dataset.lat = String(latNum);
+    panel.dataset.lon = String(lonNum);
+    panel.style.display = 'block';
+    chipsEl.innerHTML = '<div class="wm-status-msg">Checking seasonal baselines &amp; feed health...</div>';
+    driversEl.innerHTML = '';
+    healthEl.innerHTML = '';
+
+    if (_watchmanAbortCtrl) {
+        try { _watchmanAbortCtrl.abort(); } catch (_) {}
+    }
+    const controller = new AbortController();
+    _watchmanAbortCtrl = controller;
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+    try {
+        const resp = await fetch(
+            `${API_BASE_URL}/watchman?lat=${encodeURIComponent(latNum)}&lon=${encodeURIComponent(lonNum)}&years=5`,
+            { signal: controller.signal }
+        );
+        clearTimeout(timeoutId);
+        if (controller !== _watchmanAbortCtrl) return;
+
+        if (resp.status === 429) {
+            chipsEl.innerHTML = '<div class="wm-status-msg wm-unavailable">Too many requests &mdash; retry shortly</div>';
+            return;
+        }
+        if (!resp.ok) {
+            chipsEl.innerHTML = '<div class="wm-status-msg wm-unavailable">Watchman unavailable (feed/collection error)</div>';
+            return;
+        }
+
+        const report = await resp.json();
+        if (!report || typeof report !== 'object' || !report.hazards || typeof report.hazards !== 'object') {
+            panel.style.display = 'none';
+            return;
+        }
+
+        const hazardLabels = {
+            cyclone: 'Cyclone',
+            flood: 'Flood',
+            fire: 'Wildfire',
+            landslide: 'Landslide',
+            storm_surge: 'Storm Surge',
+            heatwave: 'Heatwave',
+            drought: 'Drought',
+            lightning: 'Lightning',
+        };
+        const orderedHazards = ['cyclone', 'flood', 'fire', 'landslide', 'storm_surge', 'heatwave', 'drought', 'lightning'];
+        const statusClassMap = {
+            NORMAL: 'wm-normal',
+            ELEVATED: 'wm-elevated',
+            EXTREME: 'wm-extreme',
+            UNAVAILABLE: 'wm-unavailable',
+        };
+
+        chipsEl.innerHTML = orderedHazards.map((key) => {
+            const entry = report.hazards[key] || { status: 'UNAVAILABLE', drivers: [] };
+            const status = String(entry.status || 'UNAVAILABLE').toUpperCase();
+            const cls = statusClassMap[status] || 'wm-unavailable';
+            return `<div class="wm-chip">
+                <span class="wm-chip-name">${escapeHtml(hazardLabels[key] || key)}</span>
+                <span class="wm-pill ${cls}">${escapeHtml(status)}</span>
+            </div>`;
+        }).join('');
+
+        const driverLines = [];
+        for (const key of orderedHazards) {
+            const entry = report.hazards[key];
+            if (!entry) continue;
+            const status = String(entry.status || 'UNAVAILABLE').toUpperCase();
+            const rawDrivers = Array.isArray(entry.drivers) ? entry.drivers : [];
+            if (status === 'NORMAL' || rawDrivers.length === 0) continue;
+            const limit = status === 'UNAVAILABLE' ? 1 : 2;
+            for (const text of rawDrivers.slice(0, limit)) {
+                driverLines.push(
+                    `<div class="wm-driver"><span class="wm-driver-key">${escapeHtml(hazardLabels[key] || key)}</span> ${escapeHtml(text)}</div>`
+                );
+            }
+        }
+        driversEl.innerHTML = driverLines.length
+            ? driverLines.join('')
+            : '<div class="wm-driver wm-driver-calm">All available signals within seasonal norms.</div>';
+
+        const health = report.data_health && typeof report.data_health === 'object' ? report.data_health : {};
+        const healthParts = Object.entries(health).map(([src, state]) => {
+            const s = String(state || 'unavailable').toLowerCase();
+            const cls = s === 'ok' ? 'wm-h-ok' : (s === 'stale' ? 'wm-h-stale' : 'wm-h-unavail');
+            return `<span class="wm-h-item">${escapeHtml(src)} <strong class="${cls}">${escapeHtml(s)}</strong></span>`;
+        });
+        healthEl.innerHTML = healthParts.length
+            ? `<span class="wm-health-label">feeds:</span> ${healthParts.join(' &middot; ')}`
+            : '';
+
+        const expBadge = report.experimental ? ' [experimental: true]' : '';
+        noteEl.textContent = `${report.note || 'Statistical anomaly monitor — not a validated disaster forecast.'}${expBadge}`;
+    } catch (err) {
+        clearTimeout(timeoutId);
+        if (controller !== _watchmanAbortCtrl) return;
+        const msg = err && err.name === 'AbortError'
+            ? 'Watchman unavailable (request timeout)'
+            : 'Watchman unavailable (feed/collection error)';
+        chipsEl.innerHTML = `<div class="wm-status-msg wm-unavailable">${escapeHtml(msg)}</div>`;
+    }
 }
 
 function renderTechnologyChainPanel(hazardTech) {
