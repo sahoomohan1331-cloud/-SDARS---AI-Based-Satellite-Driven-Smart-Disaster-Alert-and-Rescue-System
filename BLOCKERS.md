@@ -70,3 +70,29 @@ Coordinate-level, impact-based catalogs for each hazard (unavailable in the publ
 **Date Logged:** 2026-12-21
 
 `backend/data_pipeline/fetch_lhasa.py` downloads the NASA NCCS LHASA v2 `.nc4` file (no API key required; optional `netCDF4` dependency) and slices India (`5..38°N, 67..98°E`) to gitignored `data/processed/lhasa_latest.npz` + `lhasa_meta.json`. Until that sync runs locally, `/api/landslide/lhasa` honestly returns `status='not_synced'` and `primary_predictor['landslide']` reports `confidence='unavailable'`, `data=null` (falling back to local slope/soil/rainfall rules). This is not a blocker for the endpoint — it degrades honestly.
+
+
+## 5. Path 1 flood impact ML — SPARSE / not viable on the 66-point grid (2026-12-26)
+
+EM-DAT viability audit: 1,167 mapped flood events, 248 coordinate-backed.
+Coordinate-level labeling attempt (nearest of 66 grid points within threshold,
+timestamp in [Start-3d, End+5d]) avoided the country-aliasing failure of the
+retired flood ML model (AUDIT.md 1.b).
+
+Result — SPARSE at every threshold:
+- <= 50 km:  0 events, 0 active loc_keys, 0 train pos, 0 test pos
+- <= 100 km: 7 events, 2 active loc_keys, 324 train pos, 0 test pos
+- <= 250 km: 31 events, 6 active loc_keys, 1,932 train pos, 0 test pos
+- Median distance from any EM-DAT flood coordinate to nearest grid point: 715.9 km
+- Training parquet gap years (1994-2002, 2015, 2021) exclude some real events.
+
+Finding: the 66-point grid has ~1 point per continent; it cannot resolve flood
+events at their actual coordinates. Even at 250 km there are 0 test positives
+because EM-DAT coordinate-backed records are mostly pre-2019.
+
+Decision: do NOT train a Path 1 flood impact ML model on this data. Flood
+stays on GloFAS + local rule + Watchman anomaly monitor.
+
+Unblock path (multi-week data project): fetch weather/satellite features
+directly at the 1,006 real EM-DAT flood coordinates (not the 66-point grid)
+with continent-scale control locations.
