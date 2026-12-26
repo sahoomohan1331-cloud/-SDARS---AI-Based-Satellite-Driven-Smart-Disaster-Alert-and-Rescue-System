@@ -660,3 +660,12 @@ Appended snapshot of verified changes shipped through `8b1b3ad` (CI #44 green):
   - `e086b09`: Hardened WebView origin allowlist and verified live CORS behavior.
 - **Neon Postgres:** Applied `0002_add_timestamp_indexes` to live Neon (`alembic current` → `0002_add_timestamp_indexes (head)`) with all 5 indexes confirmed in `pg_indexes`: `ix_predictions_timestamp`, `ix_alerts_timestamp`, `ix_crowd_reports_timestamp`, `ix_river_gauges_timestamp`, `ix_road_statuses_timestamp`.
 - **Render deployment:** Verified live at `8b1b3ad` with `CORS_ORIGINS` active (`https://orion-6iiz.onrender.com` and `http://localhost:5500` echoed, `https://evil.example.com` absent, preflight `OPTIONS /api/predict` HTTP `200`).
+
+### Watchman anomaly monitor (experimental)
+
+- **Purpose:** Path 3 MVP statistical anomaly and feed-health monitor ([`backend/services/watchman_service.py`](backend/services/watchman_service.py)) covering all 8 hazards for one coordinate. Uses no disaster labels; compares live/forecast signals to a 5-year seasonal baseline (±15 day-of-year window) from Open-Meteo Archive daily data (`temperature_2m_mean`, `relative_humidity_2m_mean`, `pressure_msl_mean`, `wind_gusts_10m_max`, `precipitation_sum`, `soil_moisture_28_to_100cm_mean`).
+- **Endpoint:** `GET /api/watchman?lat=&lon=&years=5` (rate-limited `20/minute`; `years` validated `1–10`; bounded 5-min report cache + 24-hr baseline LRU cache + `open_meteo_archive` circuit breaker reuse; scrubbed `503` on unexpected failure).
+- **Honest limits & gaps:** `experimental: true`; outputs only `NORMAL` / `ELEVATED` / `EXTREME` / `UNAVAILABLE` per hazard plus `data_health` — **never** a disaster probability or validated forecast.
+  - **`storm_surge` and `lightning`:** `storm_surge` uses GDACS proximity/category threshold logic (no seasonal z-score). Open-Meteo Archive daily returns `null` for `cape_max` (and lacks daily LI/CIN), so `lightning` baselines the derived `dew_point` proxy only and reports live CAPE/LI/CIN as non-z driver hints (`data_health.cape` is `stale` when live CAPE exists, else `unavailable`).
+  - **Other non-baselined drivers:** GloFAS river discharge ratio (`flood`), FIRMS hotspot counts (`fire`; NDVI unbaselined), LHASA index checked against `0.4`/`0.7` (`landslide`), and FAO-56 SPEI-1 (`drought`) are surfaced as raw/threshold drivers alongside seasonal signals.
+  - UI surfacing is optional follow-up work.

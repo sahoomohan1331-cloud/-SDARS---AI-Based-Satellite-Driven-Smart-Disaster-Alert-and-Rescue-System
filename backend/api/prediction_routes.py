@@ -24,6 +24,7 @@ from services.gdacs_service import get_cyclone_summary_for_location, _haversine_
 from services.sachet_service import get_official_alerts_for_location
 from services.spei_service import get_cached_spei_summary, get_spei_summary_for_location
 from services.lhasa_service import get_lhasa_hazard
+from services import watchman_service
 from services.technology_map import (
     HAZARD_TECHNOLOGY,
     get_all_technology_metadata,
@@ -728,6 +729,24 @@ async def get_drought_spei(request: Request, lat: float, lon: float):
 async def get_official_alerts(request: Request, lat: float, lon: float, name: str = ""):
     """Return active, non-expired official NDMA SACHET CAP v1.2 alerts for a coordinate."""
     return await get_official_alerts_for_location(lat=lat, lon=lon, location_name=name, timeout=3.0)
+
+
+@router.get("/api/watchman")
+@limiter.limit("20/minute")
+async def get_watchman(request: Request, lat: float, lon: float, years: int = 5):
+    """Return experimental 8-hazard statistical anomaly & feed-health report for a coordinate."""
+    if years < 1 or years > 10:
+        raise HTTPException(status_code=422, detail="years must be between 1 and 10")
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(watchman_service.get_watchman_report, lat, lon, years),
+            timeout=15.0,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("Watchman report error (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Watchman report temporarily unavailable") from None
 
 
 @router.get("/api/predictions/history")
