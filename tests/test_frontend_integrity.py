@@ -594,3 +594,29 @@ def test_prediction_js_wires_watchman_panel():
 
     for cls in (".wm-chip", ".wm-pill", ".wm-normal", ".wm-elevated", ".wm-extreme", ".wm-unavailable", ".wm-driver", ".wm-health"):
         assert cls in pred_css, f"Missing Watchman CSS class {cls}"
+
+
+def test_mobile_watchman_block():
+    """Mobile AI Scan tab wires collapsible experimental Watchman chips + data_health using fetchJson."""
+    mobile_html = (FRONTEND_DIR / "mobile_app.html").read_text(encoding="utf-8")
+    mobile_css = (FRONTEND_DIR / "css" / "mobile.css").read_text(encoding="utf-8")
+
+    assert 'id="watchmanDetails"' in mobile_html
+    assert 'id="watchmanChips"' in mobile_html
+    assert "WATCHMAN" in mobile_html
+    assert "EXPERIMENTAL" in mobile_html
+    assert "renderWatchman" in mobile_html
+    assert "/watchman?" in mobile_html
+    assert "fetchJson(" in mobile_html
+
+    start = mobile_html.index("async function renderWatchman(")
+    end = mobile_html.index("// ══", start)
+    wm_block = mobile_html[start:end]
+    assert "fetchJson(" in wm_block
+    assert "escapeHtml(text)" in wm_block
+    assert "escapeHtml(msg)" in wm_block
+    assert "noteEl.textContent" in wm_block
+    assert "probability" not in wm_block.lower()
+
+    for cls in (".wm-details", ".wm-chip", ".wm-pill", ".wm-normal", ".wm-elevated", ".wm-extreme", ".wm-unavailable", ".wm-health"):
+        assert cls in mobile_css, f"Missing mobile Watchman CSS class {cls}"

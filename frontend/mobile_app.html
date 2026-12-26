@@ -2335,6 +2335,20 @@ async function runMobileScan() {
         if (ppHtml) html += ppHtml;
         const techDetailsHtml = buildTechnologyChainDetailsHtml(data.hazard_technology);
         if (techDetailsHtml) html += techDetailsHtml;
+        html += `
+            <details id="watchmanDetails" class="wm-details">
+                <summary class="wm-summary">
+                    <span class="wm-summary-title">WATCHMAN &mdash; ANOMALY MONITOR <span class="wm-badge-exp">EXPERIMENTAL</span></span>
+                    <button type="button" id="watchmanRefreshBtn" class="wm-refresh-btn" aria-label="Refresh Watchman anomaly report">Refresh</button>
+                </summary>
+                <div class="wm-body">
+                    <div id="watchmanChips" class="wm-chips"></div>
+                    <div id="watchmanDrivers" class="wm-drivers"></div>
+                    <div id="watchmanHealth" class="wm-health"></div>
+                    <p id="watchmanNote" class="wm-note">Statistical anomaly monitor &mdash; not a validated disaster forecast.</p>
+                </div>
+            </details>
+        `;
 
         const hazards = ['flood', 'fire', 'cyclone', 'heatwave', 'landslide', 'drought', 'storm_surge', 'lightning'];
         const iconMap = { flood:'waves', fire:'flame', cyclone:'wind', heatwave:'thermometer-sun', landslide:'mountain', drought:'sun', storm_surge:'waves', lightning:'zap' };
@@ -2408,6 +2422,9 @@ async function runMobileScan() {
                 el.textContent = `FAO-56 SPEI-1: ${s1} • SPEI-3: ${s3} (${cls})`;
             });
 
+        // Non-blocking Watchman experimental anomaly & feed-health check
+        renderWatchman(target.lat, target.lon);
+
     } catch(err) {
         resultsDiv.innerHTML = `
             <div class="result-card" style="text-align:center; border-left:4px solid #ef4444;">
@@ -2420,6 +2437,121 @@ async function runMobileScan() {
         btn.innerHTML = '<i data-lucide="radar" style="width:16px; height:16px;"></i> SCAN ACTIVE SECTOR';
         refreshIcons();
     }
+}
+
+async function renderWatchman(lat, lon) {
+    const detailsEl = document.getElementById('watchmanDetails');
+    const chipsEl = document.getElementById('watchmanChips');
+    const driversEl = document.getElementById('watchmanDrivers');
+    const healthEl = document.getElementById('watchmanHealth');
+    const noteEl = document.getElementById('watchmanNote');
+    const refreshBtn = document.getElementById('watchmanRefreshBtn');
+    if (!detailsEl || !chipsEl || !driversEl || !healthEl || !noteEl) return;
+
+    const latNum = parseFloat(lat);
+    const lonNum = parseFloat(lon);
+    if (!Number.isFinite(latNum) || !Number.isFinite(lonNum)) {
+        detailsEl.style.display = 'none';
+        return;
+    }
+
+    if (refreshBtn && !refreshBtn.dataset.bound) {
+        refreshBtn.dataset.bound = 'true';
+        refreshBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const curLat = detailsEl.dataset.lat;
+            const curLon = detailsEl.dataset.lon;
+            if (curLat && curLon) {
+                detailsEl.open = true;
+                renderWatchman(curLat, curLon);
+            }
+        });
+    }
+
+    detailsEl.dataset.lat = String(latNum);
+    detailsEl.dataset.lon = String(lonNum);
+    detailsEl.style.display = 'block';
+    chipsEl.innerHTML = '<div class="wm-status-msg">Checking seasonal baselines &amp; feed health...</div>';
+    driversEl.innerHTML = '';
+    healthEl.innerHTML = '';
+
+    const res = await fetchJson(
+        `${API}/watchman?lat=${encodeURIComponent(latNum)}&lon=${encodeURIComponent(lonNum)}&years=5`,
+        {},
+        15000
+    );
+
+    // Guard against stale DOM if user ran another scan while waiting
+    if (detailsEl.dataset.lat !== String(latNum) || detailsEl.dataset.lon !== String(lonNum)) return;
+
+    if (!res.ok) {
+        const msg = res.isRateLimited
+            ? 'Too many requests — wait a moment'
+            : 'Watchman unavailable (feed/collection error)';
+        chipsEl.innerHTML = `<div class="wm-status-msg wm-unavailable">${escapeHtml(msg)}</div>`;
+        return;
+    }
+
+    const report = res.data;
+    if (!report || typeof report !== 'object' || !report.hazards || typeof report.hazards !== 'object') {
+        detailsEl.style.display = 'none';
+        return;
+    }
+
+    const hazardLabels = {
+        cyclone: 'Cyclone',
+        flood: 'Flood',
+        fire: 'Wildfire',
+        landslide: 'Landslide',
+        storm_surge: 'Storm Surge',
+        heatwave: 'Heatwave',
+        drought: 'Drought',
+        lightning: 'Lightning'
+    };
+    const orderedHazards = ['cyclone', 'flood', 'fire', 'landslide', 'storm_surge', 'heatwave', 'drought', 'lightning'];
+    const statusClassMap = {
+        NORMAL: 'wm-normal',
+        ELEVATED: 'wm-elevated',
+        EXTREME: 'wm-extreme',
+        UNAVAILABLE: 'wm-unavailable'
+    };
+
+    chipsEl.innerHTML = orderedHazards.map((key) => {
+        const entry = report.hazards[key] || { status: 'UNAVAILABLE', drivers: [] };
+        const status = String(entry.status || 'UNAVAILABLE').toUpperCase();
+        const cls = statusClassMap[status] || 'wm-unavailable';
+        return `<div class="wm-chip"><span class="wm-chip-name">${escapeHtml(hazardLabels[key] || key)}</span><span class="wm-pill ${cls}">${escapeHtml(status)}</span></div>`;
+    }).join('');
+
+    const driverLines = [];
+    for (const key of orderedHazards) {
+        const entry = report.hazards[key];
+        if (!entry) continue;
+        const status = String(entry.status || 'UNAVAILABLE').toUpperCase();
+        const rawDrivers = Array.isArray(entry.drivers) ? entry.drivers : [];
+        if (status === 'NORMAL' || rawDrivers.length === 0) continue;
+        const limit = status === 'UNAVAILABLE' ? 1 : 2;
+        for (const text of rawDrivers.slice(0, limit)) {
+            driverLines.push(`<div class="wm-driver"><span class="wm-driver-key">${escapeHtml(hazardLabels[key] || key)}</span> ${escapeHtml(text)}</div>`);
+        }
+    }
+    driversEl.innerHTML = driverLines.length
+        ? driverLines.join('')
+        : '<div class="wm-driver wm-driver-calm">All available signals within seasonal norms.</div>';
+
+    const health = report.data_health && typeof report.data_health === 'object' ? report.data_health : {};
+    const healthParts = Object.entries(health).map(([src, state]) => {
+        const s = String(state || 'unavailable').toLowerCase();
+        const cls = s === 'ok' ? 'wm-h-ok' : (s === 'stale' ? 'wm-h-stale' : 'wm-h-unavail');
+        return `<span class="wm-h-item">${escapeHtml(src)} <strong class="${cls}">${escapeHtml(s)}</strong></span>`;
+    });
+    healthEl.innerHTML = healthParts.length
+        ? `<span class="wm-health-label">feeds:</span> ${healthParts.join(' &middot; ')}`
+        : '';
+
+    const expTag = report.experimental ? ' [experimental: true]' : '';
+    noteEl.textContent = `${report.note || 'Statistical anomaly monitor — not a validated disaster forecast.'}${expTag}`;
 }
 
 // ═══════════════════════════════════════════════
