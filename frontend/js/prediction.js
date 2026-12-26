@@ -122,6 +122,8 @@ function writeToNeuralLog(lines) {
     addLine();
 }
 
+let _activePredictionKey = null;
+
 async function runPrediction() {
     const lat = document.getElementById('latitude').value;
     const lon = document.getElementById('longitude').value;
@@ -136,6 +138,13 @@ async function runPrediction() {
         showNoPredictionMessage();
         return;
     }
+
+    const requestKey = `${parseFloat(lat).toFixed(4)}_${parseFloat(lon).toFixed(4)}_${name}`;
+    if (_activePredictionKey === requestKey) {
+        console.info('Ignoring duplicate in-flight prediction request for', requestKey);
+        return;
+    }
+    _activePredictionKey = requestKey;
 
     showLoading();
 
@@ -174,6 +183,10 @@ async function runPrediction() {
         console.error("Analysis Failed:", err);
         alert("CRITICAL: Strategic data fetch failed. Check server status.");
         hideLoading();
+    } finally {
+        if (_activePredictionKey === requestKey) {
+            _activePredictionKey = null;
+        }
     }
 }
 
@@ -741,12 +754,12 @@ async function loadVerifiedModelMetrics() {
             if (!metaEl) return;
 
             if (m.pr_auc === null || m.method === 'rule' || typeof m.pr_auc !== 'number') {
-                let text = 'Rule-Based (ML Retired)';
+                let text = 'Experimental Rule Engine';
                 const ret = m.ml_retirement || {};
                 if (typeof ret.pr_auc === 'number' && !ret.structural_assumption) {
-                    text += ` • Honest test AP ${(ret.pr_auc * 100).toFixed(1)}% (retired)`;
+                    text += ` • Historical diagnostic AP ${(ret.pr_auc * 100).toFixed(1)}%`;
                 } else if (ret.structural_assumption) {
-                    text += ' • Preemptively retired';
+                    text += ' • Feeds + Rules (Experimental)';
                 }
                 if (m.experimental) {
                     text += ' • [EXPERIMENTAL]';

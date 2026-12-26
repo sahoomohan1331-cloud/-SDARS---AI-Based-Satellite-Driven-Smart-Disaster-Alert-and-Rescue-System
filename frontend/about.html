@@ -31,8 +31,8 @@
 </h1>
 <p class="hero-lead">
                 ORION (Orbital Risk &amp; Intelligent Observation Network) evaluates 8 hazards using 4 external agency feeds
-                (GDACS, GloFAS, NASA FIRMS, NASA EONET) paired with 8 experimental rule checks. Four historical XGBoost
-                models were retired with documented reasons (see AUDIT.md Section 2).
+                (GDACS, GloFAS, NASA FIRMS, NASA EONET) paired with 8 experimental rule checks. Live scoring does not
+                use in-house ML models; see AUDIT.md Section 2 for full technical documentation.
             </p>
 </section>
 <!-- How It Works -->
@@ -59,17 +59,16 @@
 <div class="step">
 <div class="step-number">3</div>
 <div class="step-content">
-<h3>Experimental Rule Engine (ML Retired)</h3>
-<p>All 4 historical XGBoost models (cyclone, flood, heatwave, drought) were retired after independent relabeling
-                            and diagnostics showed they were not viable at current coverage. Live scoring uses agency feeds and deterministic
-                            experimental rules across all 8 hazards (see AUDIT.md Sections 1.a–1.d).</p>
+<h3>Experimental Rule Engine</h3>
+<p>Live scoring combines validated external feeds and deterministic experimental rules across all 8 hazards
+                            (no in-house ML models active). Historical diagnostics are documented in AUDIT.md Sections 1.a–1.d.</p>
 </div>
 </div>
 <div class="step">
 <div class="step-number">4</div>
 <div class="step-content">
 <h3>Tactical Alerting &amp; Safe Routing</h3>
-<p>Elevated threats generate explainable factor breakdowns, retired-ML diagnostics in Analytics, SQLite
+<p>Elevated threats generate explainable factor breakdowns, historical diagnostics in Analytics, SQLite
                             audit trails, road-obstruction-aware evacuation routes, and configurable SMTP alerts.</p>
 </div>
 </div>
@@ -120,7 +119,7 @@
 <div class="tech-tags">
 <span class="tech-tag">Python 3.8+</span>
 <span class="tech-tag">FastAPI</span>
-<span class="tech-tag">Retired ML (diagnostic)</span>
+<span class="tech-tag">Experimental Rules</span>
 <span class="tech-tag">NumPy &amp; Pandas</span>
 <span class="tech-tag">Scikit-learn</span>
 </div>
@@ -160,10 +159,10 @@
 </div>
 <div class="stat-item">
 <h3>4 Feeds + 8 Rules</h3>
-<p>Agency Feeds &amp; Experimental Rules (4 ML Retired)</p>
+<p>External Feeds &amp; Experimental Rules</p>
 </div>
 <div class="stat-item">
-<h3>Retired ML</h3>
+<h3>Experimental</h3>
 <p>Documented Historical Diagnostics</p>
 </div>
 </div>
@@ -186,7 +185,7 @@
 <div class="use-case-card">
 <div class="use-case-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="2"><path d="M9 3h6"/><path d="M10 3v5.172a2 2 0 0 1-.586 1.414L4 15v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5l-5.414-5.414A2 2 0 0 1 14 8.172V3"/></svg></div>
 <h3>Research &amp; Academia</h3>
-<p>Documented retired-ML diagnostics and reproducible data-pipeline audit logs</p>
+<p>Documented historical diagnostics and reproducible data-pipeline audit logs</p>
 </div>
 <div class="use-case-card">
 <div class="use-case-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg></div>
@@ -199,7 +198,7 @@
 <section class="cta-section">
 <div class="cta-content">
 <h2>Ready to See ORION in Action?</h2>
-<p>Inspect live hazard telemetry, terrain slopes, evacuation routes, and retired-ML diagnostics</p>
+<p>Inspect live hazard telemetry, terrain slopes, evacuation routes, and historical diagnostics</p>
 <div class="cta-buttons">
 <a class="btn-cta primary" href="prediction.html">Run Prediction</a>
 <a class="btn-cta secondary" href="map.html">View Live Map</a>

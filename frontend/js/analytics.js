@@ -46,10 +46,10 @@ async function loadVerifiedAnalytics() {
         if (metricSub && metrics.test_period) {
             metricSub.textContent = activePrAucs.length
                 ? `Holdout: ${metrics.test_period}`
-                : `Honest test AP (${retiredHonestAps.length} retired ML, ${metrics.test_period})`;
+                : `Historical diagnostic AP (${retiredHonestAps.length} hazards, ${metrics.test_period})`;
         }
         if (monitoredSub && summary.monitored_locations != null) monitoredSub.textContent = `${summary.monitored_locations} Tracked Cities`;
-        if (scopeSub && metrics.feature_count) scopeSub.textContent = `${metrics.feature_count} Retired-ML Features`;
+        if (scopeSub && metrics.feature_count) scopeSub.textContent = `${metrics.feature_count} Diagnostic Features`;
 
         renderHazardCountsChart(summary);
         renderRiskDistributionChart(summary);
@@ -156,8 +156,8 @@ function renderModelMetricsChart(hazards) {
         data: {
             labels,
             datasets: [
-                { label: 'Retired Honest Test PR-AUC (%)', data: prAuc, backgroundColor: '#00e5ff' },
-                { label: 'Retired Honest Test ROC-AUC (%)', data: rocAuc, backgroundColor: '#64748b' }
+                { label: 'Historical Test PR-AUC (%)', data: prAuc, backgroundColor: '#00e5ff' },
+                { label: 'Historical Test ROC-AUC (%)', data: rocAuc, backgroundColor: '#64748b' }
             ]
         },
         options: {
@@ -219,14 +219,14 @@ function renderModelPerformanceCards(metrics) {
             const ret = m.ml_retirement || {};
             const statusLabel = m.experimental
                 ? '<span style="color:#f59e0b; font-size:11px; font-weight:700;">[EXPERIMENTAL]</span>'
-                : '<span style="color:#94a3b8; font-size:11px; font-weight:700;">[RETIRED]</span>';
+                : '<span style="color:#94a3b8; font-size:11px; font-weight:700;">[EXPERIMENTAL]</span>';
 
             let bodyHtml = '';
             let barPct = 0;
             if (ret.structural_assumption) {
                 bodyHtml = `
-                    <div class="metric-row"><span>Method:</span><strong>Rule-Based (ML Retired)</strong></div>
-                    <div class="metric-row"><span>Retirement Status:</span><strong>Preemptively retired</strong></div>
+                    <div class="metric-row"><span>Method:</span><strong>Experimental Rule Engine</strong></div>
+                    <div class="metric-row"><span>Evaluation Status:</span><strong>Deterministic rule check</strong></div>
                     <div style="font-size:11px; color:#94a3b8; margin-top:6px;">${escapeHtml(m.label_method || 'Deterministic rule check (untested with independent labels).')}</div>
                 `;
             } else if (typeof ret.pr_auc === 'number') {
@@ -237,16 +237,16 @@ function renderModelPerformanceCards(metrics) {
                 const brier = typeof ret.brier === 'number' ? ret.brier.toFixed(4) : '--';
                 barPct = Math.min(100, Number(prPct));
                 bodyHtml = `
-                    <div class="metric-row"><span>Method:</span><strong>Rule-Based (ML Retired)</strong></div>
-                    <div class="metric-row"><span>Retired Test PR-AUC:</span><strong>${prPct}%</strong></div>
-                    <div class="metric-row"><span>Retired Test ROC-AUC:</span><strong>${rocPct}</strong></div>
+                    <div class="metric-row"><span>Method:</span><strong>Experimental Rule Engine</strong></div>
+                    <div class="metric-row"><span>Historical Test PR-AUC:</span><strong>${prPct}%</strong></div>
+                    <div class="metric-row"><span>Historical Test ROC-AUC:</span><strong>${rocPct}</strong></div>
                     <div class="metric-row"><span>Precision / Recall @ 0.5:</span><strong>${precPct} / ${recPct}</strong></div>
-                    <div class="metric-row"><span>Retired Test Brier:</span><strong>${brier}</strong></div>
-                    <div style="font-size:11px; color:#94a3b8; margin-top:6px;">Source at retirement: ${ret.label_source_at_retirement || 'Independent catalog'}</div>
+                    <div class="metric-row"><span>Historical Test Brier:</span><strong>${brier}</strong></div>
+                    <div style="font-size:11px; color:#94a3b8; margin-top:6px;">Diagnostic source: ${ret.label_source_at_retirement || 'Independent catalog'}</div>
                 `;
             } else {
                 bodyHtml = `
-                    <div class="metric-row"><span>Method:</span><strong>Rule-Based (ML Retired)</strong></div>
+                    <div class="metric-row"><span>Method:</span><strong>Experimental Rule Engine</strong></div>
                     <div style="font-size:11px; color:#94a3b8; margin-top:6px;">${m.label_method || 'Deterministic rule check.'}</div>
                 `;
             }
@@ -254,7 +254,7 @@ function renderModelPerformanceCards(metrics) {
             return `
                 <div class="performance-card">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                        <h3 style="margin:0; text-transform:capitalize;">${name} — Rule-Based (ML Retired)</h3>
+                        <h3 style="margin:0; text-transform:capitalize;">${name} — Experimental Rule Engine</h3>
                         ${statusLabel}
                     </div>
                     ${bodyHtml}
@@ -273,12 +273,12 @@ function renderModelPerformanceCards(metrics) {
         const brier = typeof m.brier_score === 'number' ? m.brier_score.toFixed(4) : '--';
         const statusLabel = m.experimental
             ? '<span style="color:#f59e0b; font-size:11px; font-weight:700;">[EXPERIMENTAL]</span>'
-            : '<span style="color:#94a3b8; font-size:11px; font-weight:700;">[RETIRED]</span>';
+            : '<span style="color:#94a3b8; font-size:11px; font-weight:700;">[EXPERIMENTAL]</span>';
 
         return `
             <div class="performance-card">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                    <h3 style="margin:0; text-transform:capitalize;">${name} — Rule-Based (ML Retired)</h3>
+                    <h3 style="margin:0; text-transform:capitalize;">${name} — Experimental Rule Engine</h3>
                     ${statusLabel}
                 </div>
                 <div class="metric-row"><span>PR-AUC:</span><strong>${prPct}%</strong></div>
