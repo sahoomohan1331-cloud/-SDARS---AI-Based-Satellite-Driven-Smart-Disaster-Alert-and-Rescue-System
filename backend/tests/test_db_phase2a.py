@@ -75,7 +75,16 @@ def test_alembic_upgrade_head_on_fresh_sqlite(tmp_path):
         assert "alembic_version" in tables
         with eng.connect() as conn:
             rev = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        assert rev == "0001_baseline"
+            assert rev == "0002_add_timestamp_indexes"
+            for tbl, idx in (
+                ("predictions", "ix_predictions_timestamp"),
+                ("alerts", "ix_alerts_timestamp"),
+                ("crowd_reports", "ix_crowd_reports_timestamp"),
+                ("river_gauges", "ix_river_gauges_timestamp"),
+                ("road_statuses", "ix_road_statuses_timestamp"),
+            ):
+                idxs = {row[1] for row in conn.execute(text(f"PRAGMA index_list('{tbl}')"))}
+                assert idx in idxs
     finally:
         eng.dispose()
 
@@ -138,7 +147,16 @@ def test_alembic_upgrade_idempotent_on_legacy_schema_preserves_data(tmp_path):
             assert conn.execute(text("SELECT location_name FROM predictions WHERE id=1")).scalar() == "Bhubaneswar"
             assert conn.execute(text("SELECT COUNT(*) FROM zones")).scalar() == 1
             assert conn.execute(text("SELECT COUNT(*) FROM users")).scalar() == 1
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0001_baseline"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002_add_timestamp_indexes"
+            for tbl, idx in (
+                ("predictions", "ix_predictions_timestamp"),
+                ("alerts", "ix_alerts_timestamp"),
+                ("crowd_reports", "ix_crowd_reports_timestamp"),
+                ("river_gauges", "ix_river_gauges_timestamp"),
+                ("road_statuses", "ix_road_statuses_timestamp"),
+            ):
+                idxs = {row[1] for row in conn.execute(text(f"PRAGMA index_list('{tbl}')"))}
+                assert idx in idxs
     finally:
         eng.dispose()
 
