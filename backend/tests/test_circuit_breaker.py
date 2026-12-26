@@ -1,12 +1,13 @@
-import time
-
 import requests
 
-from services import spei_service
+from services import circuit_breaker, spei_service
 from services.circuit_breaker import CircuitBreakerRegistry, breakers
 
 
-def test_circuit_breaker_opens_and_recovers():
+def test_circuit_breaker_opens_and_recovers(monkeypatch):
+    clock = {"now": 100.0}
+    monkeypatch.setattr(circuit_breaker.time, "monotonic", lambda: clock["now"])
+
     reg = CircuitBreakerRegistry(failure_threshold=2, cooldown_seconds=0.05)
     assert reg.is_open("svc") is False
     assert reg.record_failure("svc") is False
@@ -14,7 +15,12 @@ def test_circuit_breaker_opens_and_recovers():
     assert reg.record_failure("svc") is True
     assert reg.is_open("svc") is True
 
-    time.sleep(0.06)
+    # Still within cooldown window
+    clock["now"] = 100.04
+    assert reg.is_open("svc") is True
+
+    # Past cooldown window — breaker recovers cleanly
+    clock["now"] = 100.06
     assert reg.is_open("svc") is False
 
     reg.record_failure("svc")
