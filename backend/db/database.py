@@ -88,7 +88,7 @@ class PredictionRecord(Base):
     __tablename__ = "predictions"
 
     id = Column(Integer, primary_key=True, index=True)
-    timestamp = Column(DateTime(timezone=True), default=_utcnow)
+    timestamp = Column(DateTime(timezone=True), default=_utcnow, index=True)
     location_name = Column(String)
     latitude = Column(Float)
     longitude = Column(Float)
@@ -111,7 +111,7 @@ class AlertRecord(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     prediction_id = Column(Integer, ForeignKey("predictions.id"))
-    timestamp = Column(DateTime(timezone=True), default=_utcnow)
+    timestamp = Column(DateTime(timezone=True), default=_utcnow, index=True)
     alert_type = Column(String) # SMS, Email, System
     severity = Column(String)
     recipient = Column(String)
@@ -159,7 +159,7 @@ class CrowdReport(Base):
     __tablename__ = "crowd_reports"
 
     id = Column(Integer, primary_key=True, index=True)
-    timestamp = Column(DateTime(timezone=True), default=_utcnow)
+    timestamp = Column(DateTime(timezone=True), default=_utcnow, index=True)
     latitude = Column(Float)
     longitude = Column(Float)
     location_name = Column(String, nullable=True)
@@ -175,7 +175,7 @@ class RiverGauge(Base):
     __tablename__ = "river_gauges"
 
     id = Column(Integer, primary_key=True, index=True)
-    timestamp = Column(DateTime(timezone=True), default=_utcnow)
+    timestamp = Column(DateTime(timezone=True), default=_utcnow, index=True)
     station_name = Column(String)
     latitude = Column(Float)
     longitude = Column(Float)
@@ -230,7 +230,7 @@ class RoadStatus(Base):
     reason = Column(String)
     detour = Column(String, nullable=True)
     source = Column(String, default="field_report")  # field_report, baseline_corridor
-    timestamp = Column(DateTime(timezone=True), default=_utcnow)
+    timestamp = Column(DateTime(timezone=True), default=_utcnow, index=True)
 
 
 class CommandDispatch(Base):

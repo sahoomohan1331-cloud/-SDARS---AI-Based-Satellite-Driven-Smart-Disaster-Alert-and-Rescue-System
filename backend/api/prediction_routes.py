@@ -44,6 +44,11 @@ class PredictionRequest(BaseModel):
 PREDICTION_CACHE = {}
 CACHE_DURATION_MINUTES = 15
 
+# Short in-memory TTL cache for /api/predictions/history to avoid repeated
+# full-sort DB round-trips on dashboard polls (invalidated on new writes).
+HISTORY_CACHE: Dict[int, Dict[str, Any]] = {}
+HISTORY_CACHE_TTL_SECONDS = 15
+
 
 def _cyclone_confidence(summary: Dict[str, Any]) -> str:
     if not summary.get("active_nearby"):
@@ -442,7 +447,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                 weather_changes=weather_changes
             )
             predictions['status'] = 'success'
-            predictions['model_type'] = 'Rule-Based Engine + External Feeds (ML Retired)'
+            predictions['model_type'] = 'Feeds + Rules (Experimental)'
             predictions['system_banner'] = 'ORION Decision Support — Live Feeds & Experimental Physics Rules'
         except Exception as e:
             _fallback_used = True
@@ -540,7 +545,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
                   f"(hazard={hazard_score:.2f}, exposure={impact_result['exposure']['exposure_index']:.2f}, "
                   f"vulnerability={impact_result['vulnerability']['vulnerability_index']:.2f})")
         except Exception as impact_err:
-            logger.warning("Impact assessment fallback: %s", impact_err)
+            logger.warning("Impact assessment fallback (%s): %s", type(impact_err).__name__, impact_err)
             predictions['impact_assessment'] = None
             predictions.setdefault('pre_override_risk_level', predictions.get('overall_risk_level', 'LOW'))
             predictions['override_applied'] = False
@@ -663,6 +668,7 @@ async def predict_disaster(request: Request, payload: PredictionRequest, backgro
             )
             db.add(record)
             db.commit()
+            HISTORY_CACHE.clear()
         except Exception as db_err:
             logger.warning("DB error (prediction not saved): %s", db_err)
             
@@ -725,10 +731,15 @@ async def get_official_alerts(request: Request, lat: float, lon: float, name: st
 
 
 @router.get("/api/predictions/history")
-async def get_all_predictions(limit: int = 50, db: Session = Depends(get_db)):
+def get_all_predictions(limit: int = 50, db: Session = Depends(get_db)):
     """Fetch recent historical prediction records for map view/list"""
+    now = datetime.now()
+    cached = HISTORY_CACHE.get(limit)
+    if cached and (now - cached["timestamp"]).total_seconds() < HISTORY_CACHE_TTL_SECONDS:
+        return cached["data"]
+
     records = db.query(PredictionRecord).order_by(PredictionRecord.timestamp.desc()).limit(limit).all()
-    return [
+    payload = [
         {
             "id": r.id,
             "timestamp": r.timestamp.isoformat(),
@@ -741,4 +752,6 @@ async def get_all_predictions(limit: int = 50, db: Session = Depends(get_db)):
             "weather": r.weather_data
         } for r in records
     ]
+    HISTORY_CACHE[limit] = {"timestamp": now, "data": payload}
+    return payload
 

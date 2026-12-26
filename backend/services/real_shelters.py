@@ -56,6 +56,10 @@ class RealShelterFinder:
             response = requests.post(
                 self.OVERPASS_URL,
                 data={'data': query},
+                headers={
+                    'User-Agent': 'ORION-Disaster-Decision-Support/1.0 (https://github.com/orion-sdars)',
+                    'Accept': 'application/json',
+                },
                 timeout=1.5
             )
             

@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict
 from datetime import datetime, timezone
-import asyncio
 import math
+import time
 
 from config import is_demo_mode
 from db.database import get_db, log_audit, CrowdReport, RiverGauge, Resource, HistoricalDisaster, RoadStatus
@@ -242,16 +242,26 @@ async def submit_crowd_report(report: CrowdReportCreate, db: Session = Depends(g
         "is_verified": bool(new_report.is_verified)
     }
 
+CROWD_REPORTS_CACHE: Dict[tuple, Dict[str, object]] = {}
+CROWD_REPORTS_CACHE_TTL_SECONDS = 15
+
+
 @router.get("/crowd/reports")
-async def list_crowd_reports(
+def list_crowd_reports(
     verified_only: Optional[bool] = False,
     severity: Optional[str] = None,
     limit: int = 50,
     db: Session = Depends(get_db)
 ):
     """
-    Sprint 3: Retrieve crowd reports for authority map overlay
+    Sprint 3: Retrieve crowd reports for authority map overlay (threadpool + 15s TTL cache)
     """
+    now_ts = time.time()
+    cache_key = (bool(verified_only), severity.upper() if severity else None, limit)
+    cached = CROWD_REPORTS_CACHE.get(cache_key)
+    if cached and (now_ts - float(cached["ts"])) < CROWD_REPORTS_CACHE_TTL_SECONDS:
+        return cached["data"]
+
     seed_default_data_if_empty(db)
     
     query = db.query(CrowdReport)
@@ -262,7 +272,7 @@ async def list_crowd_reports(
         
     reports = query.order_by(CrowdReport.timestamp.desc()).limit(limit).all()
     
-    return {
+    payload = {
         "status": "success",
         "count": len(reports),
         "reports": [
@@ -282,6 +292,8 @@ async def list_crowd_reports(
             for r in reports
         ]
     }
+    CROWD_REPORTS_CACHE[cache_key] = {"ts": now_ts, "data": payload}
+    return payload
 
 @router.post("/crowd/verify/{report_id}")
 async def verify_crowd_report(
@@ -322,18 +334,25 @@ async def verify_crowd_report(
 # SPRINT 3 & 5: RIVER-LEVEL GAUGE SENSORS & TELEMETRY
 # ═══════════════════════════════════════════════════════════════════════
 
+GAUGES_CACHE: Dict[str, object] = {"ts": 0.0, "data": None}
+GAUGES_CACHE_TTL_SECONDS = 60
+
+
 @router.get("/gauges")
-async def get_river_gauges(db: Session = Depends(get_db)):
-    """River discharge & stage telemetry combining Open-Meteo GloFAS v4 live flow with SQLite station baselines."""
+def get_river_gauges(db: Session = Depends(get_db)):
+    """River discharge & stage telemetry combining Open-Meteo GloFAS v4 live flow with DB station baselines."""
+    now_ts = time.time()
+    cached = GAUGES_CACHE.get("data")
+    if cached is not None and (now_ts - float(GAUGES_CACHE["ts"])) < GAUGES_CACHE_TTL_SECONDS:
+        return cached
+
     seed_default_data_if_empty(db)
     gauges = db.query(RiverGauge).all()
     station_payload = [
         {"id": g.id, "latitude": g.latitude, "longitude": g.longitude}
         for g in gauges
     ]
-    glofas_map = await asyncio.to_thread(
-        river_gauge_service.fetch_glofas_discharge, station_payload
-    )
+    glofas_map = river_gauge_service.fetch_glofas_discharge(station_payload)
 
     results = []
     live_hits = 0
@@ -379,12 +398,15 @@ async def get_river_gauges(db: Session = Depends(get_db)):
             "timestamp": g.timestamp.isoformat() if g.timestamp else None
         })
 
-    return {
+    payload = {
         "status": "success",
         "count": len(results),
         "live_glofas_stations": live_hits,
         "gauges": results
     }
+    GAUGES_CACHE["ts"] = now_ts
+    GAUGES_CACHE["data"] = payload
+    return payload
 
 @router.post("/gauges/simulate_reading")
 async def simulate_gauge_reading(
@@ -433,12 +455,22 @@ async def simulate_gauge_reading(
 # SPRINT 4: RESOURCE PLANNING & DISPATCH MODULE
 # ═══════════════════════════════════════════════════════════════════════
 
+RESOURCES_CACHE: Dict[tuple, Dict[str, object]] = {}
+RESOURCES_CACHE_TTL_SECONDS = 15
+
+
 @router.get("/resources")
-async def get_emergency_resources(resource_type: Optional[str] = None, status: Optional[str] = None, db: Session = Depends(get_db)):
+def get_emergency_resources(resource_type: Optional[str] = None, status: Optional[str] = None, db: Session = Depends(get_db)):
     """
-    Sprint 4: Resource planning inventory
+    Sprint 4: Resource planning inventory (threadpool + 15s TTL cache)
     Tracks shelters, medical units, ambulances, rescue boats, fire tenders with live capacity.
     """
+    now_ts = time.time()
+    cache_key = (resource_type.lower() if resource_type else None, status.upper() if status else None)
+    cached = RESOURCES_CACHE.get(cache_key)
+    if cached and (now_ts - float(cached["ts"])) < RESOURCES_CACHE_TTL_SECONDS:
+        return cached["data"]
+
     seed_default_data_if_empty(db)
     
     query = db.query(Resource)
@@ -451,7 +483,7 @@ async def get_emergency_resources(resource_type: Optional[str] = None, status: O
     total_capacity = sum(r.capacity for r in items if r.capacity)
     total_occupancy = sum(r.current_occupancy for r in items if r.current_occupancy)
     
-    return {
+    payload = {
         "status": "success",
         "count": len(items),
         "capacity_metrics": {
@@ -476,6 +508,8 @@ async def get_emergency_resources(resource_type: Optional[str] = None, status: O
             for r in items
         ]
     }
+    RESOURCES_CACHE[cache_key] = {"ts": now_ts, "data": payload}
+    return payload
 
 @router.post("/resources/allocate")
 async def allocate_emergency_resources(

@@ -16,7 +16,7 @@ import json
 import asyncio
 import time
 import pandas as pd
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 
@@ -539,35 +539,52 @@ async def get_model_metrics():
     return metrics
 
 
+ANALYTICS_SUMMARY_CACHE: Dict[str, object] = {"ts": 0.0, "data": None}
+ANALYTICS_SUMMARY_TTL_SECONDS = 15
+
+
 @app.get("/api/analytics/summary")
-async def get_analytics_summary(db: Session = Depends(get_db)):
-    """Fetch genuine SQLite prediction counts and hazard distribution (zero synthetic jitter)."""
-    total_predictions = db.query(PredictionRecord).count()
-    elevated_risks = db.query(PredictionRecord).filter(
-        PredictionRecord.overall_risk.in_(["HIGH", "CRITICAL"])
-    ).count()
+def get_analytics_summary(db: Session = Depends(get_db)):
+    """Fetch genuine prediction counts and hazard distribution (threadpool + 15s TTL cache)."""
+    now_ts = time.time()
+    cached = ANALYTICS_SUMMARY_CACHE.get("data")
+    if cached is not None and (now_ts - float(ANALYTICS_SUMMARY_CACHE["ts"])) < ANALYTICS_SUMMARY_TTL_SECONDS:
+        return cached
+
+    total_predictions = db.query(func.count(PredictionRecord.id)).scalar() or 0
+    elevated_risks = (
+        db.query(func.count(PredictionRecord.id))
+        .filter(PredictionRecord.overall_risk.in_(["HIGH", "CRITICAL"]))
+        .scalar()
+        or 0
+    )
 
     active_monitored = len(config.MONITORED_LOCATIONS)
 
-    def count_threat(threat_name: str) -> int:
-        return db.query(PredictionRecord).filter(PredictionRecord.primary_threat == threat_name).count()
+    # Single GROUP BY instead of 8 separate COUNT queries
+    threat_rows = (
+        db.query(PredictionRecord.primary_threat, func.count(PredictionRecord.id))
+        .group_by(PredictionRecord.primary_threat)
+        .all()
+    )
+    threat_counts = {threat: count for threat, count in threat_rows if threat}
 
     recent_records = db.query(PredictionRecord).order_by(PredictionRecord.timestamp.desc()).limit(10).all()
 
-    return {
+    payload = {
         "status": "success",
         "total_count": active_monitored,
         "monitored_locations": active_monitored,
         "total_predictions": total_predictions,
         "high_risk_count": elevated_risks,
-        "fire_alerts": count_threat("fire"),
-        "flood_alerts": count_threat("flood"),
-        "cyclone_alerts": count_threat("cyclone"),
-        "heatwave_alerts": count_threat("heatwave"),
-        "landslide_alerts": count_threat("landslide"),
-        "drought_alerts": count_threat("drought"),
-        "storm_surge_alerts": count_threat("storm_surge"),
-        "lightning_alerts": count_threat("lightning"),
+        "fire_alerts": threat_counts.get("fire", 0),
+        "flood_alerts": threat_counts.get("flood", 0),
+        "cyclone_alerts": threat_counts.get("cyclone", 0),
+        "heatwave_alerts": threat_counts.get("heatwave", 0),
+        "landslide_alerts": threat_counts.get("landslide", 0),
+        "drought_alerts": threat_counts.get("drought", 0),
+        "storm_surge_alerts": threat_counts.get("storm_surge", 0),
+        "lightning_alerts": threat_counts.get("lightning", 0),
         "recent_activity": [
             {
                 "timestamp": r.timestamp.strftime("%Y-%m-%d %H:%M"),
@@ -578,6 +595,9 @@ async def get_analytics_summary(db: Session = Depends(get_db)):
             } for r in recent_records
         ]
     }
+    ANALYTICS_SUMMARY_CACHE["ts"] = now_ts
+    ANALYTICS_SUMMARY_CACHE["data"] = payload
+    return payload
 
 
 @app.get("/api/weather/{lat}/{lon}")
