@@ -43,9 +43,31 @@
 }
 
 .stat-card[data-tech-key] {
+    position: relative;
     cursor: help;
     outline: none;
     transition: background 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease;
+}
+
+.stat-card[data-tech-key]::after {
+    content: 'TECH';
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    color: #64748B;
+    border: 1px solid #334155;
+    border-radius: 3px;
+    padding: 2px 6px;
+    transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.stat-card[data-tech-key]:hover::after,
+.stat-card[data-tech-key]:focus-visible::after {
+    color: #00E5FF;
+    border-color: #00E5FF;
 }
 
 .stat-card[data-tech-key]:hover,

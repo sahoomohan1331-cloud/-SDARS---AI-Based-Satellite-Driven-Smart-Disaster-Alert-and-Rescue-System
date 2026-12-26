@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
 <title>ORION - Global Decision Support</title>
 <link href="css/main.css" rel="stylesheet"/>
-<link href="css/dashboard.css" rel="stylesheet"/>
+<link href="css/dashboard.css?v=2.7" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com" rel="preconnect"/>
 <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap" rel="stylesheet"/>
@@ -40,7 +40,7 @@
 <div class="stat-card" data-tech-key="fire" tabindex="0" role="button" aria-describedby="hazardTechPopover" aria-label="Technology stack for Wildfire">
 <div class="stat-icon fire-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ff4d00" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></div>
 <div class="stat-content">
-<h3 class="stat-value" id="fireAlerts">4</h3>
+<h3 class="stat-value" id="fireAlerts">--</h3>
 <p class="stat-label">Wildfire Scans Logged</p>
 <span class="stat-change positive">FIRMS + NDVI Rule</span>
 </div>
@@ -48,7 +48,7 @@
 <div class="stat-card" data-tech-key="flood" tabindex="0" role="button" aria-describedby="hazardTechPopover" aria-label="Technology stack for Flood">
 <div class="stat-icon flood-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg></div>
 <div class="stat-content">
-<h3 class="stat-value" id="floodAlerts">3</h3>
+<h3 class="stat-value" id="floodAlerts">--</h3>
 <p class="stat-label">Flood Scans Logged</p>
 <span class="stat-change">GloFAS + Precip Rule</span>
 </div>
@@ -56,7 +56,7 @@
 <div class="stat-card" data-tech-key="cyclone" tabindex="0" role="button" aria-describedby="hazardTechPopover" aria-label="Technology stack for Cyclone">
 <div class="stat-icon cyclone-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg></div>
 <div class="stat-content">
-<h3 class="stat-value" id="cycloneAlerts">2</h3>
+<h3 class="stat-value" id="cycloneAlerts">--</h3>
 <p class="stat-label">Cyclone Scans Logged</p>
 <span class="stat-change">GDACS + Wind/Press</span>
 </div>
@@ -64,7 +64,7 @@
 <div class="stat-card" data-tech-key="heatwave" tabindex="0" role="button" aria-describedby="hazardTechPopover" aria-label="Technology stack for Heatwave">
 <div class="stat-icon heat-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffd000" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></div>
 <div class="stat-content">
-<h3 class="stat-value" id="heatwaveAlerts">3</h3>
+<h3 class="stat-value" id="heatwaveAlerts">--</h3>
 <p class="stat-label">Heatwave Scans Logged</p>
 <span class="stat-change">NWS Heat Index Rule</span>
 </div>
@@ -72,7 +72,7 @@
 <div class="stat-card" data-tech-key="landslide" tabindex="0" role="button" aria-describedby="hazardTechPopover" aria-label="Technology stack for Landslide">
 <div class="stat-icon landslide-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="2"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg></div>
 <div class="stat-content">
-<h3 class="stat-value" id="landslideAlerts">2</h3>
+<h3 class="stat-value" id="landslideAlerts">--</h3>
 <p class="stat-label">Landslide Scans Logged</p>
 <span class="stat-change">Rain + Soil (Slope Regional)</span>
 </div>
@@ -80,7 +80,7 @@
 <div class="stat-card" data-tech-key="drought" tabindex="0" role="button" aria-describedby="hazardTechPopover" aria-label="Technology stack for Drought">
 <div class="stat-icon drought-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg></div>
 <div class="stat-content">
-<h3 class="stat-value" id="droughtAlerts">2</h3>
+<h3 class="stat-value" id="droughtAlerts">--</h3>
 <p class="stat-label">Drought Scans Logged</p>
 <span class="stat-change">Soil Moisture + Precip Rule</span>
 </div>
@@ -88,7 +88,7 @@
 <div class="stat-card" data-tech-key="storm_surge" tabindex="0" role="button" aria-describedby="hazardTechPopover" aria-label="Technology stack for Storm Surge">
 <div class="stat-icon surge-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00f2ff" stroke-width="2"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg></div>
 <div class="stat-content">
-<h3 class="stat-value" id="surgeAlerts">1</h3>
+<h3 class="stat-value" id="surgeAlerts">--</h3>
 <p class="stat-label">Storm Surge Scans Logged</p>
 <span class="stat-change">GDACS + Coastal Rule</span>
 </div>
@@ -96,7 +96,7 @@
 <div class="stat-card" data-tech-key="lightning" tabindex="0" role="button" aria-describedby="hazardTechPopover" aria-label="Technology stack for Lightning">
 <div class="stat-icon lightning-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#facc15" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
 <div class="stat-content">
-<h3 class="stat-value" id="lightningAlerts">3</h3>
+<h3 class="stat-value" id="lightningAlerts">--</h3>
 <p class="stat-label">Lightning Scans Logged</p>
 <span class="stat-change">Temp / Dew-Point Proxy (Exp.)</span>
 </div>
@@ -104,7 +104,7 @@
 <div class="stat-card" data-tech-key="monitored_cities" tabindex="0" role="button" aria-describedby="hazardTechPopover" aria-label="Technology stack for Tracked Global Cities">
 <div class="stat-icon safe-gradient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg></div>
 <div class="stat-content">
-<h3 class="stat-value" id="safeLocations">18</h3>
+<h3 class="stat-value" id="safeLocations">--</h3>
 <p class="stat-label">Tracked Global Cities</p>
 <span class="stat-change">Config Watchpoints (18)</span>
 </div>
@@ -254,7 +254,7 @@
 
 <script src="js/utils.js"></script>
 <script src="js/main.js?v=2.6"></script>
-<script src="js/dashboard.js?v=2.6"></script>
+<script src="js/dashboard.js?v=2.7"></script>
 <script src="js/alert-system.js?v=2.6"></script>
 <script src="js/auth.js?v=2.6"></script>
 <script src="js/nav.js"></script></body>

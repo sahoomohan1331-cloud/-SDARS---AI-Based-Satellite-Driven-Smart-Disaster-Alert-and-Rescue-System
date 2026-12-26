@@ -128,9 +128,14 @@ def test_readme_documents_prediction_architecture():
 
 
 def test_prediction_js_renders_retired_ml_label():
-    """UI-honesty A: prediction.js renders Rule-Based (ML Retired) for retired ML hazards."""
+    """UI-honesty A: prediction.js labels rule-based hazards honestly as Experimental Rule Engine."""
     pred_js = (FRONTEND_DIR / "js" / "prediction.js").read_text(encoding="utf-8")
-    assert "Rule-Based (ML Retired)" in pred_js
+    assert "Experimental Rule Engine" in pred_js
+    assert "ML Retired" not in pred_js
+    assert "ML Retired" not in (FRONTEND_DIR / "prediction.html").read_text(encoding="utf-8")
+    assert "ML Retired" not in (FRONTEND_DIR / "analytics.html").read_text(encoding="utf-8")
+    assert "ML Retired" not in (FRONTEND_DIR / "js" / "analytics.js").read_text(encoding="utf-8")
+    assert "ML Retired" not in (FRONTEND_DIR / "about.html").read_text(encoding="utf-8")
 
 
 def test_dashboard_no_random_fallback():
@@ -361,7 +366,8 @@ def test_dashboard_no_auto_18_city_predict_storm():
     start = js.index("async function loadMonitoredRegions()")
     end = js.index("async function scanMonitoredRegions()")
     load_block = js[start:end]
-    assert "/predictions/history" in load_block
+    assert "/predictions/history" in js
+    assert "fetchSharedPredictionHistory" in load_block or "/predictions/history" in load_block
     assert "fetch(`${API_BASE_URL}/predict`" not in load_block
 
     scan_block = js[end : js.index("function animateValue")]

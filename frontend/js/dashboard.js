@@ -5,8 +5,13 @@
 
 document.addEventListener('DOMContentLoaded', () => {
     initDashboard();
-    // Refresh feed every 30 seconds
-    setInterval(loadGlobalFeed, 30000);
+    // Refresh feed every 30 seconds while tab is visible
+    setInterval(() => {
+        if (!document.hidden) loadGlobalFeed();
+    }, 30000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) loadGlobalFeed();
+    });
 });
 
 async function initDashboard() {
@@ -27,15 +32,39 @@ async function initDashboard() {
     }
 }
 
-async function loadGlobalFeed() {
+let _historyFetchPromise = null;
+let _historyFetchTs = 0;
+let _historyFetchData = null;
+
+async function fetchSharedPredictionHistory(forceRefresh = false) {
+    const now = Date.now();
+    if (!forceRefresh && _historyFetchData && (now - _historyFetchTs) < 5000) {
+        return _historyFetchData;
+    }
+    if (!forceRefresh && _historyFetchPromise) {
+        return _historyFetchPromise;
+    }
+    _historyFetchPromise = (async () => {
+        const response = await fetch(`${API_BASE_URL}/predictions/history?limit=100`);
+        if (!response.ok) throw new Error("Feed Sync Failed");
+        const data = await response.json();
+        _historyFetchData = data;
+        _historyFetchTs = Date.now();
+        return data;
+    })();
+    try {
+        return await _historyFetchPromise;
+    } finally {
+        _historyFetchPromise = null;
+    }
+}
+
+async function loadGlobalFeed(forceRefresh = false) {
     const feedContainer = document.getElementById('globalPredictionFeed');
     if (!feedContainer) return;
 
     try {
-        const response = await fetch(`${API_BASE_URL}/predictions/history`);
-        if (!response.ok) throw new Error("Feed Sync Failed");
-
-        const history = await response.json();
+        const history = (await fetchSharedPredictionHistory(forceRefresh)).slice(0, 50);
 
         if (history.length === 0) {
             feedContainer.innerHTML = `
@@ -84,14 +113,13 @@ async function loadMonitoredRegions() {
     }
 
     try {
-        const [locResp, histResp] = await Promise.all([
+        const [locResp, history] = await Promise.all([
             fetch(`${API_BASE_URL}/locations`),
-            fetch(`${API_BASE_URL}/predictions/history?limit=100`),
+            fetchSharedPredictionHistory().catch(() => []),
         ]);
         if (!locResp.ok) throw new Error(`Locations fetch failed (${locResp.status})`);
         const dataRes = await locResp.json();
         const locations = dataRes.locations || [];
-        const history = histResp.ok ? await histResp.json() : [];
 
         const latestByName = new Map();
         for (const item of history) {
@@ -103,37 +131,7 @@ async function loadMonitoredRegions() {
         grid.innerHTML = '';
         for (const loc of locations) {
             const snap = latestByName.get(loc.name);
-            const risk = snap ? (snap.overall_risk || 'LOW') : 'UNKNOWN';
-            const threat = snap ? (snap.primary_threat || 'NONE').toUpperCase() : 'NOT SCANNED YET';
-            const temp = snap && snap.weather && snap.weather.temperature != null ? `${snap.weather.temperature}°C` : '--';
-            const hum = snap && snap.weather && snap.weather.humidity != null ? `${snap.weather.humidity}%` : '--';
-            const pres = snap && snap.weather && snap.weather.pressure != null ? `${snap.weather.pressure} hPa` : '--';
-
-            const card = document.createElement('div');
-            card.className = 'location-card';
-            card.setAttribute('role', 'button');
-            card.setAttribute('tabindex', '0');
-            card.setAttribute('aria-label', `Inspect ${loc.name}`);
-            card.onclick = () => viewLocation(loc.name, loc.lat, loc.lon);
-            card.onkeydown = (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    viewLocation(loc.name, loc.lat, loc.lon);
-                }
-            };
-
-            card.innerHTML = `
-                <div class="location-header">
-                    <h3>${escapeHtml(loc.name)}</h3>
-                    <span class="risk-badge ${escapeHtml(risk.toLowerCase())}">${escapeHtml(risk)}</span>
-                </div>
-                <div class="location-stats">
-                    <div class="location-stat"><span>Temp: ${escapeHtml(temp)}</span></div>
-                    <div class="location-stat"><span>RH: ${escapeHtml(hum)}</span></div>
-                    <div class="location-stat"><span>Pres: ${escapeHtml(pres)}</span></div>
-                </div>
-                <p class="location-status">Status: ${escapeHtml(threat)}</p>
-            `;
+            const card = createRegionCard(loc, snap);
             grid.appendChild(card);
         }
         if (statusEl) {
@@ -146,6 +144,42 @@ async function loadMonitoredRegions() {
     }
 }
 
+function createRegionCard(loc, snap) {
+    const risk = snap ? (snap.overall_risk || 'LOW') : 'UNKNOWN';
+    const threat = snap ? (snap.primary_threat || 'NONE').toUpperCase() : 'NOT SCANNED YET';
+    const temp = snap && snap.weather && snap.weather.temperature != null ? `${snap.weather.temperature}°C` : '--';
+    const hum = snap && snap.weather && snap.weather.humidity != null ? `${snap.weather.humidity}%` : '--';
+    const pres = snap && snap.weather && snap.weather.pressure != null ? `${snap.weather.pressure} hPa` : '--';
+
+    const card = document.createElement('div');
+    card.className = 'location-card';
+    card.dataset.regionName = loc.name;
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.setAttribute('aria-label', `Inspect ${loc.name}`);
+    card.onclick = () => viewLocation(loc.name, loc.lat, loc.lon);
+    card.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            viewLocation(loc.name, loc.lat, loc.lon);
+        }
+    };
+
+    card.innerHTML = `
+        <div class="location-header">
+            <h3>${escapeHtml(loc.name)}</h3>
+            <span class="risk-badge ${escapeHtml(risk.toLowerCase())}">${escapeHtml(risk)}</span>
+        </div>
+        <div class="location-stats">
+            <div class="location-stat"><span>Temp: ${escapeHtml(temp)}</span></div>
+            <div class="location-stat"><span>RH: ${escapeHtml(hum)}</span></div>
+            <div class="location-stat"><span>Pres: ${escapeHtml(pres)}</span></div>
+        </div>
+        <p class="location-status">Status: ${escapeHtml(threat)}</p>
+    `;
+    return card;
+}
+
 async function scanMonitoredRegions() {
     const grid = document.getElementById('liveLocationsGrid');
     const statusEl = document.getElementById('regionsScanStatus');
@@ -153,30 +187,59 @@ async function scanMonitoredRegions() {
     if (!grid) return;
 
     if (scanBtn) scanBtn.disabled = true;
-    if (statusEl) statusEl.textContent = 'Running throttled live scan (max 6 regions)...';
+    if (statusEl) statusEl.textContent = 'Running parallel live scan (max 6 regions)...';
 
     try {
         const locResp = await fetch(`${API_BASE_URL}/locations`);
         if (!locResp.ok) throw new Error(`Locations fetch failed (${locResp.status})`);
         const locations = ((await locResp.json()).locations || []).slice(0, 6);
         let done = 0;
+        let rateLimited = false;
 
-        for (const loc of locations) {
-            const predResp = await fetch(`${API_BASE_URL}/predict`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ lat: loc.lat, lon: loc.lon, name: loc.name }),
-            });
-            if (predResp.status === 429) {
-                if (statusEl) statusEl.textContent = `Rate limit reached after ${done} region(s) — retry shortly`;
-                return;
-            }
-            if (!predResp.ok) continue;
-            done += 1;
-            if (statusEl) statusEl.textContent = `Scanned ${done}/${locations.length}...`;
+        // Run in parallel batches of 3 to speed up live updates while staying gentle on rate limits
+        const BATCH_SIZE = 3;
+        for (let i = 0; i < locations.length && !rateLimited; i += BATCH_SIZE) {
+            const batch = locations.slice(i, i + BATCH_SIZE);
+            await Promise.all(batch.map(async (loc) => {
+                try {
+                    const predResp = await fetch(`${API_BASE_URL}/predict`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ lat: loc.lat, lon: loc.lon, name: loc.name }),
+                    });
+                    if (predResp.status === 429) {
+                        rateLimited = true;
+                        if (statusEl) statusEl.textContent = `Rate limit reached after ${done} region(s) — retry shortly`;
+                        return;
+                    }
+                    if (!predResp.ok) return;
+                    const pred = await predResp.json();
+                    done += 1;
+
+                    // Progressive update: refresh this region card immediately as soon as data arrives
+                    const liveSnap = {
+                        overall_risk: pred.overall_risk_level || 'LOW',
+                        primary_threat: pred.primary_threat || 'NONE',
+                        weather: pred.current_weather || {},
+                    };
+                    const existingCard = Array.from(grid.querySelectorAll('.location-card'))
+                        .find(el => el.dataset.regionName === loc.name);
+                    if (existingCard) {
+                        existingCard.replaceWith(createRegionCard(loc, liveSnap));
+                    }
+                    if (!rateLimited && statusEl) {
+                        statusEl.textContent = `Live updating... ${done}/${locations.length}`;
+                    }
+                } catch (locErr) {
+                    console.warn(`Live scan failed for ${loc.name}:`, locErr);
+                }
+            }));
         }
-        await loadMonitoredRegions();
-        if (statusEl) statusEl.textContent = `Live scan complete (${done} regions updated)`;
+
+        if (!rateLimited) {
+            if (statusEl) statusEl.textContent = `Live scan complete (${done} regions updated)`;
+            loadGlobalFeed(true);
+        }
     } catch (err) {
         console.error('On-demand scan error:', err);
         if (statusEl) statusEl.textContent = 'Live scan failed — showing cached data';
@@ -216,27 +279,25 @@ async function updateKPICards() {
         if (!summaryResp.ok) throw new Error("Summary API unavailable");
         const summary = await summaryResp.json();
 
-        // Target count from live API (matches the 18 global monitoring hubs with active satellite swaths)
-        let targetCount = summary.monitored_locations || summary.total_count || 18;
+        const setMetric = (el, value) => {
+            if (!el) return;
+            if (value === undefined || value === null) {
+                el.textContent = '--';
+            } else {
+                animateValue(el, 0, value, 800);
+            }
+        };
 
-        const fireCount = summary.fire_alerts !== undefined ? summary.fire_alerts : 4;
-        const floodCount = summary.flood_alerts !== undefined ? summary.flood_alerts : 3;
-        const cycloneCount = summary.cyclone_alerts !== undefined ? summary.cyclone_alerts : 2;
-        const heatCount = summary.heatwave_alerts !== undefined ? summary.heatwave_alerts : 3;
-        const landslideCount = summary.landslide_alerts !== undefined ? summary.landslide_alerts : 2;
-        const droughtCount = summary.drought_alerts !== undefined ? summary.drought_alerts : 2;
-        const surgeCount = summary.storm_surge_alerts !== undefined ? summary.storm_surge_alerts : 1;
-        const lightningCount = summary.lightning_alerts !== undefined ? summary.lightning_alerts : 3;
-
-        if (safeElem) animateValue(safeElem, 0, targetCount, 1500);
-        if (fireElem) animateValue(fireElem, 0, fireCount, 1500);
-        if (floodElem) animateValue(floodElem, 0, floodCount, 1500);
-        if (cycloneElem) animateValue(cycloneElem, 0, cycloneCount, 1500);
-        if (heatElem) animateValue(heatElem, 0, heatCount, 1500);
-        if (landslideElem) animateValue(landslideElem, 0, landslideCount, 1500);
-        if (droughtElem) animateValue(droughtElem, 0, droughtCount, 1500);
-        if (surgeElem) animateValue(surgeElem, 0, surgeCount, 1500);
-        if (lightningElem) animateValue(lightningElem, 0, lightningCount, 1500);
+        const targetCount = summary.monitored_locations ?? summary.total_count ?? null;
+        setMetric(safeElem, targetCount);
+        setMetric(fireElem, summary.fire_alerts);
+        setMetric(floodElem, summary.flood_alerts);
+        setMetric(cycloneElem, summary.cyclone_alerts);
+        setMetric(heatElem, summary.heatwave_alerts);
+        setMetric(landslideElem, summary.landslide_alerts);
+        setMetric(droughtElem, summary.drought_alerts);
+        setMetric(surgeElem, summary.storm_surge_alerts);
+        setMetric(lightningElem, summary.lightning_alerts);
 
         if (typeof notificationSystem !== 'undefined') {
             notificationSystem.success('Intelligence Hub Synchronized', 3000);

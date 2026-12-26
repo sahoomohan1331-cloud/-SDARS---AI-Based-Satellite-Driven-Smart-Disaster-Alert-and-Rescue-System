@@ -81,9 +81,9 @@ function requestNotificationPermission() {
  * Start polling for new alerts
  */
 function startAlertPolling(intervalMs = 30000) {
-    // Poll every 30 seconds
+    // Poll every 30 seconds while tab is visible
     alertState.pollingInterval = setInterval(async () => {
-        await checkForNewAlerts();
+        if (!document.hidden) await checkForNewAlerts();
     }, intervalMs);
 }
 
